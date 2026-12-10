@@ -6,6 +6,7 @@ import {
   CRANK_SIZES,
   DEFAULT_BAR_REACH,
   INSEAM_RATIO_RANGE,
+  MISMATCH_ERROR,
   SADDLE_STEP_LIMIT,
 } from './constants'
 import { classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
@@ -63,6 +64,7 @@ export function computeFit(input: FitInput): FitResult {
 
   // 3. target hands
   const pose = riderPose(body, goal, saddle.point, crankUsed, adapt)
+  if (pose.dropCapped) warnings.push({ code: 'drop_capped', params: { torsoAngle: pose.torsoAngle, drop: pose.drop } })
   if (pose.flexibilityLimited) {
     warnings.push({ code: 'flexibility_limited', params: { torsoAngle: pose.torsoAngle, drop: pose.drop } })
   }
@@ -103,7 +105,10 @@ export function computeFit(input: FitInput): FitResult {
     coords: {
       saddle: { x: Math.round(saddle.point.x), y: Math.round(saddle.point.y) },
       hands: { x: Math.round(pose.hands.x), y: Math.round(pose.hands.y) },
+      // bar centre at the stem clamp of the recommended cockpit: the point fitters copy between bikes
+      bar: (() => { const c = stemClampPoint(frame, sol); return { x: Math.round(c.x), y: Math.round(c.y) } })(),
     },
+    reachable: sol.error <= MISMATCH_ERROR,
     saddleHeightHamley: Math.round(hamley),
     kopsSta: sta,
     kneeFlexion,

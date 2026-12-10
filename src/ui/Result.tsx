@@ -28,6 +28,7 @@ const LEN_PARAMS: Partial<Record<WarningCode, string[]>> = {
   saddle_change_large: ['change'],
   rail_out_of_range: ['rail'],
   flexibility_limited: ['drop'],
+  drop_capped: ['drop'],
 }
 function lenParams(w: { code: WarningCode; params?: Record<string, number | string> }, u: ReturnType<typeof useUnits>) {
   if (!w.params) return undefined
@@ -98,6 +99,8 @@ export function Result({
   const numbers = useMemo(() => numbersOf(r), [r])
   useEffect(() => setSavedAt(null), [r])
   const misfit = r.frameMismatch !== null
+  /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown */
+  const hideStem = misfit && !r.reachable
   const fc = r.frameChange
   const parts = [
     Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
@@ -149,13 +152,22 @@ export function Result({
               <p>{t(warnKey(w.code), lenParams(w, u))}</p>
             </div>
           ))}
-          {misfit && !parts && (
+          {misfit && !hideStem && (
+            <div className="warning" role="note">
+              <span className="warn-icon" aria-hidden="true">!</span>
+              <p>
+                {t('warn.frame_edge')}{parts ? ' ' + t('warn.frame_edge.parts', { parts }) : ''}
+                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem) })}
+              </p>
+            </div>
+          )}
+          {hideStem && !parts && (
             <div className="warning severe" role="note">
               <span className="warn-icon" aria-hidden="true">!</span>
               <p>{t(r.frameMismatch === 'too_small' ? 'warn.frame_too_small' : 'warn.frame_too_large')}</p>
             </div>
           )}
-          {misfit && (parts || null) && (
+          {hideStem && (parts || null) && (
             <div className="warning severe" role="note">
               <span className="warn-icon" aria-hidden="true">!</span>
               <p>
@@ -216,9 +228,9 @@ export function Result({
       </Group>
 
       <Group title={t('result.cockpit')}>
-        <Row k={t('r.stem')} v={misfit ? t('r.changeSize') : u.len(r.stemLength)} />
-        <Row k={t('r.stemAngle')} v={misfit ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
-        <Row k={t('r.spacers')} v={misfit ? '—' : u.len(r.spacers)} />
+        <Row k={t('r.stem')} v={hideStem ? t('r.changeSize') : u.len(r.stemLength) + (misfit ? ` (${t('r.atLimit')})` : '')} />
+        <Row k={t('r.stemAngle')} v={hideStem ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
+        <Row k={t('r.spacers')} v={hideStem ? '—' : u.len(r.spacers)} />
       </Group>
 
       <Group title={t('result.other')}>
@@ -232,6 +244,7 @@ export function Result({
       <Group title={t('result.coords')}>
         <Row k={t('r.coords.saddle')} v={t('r.coords.val', { x: u.num(r.coords.saddle.x), y: u.len(r.coords.saddle.y) })} />
         <Row k={t('r.coords.hands')} v={t('r.coords.val', { x: u.num(r.coords.hands.x), y: u.len(r.coords.hands.y) })} />
+        {!hideStem && <Row k={t('r.coords.bar')} v={t('r.coords.val', { x: u.num(r.coords.bar.x), y: u.len(r.coords.bar.y) })} />}
         <p className="coords-note">{t('r.coords.note')}</p>
       </Group>
 

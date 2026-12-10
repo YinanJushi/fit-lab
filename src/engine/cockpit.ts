@@ -44,6 +44,18 @@ export function handPosition(
   return { x: c.x + barReach + HOOD_FORWARD, y: c.y + HOOD_UP }
 }
 
+/** How far a cockpit is from an everyday one, in mm-equivalents: mm of stem or spacers outside the
+ *  profile's preferred range, plus 1.5 per degree of stem angle beyond ±6°. Used to rank sizes, so a
+ *  size that only works with a 130 mm, +17° stem is not called a good fit. S */
+export function cockpitPenalty(
+  p: CockpitParams,
+  prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem'>,
+): number {
+  const out = (v: number, [lo, hi]: [number, number]) => Math.max(0, lo - v, v - hi)
+  return out(p.stemLength, prefs.preferredStem) + out(p.spacers, prefs.preferredSpacers)
+    + 1.5 * Math.max(0, Math.abs(p.stemAngle) - PREFERRED_MAX_ANGLE)
+}
+
 /** Lower is better; used only to break near-ties. */
 function comfortPenalty(p: CockpitParams, prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem'>): number {
   let pen = 0
@@ -88,16 +100,17 @@ export function solveCockpit(
   }
 }
 
-/** Stack / reach change that lets an everyday cockpit (the profile's mid stem, −6°, the
+/** Stack / reach change that lets an everyday cockpit (the profile's mid stem and usual angle, the
  *  profile's mid spacers) put the hands on the target. Rounded to 5 mm. */
 export function frameChangeFor(
   target: Point,
   frame: FrameGeometry,
   barReach: number,
-  prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem'>,
+  prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem' | 'everydayStemAngle'>,
 ): { stack: number; reach: number } {
   const mid = (r: [number, number]) => (r[0] + r[1]) / 2
-  const hands = handPosition(frame, { stemLength: mid(prefs.preferredStem), stemAngle: -6, spacers: mid(prefs.preferredSpacers) }, barReach)
+  const stemAngle = prefs.everydayStemAngle ?? -6
+  const hands = handPosition(frame, { stemLength: mid(prefs.preferredStem), stemAngle, spacers: mid(prefs.preferredSpacers) }, barReach)
   const r5 = (v: number) => Math.round(v / 5) * 5
   return { stack: r5(target.y - hands.y), reach: r5(target.x - hands.x) }
 }

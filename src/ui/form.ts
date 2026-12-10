@@ -90,7 +90,7 @@ export const EMPTY_FORM: Form = {
 }
 
 export const EXAMPLE: Pick<Form, 'v' | 'flex' | 'goal'> = {
-  v: { height: '1750', inseam: '810', torso: '520', arm: '600', shoulderWidth: '400', stack: '560', reach: '385', hta: '73', sta: '73.5' },
+  v: { height: '1750', inseam: '810', torso: '505', arm: '660', shoulderWidth: '400', stack: '560', reach: '385', hta: '73', sta: '73.5' },
   flex: 2,
   goal: 'endurance',
 }

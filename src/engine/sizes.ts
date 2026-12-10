@@ -2,7 +2,7 @@
 // position does not depend on the frame, so it is computed once and only the cockpit
 // solver runs per size.
 import { DEFAULT_BAR_REACH, MISMATCH_ERROR } from './constants'
-import { classifyMismatch, solveCockpit } from './cockpit'
+import { classifyMismatch, cockpitPenalty, solveCockpit } from './cockpit'
 import { computeFit } from './fit'
 import { PROFILES } from './profiles'
 import type { FitInput, FrameGeometry, FrameMismatch, Point } from './types'
@@ -14,6 +14,11 @@ export interface SizeRow {
   stack: number
   reach: number
   error: number
+  /** distance from an everyday cockpit (see cockpitPenalty) */
+  penalty: number
+  stemLength: number
+  stemAngle: number
+  spacers: number
   verdict: SizeVerdict
   mismatch: FrameMismatch
 }
@@ -30,13 +35,19 @@ function rate(target: Point, f: LabelledFrame, rider: RiderInput): SizeRow {
   const barReach = rider.current?.barReach ?? DEFAULT_BAR_REACH
   const sol = solveCockpit(target, f, barReach, undefined, PROFILES[rider.goal])
   const mismatch = classifyMismatch(sol)
+  const penalty = cockpitPenalty(sol, PROFILES[rider.goal])
   let verdict: SizeVerdict
   if (sol.error > MISMATCH_ERROR) verdict = mismatch === 'too_small' ? 'too_small' : 'too_large'
-  else verdict = mismatch === null ? 'good' : 'stretch'
-  return { label: f.label, stack: f.stack, reach: f.reach, error: Math.round(sol.error * 10) / 10, verdict, mismatch }
+  else verdict = mismatch === null && penalty <= GOOD_PENALTY ? 'good' : 'stretch'
+  return {
+    label: f.label, stack: f.stack, reach: f.reach, error: Math.round(sol.error * 10) / 10,
+    penalty, stemLength: sol.stemLength, stemAngle: sol.stemAngle, spacers: sol.spacers, verdict, mismatch,
+  }
 }
 
-const score = (r: SizeRow) => r.error + (r.verdict === 'stretch' ? 10 : 0)
+/** Above this many mm-equivalents of unusual cockpit a size is only a "stretch". S */
+const GOOD_PENALTY = 20
+const score = (r: SizeRow) => r.error + r.penalty + (r.verdict === 'stretch' ? 10 : 0)
 const usable = (r: SizeRow) => r.verdict === 'good' || r.verdict === 'stretch'
 
 /** Rate each size; the lowest-score usable one is marked `best`. Order follows the input. */

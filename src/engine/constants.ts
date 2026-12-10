@@ -27,8 +27,11 @@ export const SEGMENT = {
   forearm: 0.146, // elbow -> wrist
   hand: 0.108, // wrist -> fingertip
 }
-/** Elbow flexion on the hoods (°). B (Burt 2014: 20–30°; measured mean 19 ± 8° in a 2021 study) */
-export const ELBOW_FLEXION = 20
+/** Standing height of the hip joint (greater trochanter) as a fraction of stature. A (Drillis & Contini 1966, via Winter) */
+export const SEGMENT_HIP_HEIGHT = 0.53
+/** Elbow flexion on the hoods (°). B (Burt 2014: 20–30°; measured mean 19 ± 8° in a 2021 study). 25 is the middle of
+ *  Burt's band; chosen with the shoulder angles by checking against makers' stock stems (calibration.test.ts). */
+export const ELBOW_FLEXION = 25
 /** Elbow bend band used to check a photo (°). B (Burt 2014: 20–30°; 2021 study 19 ± 8°), widened to 15 at the low end */
 export const ELBOW_FLEXION_RANGE: [number, number] = [15, 30]
 
@@ -41,8 +44,10 @@ export const MAX_DROP_BY_FLEXIBILITY: Record<Flexibility, number> = {
   0: 0,
   1: 30,
   2: 50,
-  3: Infinity,
+  3: 100,
 }
+// The top level was open-ended. Good flexibility allows a low bar; it does not call for one,
+// so it is capped at 10 cm. S (cap is our setting: the sources' performance band is "3–7+ cm")
 /** Closed hip angle (torso vs thigh at top of stroke) should stay above this (°). B (below ~45° restricts breathing; Pedalyze, bikefittr) */
 export const MIN_HIP_ANGLE = 45
 /** Most upright torso angle we try before giving up (°). S */
@@ -90,6 +95,8 @@ export const CRANK_SIZES = [160, 165, 170, 172.5, 175]
  *  of the 80–100° shoulder range. B (same sources as the profiles) */
 export const ADAPT_MIN_TORSO = 50
 export const ADAPT_SHOULDER_ANGLE = 80
+/** Low end of the 80–100° shoulder-angle band; used when bars are raised for flexibility. B (same sources as the profiles) */
+export const MIN_SHOULDER_ANGLE = 80
 
 /** Sanity range for inseam / height. S (from the project brief, only triggers a re-measure prompt) */
 export const INSEAM_RATIO_RANGE: [number, number] = [0.4, 0.52]

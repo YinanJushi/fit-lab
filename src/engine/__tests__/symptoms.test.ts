@@ -12,7 +12,8 @@ describe('post-ride feedback', () => {
   it('every rule cites a source that has a link', () => {
     for (const r of SYMPTOMS) {
       expect(r.sources.length).toBeGreaterThan(0)
-      for (const s of r.sources) expect(SOURCE_URL[s]).toMatch(/^https:/)
+      for (const s of r.sources) expect(SOURCE_URL[s]).toMatch(/^https:\/\/doi\.org\/10\./)
+      expect(r.grade).toBe('B')
     }
   })
   it('flags front plus rear knee pain as conflicting', () => {

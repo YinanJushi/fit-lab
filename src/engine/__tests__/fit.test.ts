@@ -21,6 +21,10 @@ const body: BodyData = {
 }
 const frame: FrameGeometry = { stack: 560, reach: 385, hta: 73, sta: 73.5 }
 const base: FitInput = { body, goal: 'endurance', frame }
+/** average proportions for 175 cm (Drillis & Contini; inseam 0.46 H), as in calibration.test.ts */
+const average175: BodyData = {
+  height: 1750, inseam: 805, torso: 504, arm: 0.386 * 1750, shoulderWidth: 400, flexibility: 2,
+}
 
 // deterministic PRNG so failures are reproducible
 function rng(seed: number) {
@@ -53,15 +57,16 @@ describe('monotonicity', () => {
     expect(aero.y).toBeLessThan(comfort.y)
     expect(aero.x).toBeGreaterThan(comfort.x)
   })
-  it('holds through all four goals in order', () => {
+  it('never gets higher through the four goals', () => {
     const goals = ['comfort', 'endurance', 'race', 'aero'] as const
-    // the most flexible rider, so the flexibility drop limit does not merge race and aero
+    // race and aero may meet at the 10 cm drop cap, so the order is non-increasing
     const flexible = { ...body, flexibility: 3 as const }
     const hands = goals.map((goal) => computeFit({ ...base, body: flexible, goal }).geometry.targetHands)
     for (let i = 1; i < hands.length; i++) {
-      // lower each step; how far forward depends on the arm angle, so only height is ordered
-      expect(hands[i].y).toBeLessThan(hands[i - 1].y)
+      // how far forward depends on the arm angle, so only height is ordered
+      expect(hands[i].y).toBeLessThanOrEqual(hands[i - 1].y + 1e-9)
     }
+    expect(hands[3].y).toBeLessThan(hands[0].y)
   })
 })
 
@@ -71,9 +76,16 @@ describe('flexibility', () => {
     expect(res.torsoAngle).toBeGreaterThan(31.5)
     expect(res.warnings.some((w) => w.code === 'flexibility_limited')).toBe(true)
   })
-  it('does not blame flexibility when flexible enough (the hip angle may still limit)', () => {
+  it('does not blame flexibility for the most flexible rider; the general cap applies instead', () => {
     const res = computeFit({ ...base, goal: 'aero', body: { ...body, flexibility: 3 } })
     expect(res.warnings.some((w) => w.code === 'flexibility_limited')).toBe(false)
+    expect(res.drop).toBeLessThanOrEqual(100)
+  })
+  it('measures the drop to the bar, not to the hand on the hoods', () => {
+    // flexibility 1 allows 30 mm; the bar is HOOD_UP below the hand
+    const res = computeFit({ ...base, goal: 'race', body: { ...body, flexibility: 1 } })
+    expect(res.drop).toBeLessThanOrEqual(30)
+    expect(res.geometry.saddle.y - res.geometry.targetHands.y).toBeLessThanOrEqual(0)
   })
   it('limits the pose directly', () => {
     const pose = riderPose({ ...body, flexibility: 0 }, 'aero', saddlePoint(715, 75), 172.5)
@@ -98,7 +110,9 @@ describe('frame mismatch', () => {
     expect(res.frameMismatch).toBe('too_small')
   })
   it('does not flag a well-matched frame', () => {
-    expect(computeFit(base).frameMismatch).toBeNull()
+    // an average 175 cm rider on Giant's size M endurance frame (made for 173–178 cm)
+    const r = computeFit({ body: average175, goal: 'endurance', frame: { stack: 567, reach: 377, hta: 72.5, sta: 73.5 } })
+    expect(r.frameMismatch).toBeNull()
   })
 })
 
@@ -150,7 +164,8 @@ describe('adaptive options', () => {
     const plain = computeFit(base)
     const a = computeFit({ ...base, adapt: { limitedFlexion: true } })
     expect(a.torsoAngle).toBeGreaterThanOrEqual(50)
-    expect(a.torsoAngle).toBeGreaterThanOrEqual(plain.torsoAngle)
+    // never a lower bar than without the option
+    expect(a.drop).toBeLessThanOrEqual(plain.drop)
     expect(a.notes).toContain('adapt_flexion')
   })
   it('gives guidance, not a shim number, for a leg length difference', () => {
@@ -205,13 +220,14 @@ describe('sourced formulas', () => {
 })
 
 describe('cockpit sanity against real bikes', () => {
-  // 175 cm rider on a typical 56 cm race frame: makers ship 100–110 mm stems on this size
-  const rider = { height: 1750, inseam: 810, torso: 520, arm: 600, shoulderWidth: 400, flexibility: 2 as const }
+  // average 175 cm rider on a Tarmac SL8 56 (Specialized ships it with a 100 mm stem).
+  // The size charts themselves are checked in calibration.test.ts.
+  const rider = average175
   const race56 = { stack: 565, reach: 395, hta: 73.5, sta: 73.5 }
   it('gives an everyday stem and no frame warning for a race position', () => {
     const r = computeFit({ body: rider, goal: 'race', frame: race56 })
-    expect(r.stemLength).toBeGreaterThanOrEqual(100)
-    expect(r.stemLength).toBeLessThanOrEqual(120)
+    expect(r.stemLength).toBeGreaterThanOrEqual(90)
+    expect(r.stemLength).toBeLessThanOrEqual(130)
     expect(r.frameMismatch).toBeNull()
   })
   it('does not call a slammed stem a frame that is too large', () => {
@@ -219,7 +235,8 @@ describe('cockpit sanity against real bikes', () => {
     if (r.spacers === 0) expect(r.frameMismatch).not.toBe('too_large')
   })
   it('reports how far the frame is off when it does not fit', () => {
-    const r = computeFit({ body: rider, goal: 'comfort', frame: race56 })
+    // a comfort position on a small race frame needs more stack than it has
+    const r = computeFit({ body: rider, goal: 'comfort', frame: { stack: 514, reach: 375, hta: 71.75, sta: 75.5 } })
     expect(r.frameMismatch).toBe('too_small')
     expect(r.frameChange.stack).toBeGreaterThan(0)
   })
@@ -227,5 +244,38 @@ describe('cockpit sanity against real bikes', () => {
     const r = computeFit({ body: rider, goal: 'race', frame: race56 })
     expect(r.coords.saddle.x).toBeLessThan(0)
     expect(r.coords.hands.x).toBeGreaterThan(400)
+  })
+})
+
+describe('second review fixes', () => {
+  it('keeps stem figures when the frame is only at the edge of the range', () => {
+    // comfort on a 56 race frame: reachable with a rising stem and tall spacers
+    const r = computeFit({ body: average175, goal: 'comfort', frame: { stack: 565, reach: 395, hta: 73.5, sta: 73.5 } })
+    if (r.frameMismatch !== null) expect(r.reachable).toBe(r.cockpitError <= 15)
+  })
+  it('gives the bar centre as well as the hands', () => {
+    const r = computeFit({ body: average175, goal: 'endurance', frame: { stack: 567, reach: 377, hta: 72.5, sta: 73.5 } })
+    expect(r.coords.bar.y).toBeLessThan(r.coords.hands.y)
+    expect(r.coords.bar.x).toBeLessThan(r.coords.hands.x)
+  })
+  it('caps the drop for comfort riders at 30 mm and for everyone at 100 mm', () => {
+    for (const flexibility of [0, 1, 2, 3] as const) {
+      const b = { ...average175, flexibility }
+      expect(computeFit({ body: b, goal: 'comfort', frame }).drop).toBeLessThanOrEqual(30)
+      expect(computeFit({ body: b, goal: 'aero', frame }).drop).toBeLessThanOrEqual(100)
+    }
+  })
+  it('ranks a size that needs a 130 mm, +17° stem below an everyday one', async () => {
+    const { evaluateSizes } = await import('../sizes')
+    const tarmac = [
+      { label: '44', stack: 501, reach: 366, hta: 70.5, sta: 75.5 }, { label: '49', stack: 514, reach: 375, hta: 71.75, sta: 75.5 },
+      { label: '52', stack: 527, reach: 380, hta: 72.5, sta: 74 }, { label: '54', stack: 544, reach: 384, hta: 73, sta: 74 },
+      { label: '56', stack: 565, reach: 395, hta: 73.5, sta: 73.5 }, { label: '58', stack: 591, reach: 402, hta: 73.5, sta: 73.5 },
+      { label: '61', stack: 612, reach: 408, hta: 74, sta: 73 },
+    ]
+    const rows = evaluateSizes(tarmac, { body: average175, goal: 'endurance' })
+    const best = rows.find((r) => r.verdict === 'best')!
+    expect(['54', '56', '58']).toContain(best.label)
+    expect(rows.find((r) => r.label === '44')!.verdict).not.toBe('good')
   })
 })

@@ -71,6 +71,7 @@ export type WarningCode =
   | 'frame_too_large'
   | 'frame_too_small'
   | 'flexibility_limited'
+  | 'drop_capped'
   | 'saddle_change_large'
   | 'rail_out_of_range'
   | 'inseam_ratio'
@@ -116,7 +117,10 @@ export interface FitResult {
   frameChange: { stack: number; reach: number }
   /** saddle top and hand position relative to the bottom bracket (mm, x forward, y up) — the
    *  coordinates fitters use to move a position from one bike to another */
-  coords: { saddle: Point; hands: Point }
+  coords: { saddle: Point; hands: Point; bar: Point }
+  /** the cockpit search got the hands within MISMATCH_ERROR of the target (stem figures are usable,
+   *  even if a frameMismatch says they sit at the edge of the stock range) */
+  reachable: boolean
   /** Hamley 109 % saddle height for the same crank, shown as the second formula */
   saddleHeightHamley: number
   /** effective seat-tube angle that puts the knee over the pedal spindle (KOPS) */

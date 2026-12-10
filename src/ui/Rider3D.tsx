@@ -240,7 +240,7 @@ function buildScene(input: FitInput, result: FitResult) {
       at: dimension(group, P(0, 0), P(g.saddle.x, g.saddle.y), side, rm.dimLine, rm.dimFill),
     },
     // no stem figure when the frame does not fit (the result page says to change size instead)
-    ...(result.frameMismatch ? [] : [{
+    ...(!result.reachable ? [] : [{
       key: 'r.stem' as const,
       value: result.stemLength,
       at: dimension(group, P(g.headTop.x, g.headTop.y), P(clamp.x, clamp.y), new THREE.Vector3(0, 0.2, 0), rm.dimLine, rm.dimFill),

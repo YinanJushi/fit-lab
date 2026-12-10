@@ -243,16 +243,22 @@ const en = {
   'warn.size_tip': 'In the {model} range, size {size} suits this position (stem about {stem}).',
   'warn.size_none': 'No size of the {model} suits this position. Try "Bikes that fit you" below.',
   'r.changeSize': 'Change frame size',
+  'r.atLimit': 'at the limit',
+  'warn.frame_edge': 'This frame reaches your position only with the stem, angle or spacers at the edge of the usual range. It works.',
+  'warn.frame_edge.parts': 'A frame with {parts} would fit more naturally.',
+  'r.coords.bar': 'Bar centre (at the stem)',
   'r.saddleRange': 'Starting range {min}–{max}: between the two formulas, plus about ±9 mm for a 1 cm inseam measuring error.',
   'result.coords': 'Position coordinates',
   'r.coords.saddle': 'Saddle top',
   'r.coords.hands': 'Hands on the hoods',
   'r.coords.val': 'X {x}, Y {y}',
-  'r.coords.note': 'Measured from the bottom bracket centre: X forward, Y up. Fitters use these to copy a position to another bike.',
+  'r.coords.note': 'Measured from the bottom bracket centre: X forward, Y up. Fitters copy the saddle and bar-centre points to set up another bike the same way.',
   'warn.frame_too_large':
     'This frame looks too big for the position you chose. Even the shortest stem and lowest bars leave your hands too far or too high. Consider a smaller size, or a shorter-reach frame.',
   'warn.frame_too_small':
     'This frame looks too small for the position you chose. Even the longest stem and tallest stack cannot bring your hands far or low enough. Consider a larger size.',
+  'warn.drop_capped':
+    'The saddle-to-bar drop is kept to about {drop}, a usual limit on the hoods even for very flexible riders, so the torso angle was raised to {torsoAngle}°. Go lower only if you know you ride well there.',
   'warn.flexibility_limited':
     'For your flexibility the saddle-to-bar drop is kept to about {drop}, so the torso angle was raised to {torsoAngle}°. The position is less aero than your goal. Lower the bars gradually as your hamstrings loosen.',
   'warn.saddle_change_large':
@@ -690,16 +696,22 @@ const zh: Record<Key, string> = {
   'warn.size_tip': '同款 {model} 建议选 {size} 号（把立约 {stem}）。',
   'warn.size_none': '{model} 没有适合这个骑姿的尺码，可以看下方「适合你的车」。',
   'r.changeSize': '建议换尺码',
+  'r.atLimit': '已到极限',
+  'warn.frame_edge': '这个车架要把把立长度、角度或垫圈用到常见范围的极限，才够得到你的骑姿。可以用。',
+  'warn.frame_edge.parts': '如果车架{parts}，会更自然。',
+  'r.coords.bar': '车把中心（把立夹口处）',
   'r.saddleRange': '起始范围 {min}–{max}：两种公式之间，再加上跨高量差 1 厘米带来的约 ±9 毫米。',
   'result.coords': '位置坐标',
   'r.coords.saddle': '坐垫顶部',
   'r.coords.hands': '手握把套处',
   'r.coords.val': 'X {x}，Y {y}',
-  'r.coords.note': '以五通中心为原点，X 向前、Y 向上。fitter 用这组坐标把同一个骑姿搬到另一辆车上。',
+  'r.coords.note': '以五通中心为原点，X 向前、Y 向上。fitter 用坐垫和车把中心这两个点，把同一个骑姿搬到另一辆车上。',
   'warn.frame_too_large':
     '这个车架对你选择的骑姿来说偏大：即使用最短的把立和最低的车把，手仍然太远或太高。建议考虑小一号的尺码，或 Reach 更短的车架。',
   'warn.frame_too_small':
     '这个车架对你选择的骑姿来说偏小：即使用最长的把立和最高的叠高，手仍然不够远或不够低。建议考虑大一号的尺码。',
+  'warn.drop_capped':
+    '坐垫到车把的落差控制在约 {drop} 以内，这是握把套时的常见上限，柔韧性很好也一样，所以躯干角提高到了 {torsoAngle}°。只有确定自己能骑得更低时再往下调。',
   'warn.flexibility_limited':
     '按你的柔韧性，坐垫到车把的落差控制在约 {drop} 以内，所以躯干角提高到了 {torsoAngle}°，气动程度会低于你的目标。腘绳肌变柔软后可以逐步降低车把。',
   'warn.saddle_change_large':

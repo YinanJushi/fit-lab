@@ -244,7 +244,7 @@ function Dimensions({ result }: { result: FitResult }) {
       <polygon className="arrow" points={arrow(b, ux, uy)} />
       <text className="dimtext" x={mid.x} y={-mid.y} textAnchor="end">{u.len(result.saddleHeight)}</text>
       <text className="dimsub" x={mid.x} y={-mid.y + 40} textAnchor="end">{t('r.saddleHeight')}</text>
-      {!result.frameMismatch && <text className="dimtext" x={stemMid.x} y={-stemMid.y} textAnchor="middle">{u.len(result.stemLength)}</text>}
+      {result.reachable && <text className="dimtext" x={stemMid.x} y={-stemMid.y} textAnchor="middle">{u.len(result.stemLength)}</text>}
     </g>
   )
 }

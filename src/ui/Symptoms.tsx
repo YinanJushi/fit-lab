@@ -33,6 +33,7 @@ export function Symptoms() {
             ))}
           </ol>
           <small>
+            <span className="grade g-B">{t('src.grade.B')}</span>{' '}
             {t('sym.source')}{' '}
             {r.sources.map((s, i) => (
               <span key={s}>
