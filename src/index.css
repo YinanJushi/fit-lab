@@ -1,44 +1,54 @@
 :root {
-  --bg: #f6f2ea;
+  /* Blueprint: a fitter's sheet on grid paper. Ink blue for drawing, red for dimensions. */
+  --bg: #eef2f5;
+  --grid: #d9e1e9;
   --surface: #ffffff;
-  --ink: #14231c;
-  --muted: #5b6b61;
-  --line: #d9d2c3;
-  --brand: #0f6b4a;
+  --ink: #16324f;
+  --muted: #566a80;
+  --line: #c3cfdb;
+  --brand: #1b3a5c;
   --on-brand: #ffffff;
-  --accent: #c2410c;
-  --accent-soft: #fbe6d9;
-  --ghost: #7a8a80;
-  --radius: 18px;
+  --accent: #c81e31;
+  --accent-soft: #fbe5e7;
+  --rider: #2f6fb3;
+  --ghost: #8a96a3;
+  --plate: #16324f;
+  --plate-line: rgba(255, 255, 255, .09);
+  --on-plate: #f2f6fa;
+  --radius: 6px;
+  --display: 'Barlow Condensed', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
   color-scheme: light dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', system-ui, sans-serif;
+  font-family: 'IBM Plex Sans', -apple-system, 'PingFang SC', 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1a15;
-    --surface: #17261f;
-    --ink: #f2eee4;
-    --muted: #a9b8ae;
-    --line: #2c4036;
-    --brand: #3fbf8b;
-    --on-brand: #0f1a15;
-    --accent: #ff8a5b;
-    --accent-soft: #3a2a22;
-    --ghost: #8fa398;
+    /* the classic blueprint: white lines on deep blue */
+    --bg: #0e2a47;
+    --grid: rgba(255, 255, 255, .06);
+    --surface: #133659;
+    --ink: #e8f0f8;
+    --muted: #a3b8cd;
+    --line: #2d5379;
+    --brand: #e8f0f8;
+    --on-brand: #0e2a47;
+    --accent: #ff7a86;
+    --accent-soft: #3b2740;
+    --rider: #8cc4ff;
+    --ghost: #7f97b0;
+    --plate: #0a2036;
+    --plate-line: rgba(255, 255, 255, .07);
+    --on-plate: #f2f6fa;
   }
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.45; }
-body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background:
-    radial-gradient(60% 40% at 85% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 70%),
-    radial-gradient(50% 35% at 0% 30%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%),
-    repeating-radial-gradient(circle at 110% 8%, transparent 0 34px, color-mix(in srgb, var(--ink) 4%, transparent) 34px 35px); }
-button, input { font: inherit; color: inherit; }
-h1 { font-size: 2.1rem; line-height: 1.1; letter-spacing: -0.02em; margin: 0.4em 0; font-weight: 800; }
-h2 { font-size: 1.5rem; margin: 0.2em 0 0.4em; letter-spacing: -0.01em; }
-h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
+body { margin: 0; color: var(--ink); line-height: 1.5; background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px; }
+button, input, select { font: inherit; color: inherit; }
+h1 { font-family: var(--display); font-size: 2.4rem; line-height: 1.02; margin: 0.4em 0; font-weight: 700; }
+h2 { font-family: var(--display); font-size: 1.7rem; line-height: 1.1; margin: 0.2em 0 0.4em; font-weight: 600; }
+h3 { font-family: var(--display); font-size: 1.2rem; font-weight: 600; color: var(--ink); margin: 0 0 8px; }
 p { margin: 0.4em 0; }
 .muted { color: var(--muted); }
 
@@ -347,3 +357,113 @@ button.link { background: none; border: 0; color: var(--accent); text-decoration
 .grade { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--line); }
 .grade.g-A { background: var(--brand); color: var(--on-brand); }
 .grade.g-B { background: var(--accent-soft); }
+
+/* ================= blueprint theme ================= */
+.brand { font-family: var(--display); font-size: 1.45rem; font-weight: 700; letter-spacing: .01em; }
+.brand::before { width: 14px; height: 14px; border-radius: 50%; background: none; border: 2px solid var(--accent);
+  box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 7px var(--accent); vertical-align: -1px; }
+.ghost-btn { border-radius: var(--radius); border-color: var(--ink); background: var(--surface); font-weight: 600; }
+
+/* ruler-style progress */
+.progress .bar { height: 10px; border-radius: 0; background: var(--surface); border: 1.5px solid var(--ink);
+  background-image: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 10%); }
+.progress .bar div { background: var(--accent); }
+.progress p { font-size: .9rem; }
+.progress strong { font-family: var(--display); font-size: 1.15rem; font-weight: 600; }
+
+button.primary, button.secondary { border-radius: var(--radius); }
+button.primary { background: var(--brand); }
+button.secondary { border-color: var(--ink); background: var(--surface); }
+button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.bottom { background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(6px); }
+.disclaimer { border-top: 1.5px solid var(--ink); }
+
+/* panels drawn like boxes on a fit sheet */
+.visual, .field, .optional, .rows, .found, .sources, .save-bike, .rider3d, .result-diagram, .choice, .how li, .filled {
+  border-radius: var(--radius); border: 1.5px solid var(--line); box-shadow: none; }
+.field:focus-within { border-color: var(--ink); }
+.field.warn { border-color: var(--accent); border-style: dashed; }
+.field input { font-family: var(--display); font-size: 1.6rem; font-weight: 600; border-radius: 4px; border: 1px solid var(--line); }
+.field select, .search input, .inp-row input { border-radius: 4px; }
+.tip { background: var(--surface); border: 1.5px dashed var(--ink); border-radius: var(--radius); font-weight: 500; }
+.diagram .seg { stroke: var(--ink); stroke-width: 2.5; opacity: .55; }
+.diagram .seg.on { stroke: var(--accent); stroke-width: 4; opacity: 1; }
+.diagram .dim line { stroke: var(--accent); stroke-width: 1.5; }
+
+.choice { border-width: 1.5px; }
+.choice.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--surface); }
+.choice.goal strong { font-family: var(--display); font-size: 1.4rem; font-weight: 600; }
+.dots i { border-radius: 1px; width: 8px; }
+.dots i.on { background: var(--accent); }
+.posture .pf { stroke: var(--ink); opacity: .7; }
+.posture .pr { stroke: var(--rider); }
+.posture .ph { fill: var(--rider); }
+.choice.goal.sel .pf { stroke: var(--ink); opacity: 1; }
+
+/* the plate: deep-blue drawing panel used for the welcome hero and the result headline */
+.hero, .hero-card { background-color: var(--plate); color: var(--on-plate); border-radius: var(--radius);
+  background-image: linear-gradient(var(--plate-line) 1px, transparent 1px), linear-gradient(90deg, var(--plate-line) 1px, transparent 1px);
+  background-size: 20px 20px; border: 1.5px solid var(--plate); }
+.hero::after { display: none; }
+.kicker { text-transform: none; letter-spacing: 0; font-size: .95rem; font-weight: 500; opacity: .8; }
+.hero h1 { font-family: var(--display); font-size: 2.9rem; font-weight: 700; }
+.perks li { border-radius: 4px; background: transparent; border: 1px solid rgba(255,255,255,.35); font-weight: 500; }
+.hero-card .eyebrow { text-transform: none; letter-spacing: 0; font-family: var(--display); font-size: 1.15rem; font-weight: 600; opacity: .85; }
+.hero-number span { font-family: var(--display); font-size: 5rem; font-weight: 700; letter-spacing: 0; }
+.hero-number { position: relative; padding-bottom: 10px; }
+.hero-number::after { content: ''; position: absolute; left: 0; right: 30%; bottom: 0; height: 2px; background: var(--accent);}
+.hero-number::before { content: ''; position: absolute; left: 0; bottom: -5px; width: 2px; height: 12px; background: var(--accent); }
+.hero-label { font-family: var(--display); font-size: 1.3rem; font-weight: 600; }
+
+.how .num { border-radius: 4px; background: transparent; border: 1.5px solid var(--accent); color: var(--accent); font-family: var(--display); }
+.how li strong { font-family: var(--display); font-size: 1.2rem; font-weight: 600; }
+
+.warning { background: var(--surface); border: 1.5px dashed var(--accent); border-left: 1.5px dashed var(--accent); border-radius: var(--radius); }
+.warning.severe { border-style: solid; border-left-width: 6px; }
+.warn-icon { border-radius: 3px; color: #fff; }
+
+.row .v { font-family: var(--display); font-size: 1.25rem; font-weight: 600; }
+.rows { border-color: var(--ink); }
+.group h3 { display: flex; align-items: center; gap: 8px; }
+.group h3::before { content: ''; width: 14px; height: 2px; background: var(--accent); }
+
+.chip { border-radius: 4px; border-color: var(--ink); }
+.chip.on { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+.pill { border-radius: 3px; }
+.pill.good { background: transparent; border: 1.5px solid var(--ink); }
+.pill.stretch { border-style: dashed; }
+.grade { border-radius: 3px; }
+.grade.g-B { background: transparent; border: 1px solid var(--ink); }
+.tire-card strong { font-family: var(--display); font-size: 1.6rem; color: var(--ink); }
+.filled { border-color: var(--ink); }
+.filled strong { color: var(--ink); font-family: var(--display); font-size: 1.15rem; }
+.modal-card { border-radius: var(--radius); border: 1.5px solid var(--ink); }
+
+/* result drawing: ink frame, blue rider, red dimensions */
+.result-diagram { background: var(--surface); }
+.result-diagram .wheel { stroke: var(--ink); stroke-width: 8; opacity: .45; }
+.result-diagram .floor { stroke: var(--ink); stroke-width: 4; opacity: .35; }
+.result-diagram .bike polyline, .result-diagram .bike line { stroke: var(--ink); stroke-width: 10; }
+.result-diagram .bike .stem { stroke: var(--ink); stroke-width: 16; }
+.result-diagram .saddle { stroke: var(--ink); stroke-width: 20; }
+.result-diagram .rider polyline { stroke: var(--rider); stroke-width: 18; }
+.result-diagram .rider circle { fill: var(--rider); }
+.result-diagram .hands { fill: var(--ink); }
+.result-diagram .target { stroke: var(--rider); }
+.result-diagram .dimline { stroke: var(--accent); stroke-width: 4; fill: none; }
+.result-diagram .dimext { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 10 8; opacity: .7; }
+.result-diagram .dimtext { fill: var(--accent); font-family: var(--display); font-size: 86px; font-weight: 700; paint-order: stroke; stroke: var(--surface); stroke-width: 14px; }
+.result-diagram .dimsub { fill: var(--ink); font-family: 'IBM Plex Sans', 'PingFang SC', sans-serif; font-size: 46px; opacity: .85; paint-order: stroke; stroke: var(--surface); stroke-width: 10px; }
+.result-diagram .arrow { fill: var(--accent); }
+.lg-rec::before { background: var(--ink); }
+.lg-target::before { border-color: var(--rider); }
+
+/* hero drawing on the plate */
+.result-diagram.compact { border: 0; }
+.result-diagram.compact .rider polyline { stroke: #ff8f9a; }
+.result-diagram.compact .rider circle { fill: #ff8f9a; }
+.result-diagram.compact .bike polyline, .result-diagram.compact .bike line, .result-diagram.compact .bike .stem,
+.result-diagram.compact .saddle { stroke: var(--on-plate); }
+.result-diagram.compact .hands { fill: var(--on-plate); }
+.result-diagram.compact .wheel, .result-diagram.compact .floor { stroke: var(--on-plate); opacity: .35; }
+.hero .perks li { color: var(--on-plate); }
