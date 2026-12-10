@@ -140,9 +140,10 @@ export function BikePicker({ form, set }: { form: Form; set: (p: Partial<Form>) 
             <div className="filled">
               <strong>{t('bike.filled')}</strong>
               <span>Stack {u.len(chosen.stack)} · Reach {u.len(chosen.reach)} · HTA {chosen.hta}° · STA {chosen.sta}°</span>
-              {!bike.verified && (
-                <small>{t('bike.check')} <a href={bike.source} target="_blank" rel="noreferrer">{t('bike.source')}</a></small>
-              )}
+              <small>
+                {t(bike.verified ? 'bike.official' : 'bike.check')}{' '}
+                <a href={bike.source} target="_blank" rel="noreferrer">{t('bike.source')}</a>
+              </small>
             </div>
           )}
 

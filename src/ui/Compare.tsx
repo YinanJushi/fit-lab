@@ -93,8 +93,10 @@ export function Compare({ rider, current, kind }: { rider: RiderInput; current: 
     { k: 'spacers', label: 'r.spacers', a: fitA.spacers, b: fitB?.spacers, kind: 'len' },
   ]
   const show = (v: number, k: 'len' | 'deg' | 'ratio') => (k === 'len' ? u.len(v) : k === 'deg' ? `${Math.round(v * 10) / 10}°` : (Math.round(v * 100) / 100).toFixed(2))
+  // difference of the values as shown, so the column always agrees with the two cells
+  const shown = (v: number, k: 'len' | 'deg' | 'ratio') => (k === 'ratio' ? Math.round(v * 100) / 100 : k === 'deg' ? Math.round(v * 10) / 10 : u.units === 'in' ? v : Math.round(v))
   const delta = (a: number, b: number, k: 'len' | 'deg' | 'ratio') => {
-    const d = b - a
+    const d = shown(b, k) - shown(a, k)
     if (Math.abs(d) < (k === 'ratio' ? 0.005 : 0.5)) return '='
     const sign = d > 0 ? '+' : '−'
     return k === 'len' ? `${sign}${u.len(Math.abs(d))}` : k === 'deg' ? `${sign}${Math.round(Math.abs(d) * 10) / 10}°` : `${sign}${Math.abs(d).toFixed(2)}`

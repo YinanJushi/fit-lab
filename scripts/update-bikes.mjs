@@ -123,7 +123,8 @@ export function parsePage(html, brand, url) {
   }
   out.sort((a, b) => a.stack - b.stack)
   if (out.length < 3) return null
-  for (let i = 1; i < out.length; i++) if (!(out[i].stack > out[i - 1].stack && out[i].reach > out[i - 1].reach)) return null
+  // bigger sizes grow taller and never shorter (neighbouring sizes may share a reach)
+  for (let i = 1; i < out.length; i++) if (!(out[i].stack > out[i - 1].stack && out[i].reach >= out[i - 1].reach)) return null
 
   return { brand: brand.display, model, type, year, source: SITE + url, verified: false, sizes: out }
 }

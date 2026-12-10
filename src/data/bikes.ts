@@ -1,8 +1,11 @@
-// Bike geometry database. The numbers live in bikes.json, which scripts/update-bikes.mjs keeps
-// fresh (a GitHub Action runs it every month). They come from third-party listings
-// (bikeinsights.com), NOT the manufacturers' own charts, so every entry is `verified: false`.
+// Bike geometry database. Most numbers live in bikes.json, which scripts/update-bikes.mjs keeps
+// fresh (a GitHub Action runs it every month). Those come from third-party listings
+// (bikeinsights.com), NOT the manufacturers' own charts, so they are `verified: false`.
+// bikes-official.json holds entries read from the manufacturers' own charts (`verified: true`);
+// for a brand listed there, only those entries are used.
 // Sizes are labels as the brand prints them; angles in degrees, lengths in mm.
 import data from './bikes.json'
+import official from './bikes-official.json'
 
 export type BikeType = 'road' | 'gravel' | 'cyclocross' | 'touring'
 export const BIKE_TYPES: BikeType[] = ['road', 'gravel', 'cyclocross', 'touring']
@@ -29,7 +32,9 @@ export interface Bike {
   sizes: BikeSize[]
 }
 
-export const BIKES = data.bikes as unknown as Bike[]
+const OFFICIAL = official.bikes as unknown as Bike[]
+const OFFICIAL_BRANDS = new Set(OFFICIAL.map((b) => b.brand))
+export const BIKES: Bike[] = [...OFFICIAL, ...(data.bikes as unknown as Bike[]).filter((b) => !OFFICIAL_BRANDS.has(b.brand))]
 /** Date the data file was last refreshed (YYYY-MM-DD). */
 export const DATA_UPDATED: string = data.updated
 
@@ -47,8 +52,11 @@ export const findBike = (type: BikeType, brand: string, model: string, year?: nu
   )
 
 /** Free-text search across brand and model for one bike type. */
+/** Other names riders type for a brand. */
+const ALIAS: Record<string, string> = { 苏比特: '速比特', 舒比特: '速比特' }
+
 export function searchBikes(type: BikeType, query: string, limit = 12): Bike[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean).map((w) => ALIAS[w] ?? w)
   if (words.length === 0) return []
   return BIKES.filter((b) => {
     if (b.type !== type) return false
