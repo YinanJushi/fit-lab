@@ -157,10 +157,21 @@ export function Result({
               <p>{t(warnKey(w.code), lenParams(w, u))}</p>
             </div>
           ))}
-          {misfit && owner && (
+          {misfit && owner && r.reachable && (
             <div className="warning" role="note">
               <span className="warn-icon" aria-hidden="true">!</span>
-              <p>{t(r.reachable ? 'warn.own_edge' : 'warn.own_limit', { parts: parts || t('fc.none') })}</p>
+              <p>{t('warn.own_edge', { parts: parts || t('fc.none') })}</p>
+            </div>
+          )}
+          {owner && !r.reachable && (
+            <div className="warning severe over-limit" role="alert">
+              <span className="warn-icon" aria-hidden="true">!</span>
+              <p>
+                <strong>{t('warn.own_over.title')}</strong>
+                {' '}{t(r.frameMismatch === 'too_small' ? 'warn.own_over.small' : 'warn.own_over.large', { n: u.len(Math.round(r.cockpitError / 5) * 5) })}
+                {parts ? ' ' + t('warn.own_over.parts', { parts }) : ''}
+                {' '}{t('warn.own_over.tail')}
+              </p>
             </div>
           )}
           {misfit && !owner && !hideStem && (
