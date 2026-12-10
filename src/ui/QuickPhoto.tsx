@@ -1,0 +1,73 @@
+// Photo-first path: a rider who already has a bike skips the body measurements and frame details.
+// Height (to turn pixels into millimetres) and riding style (the target ranges) are all we need.
+import { lazy, Suspense } from 'react'
+import type { Goal } from '../engine/types'
+import { useT, type Key } from '../i18n'
+import { PostureIcon, ResultDiagram } from './Diagrams'
+import { RANGES, num } from './form'
+import { LenInput, useUnits } from './units'
+import type { FitInput, FitResult } from '../engine/types'
+
+const PhotoFit = lazy(() => import('./PhotoCheck').then((m) => ({ default: m.PhotoFit })))
+const GOALS: Goal[] = ['comfort', 'endurance', 'race', 'aero']
+
+export function QuickPhoto({
+  height, goal, onHeight, onGoal, onFullFit, sample,
+}: {
+  height: string
+  goal: Goal | null
+  onHeight: (v: string) => void
+  onGoal: (g: Goal) => void
+  onFullFit: () => void
+  /** example rider, drawn as the "how to take the photo" picture */
+  sample: { input: FitInput; result: FitResult }
+}) {
+  const t = useT()
+  const u = useUnits()
+  const h = num(height)
+  const okHeight = h != null && h >= RANGES.height[0] && h <= RANGES.height[1]
+  return (
+    <section className="quick">
+      <h2>{t('quick.title')}</h2>
+      <p className="muted">{t('quick.intro')}</p>
+
+      <div className="quick-setup">
+        <label className="field">
+          <span className="lbl">{t('quick.height')}</span>
+          <span className="inp">
+            <LenInput value={height} onValue={onHeight} />
+            <i>{u.label}</i>
+          </span>
+          <small className="muted">{t('quick.height.why')}</small>
+        </label>
+        <div>
+          <p className="lbl">{t('quick.goal')}</p>
+          <div className="chips goal-chips" role="group">
+            {GOALS.map((g) => (
+              <button key={g} className={`chip ${goal === g ? 'on' : ''}`} aria-pressed={goal === g} onClick={() => onGoal(g)}>
+                <PostureIcon goal={g} />
+                {t(`goal.${g}` as Key)}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {okHeight && goal ? (
+        <Suspense fallback={<p className="muted">{t('pc.working')}</p>}>
+          <PhotoFit
+            goal={goal} heightMm={h!} bikeName=""
+            guide={<ResultDiagram input={sample.input} result={sample.result} thumb pedalDeg={-90} />}
+          />
+        </Suspense>
+      ) : (
+        <p className="quick-need">{t('quick.need')}</p>
+      )}
+
+      <div className="quick-full">
+        <p>{t('quick.full.d')}</p>
+        <button className="secondary" onClick={onFullFit}>{t('quick.full')}</button>
+      </div>
+    </section>
+  )
+}

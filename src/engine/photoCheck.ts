@@ -186,3 +186,78 @@ export function assessKops(offsetMm: number): Check {
     amount: s === 'ok' ? undefined : Math.round(Math.abs(offsetMm)),
   }
 }
+
+// ---------------------------------------------------------------------------
+// One photo, measured carefully: the pose model is run several times on the same photo (as is,
+// mirrored, and cropped around the rider). The joints are averaged, and the spread between runs
+// tells us how sure the model is. The photo itself is also checked before any advice is given.
+
+export const JOINTS: Joint[] = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'heel', 'toe']
+
+/** Joint positions averaged over several detection runs, plus how far the angles disagreed (°). */
+export function fusePasses(passes: SidePoints[]): { points: SidePoints; spread: number } | null {
+  if (passes.length === 0) return null
+  const points = {} as SidePoints
+  for (const j of JOINTS) {
+    points[j] = {
+      x: passes.reduce((s, p) => s + p[j].x, 0) / passes.length,
+      y: passes.reduce((s, p) => s + p[j].y, 0) / passes.length,
+    }
+  }
+  const angles = passes.map(bottomAngles)
+  let spread = 0
+  for (const k of ['kneeFlexion', 'torso', 'shoulder', 'elbowFlexion'] as const) {
+    const vals = angles.map((a) => a[k])
+    spread = Math.max(spread, Math.max(...vals) - Math.min(...vals))
+  }
+  return { points, spread: passes.length > 1 ? spread : Infinity }
+}
+
+/** Hip-to-ankle distance as a share of thigh + shank. About 0.97 with the pedal at the bottom. */
+export function legExtension(p: SidePoints): number {
+  const d = (a: Px, b: Px) => Math.hypot(a.x - b.x, a.y - b.y)
+  return d(p.hip, p.ankle) / (d(p.hip, p.knee) + d(p.knee, p.ankle) || 1)
+}
+
+/**
+ * Forward lean of the hip->ankle line from vertical (°). With the crank straight down the foot sits
+ * ahead of the hip by roughly the seat-tube angle: about 10–25°.
+ */
+export function legLean(p: SidePoints): number {
+  return deg(Math.atan2((p.ankle.x - p.hip.x) * facing(p), p.ankle.y - p.hip.y))
+}
+
+export type PhotoIssue = 'pedal_not_bottom' | 'crank_not_vertical' | 'not_side_on' | 'unsure' | 'rider_small' | 'joints_faint'
+
+/** Pedal clearly not at the bottom: knee bent past 50°, which no workable saddle height gives. */
+export const MIN_LEG_EXTENSION = 0.9
+/** Runs disagreeing by more than this (°) means the model is guessing. */
+export const MAX_SPREAD = 6
+
+export interface PhotoQuality {
+  /** problems that make the knee/saddle numbers meaningless: no advice is given */
+  blocking: PhotoIssue[]
+  /** problems that make the numbers less exact: advice is given with a caution */
+  warnings: PhotoIssue[]
+}
+
+/**
+ * Checks one photo before trusting it.
+ * `farGap`: horizontal distance between the left and right shoulders and hips in the image (px).
+ * Seen square from the side they overlap; a camera at an angle pulls them apart.
+ */
+export function assessPhoto(p: SidePoints, o: { spread: number; farGap: number; minVisibility: number; riderHeightShare: number }): PhotoQuality {
+  const blocking: PhotoIssue[] = []
+  const warnings: PhotoIssue[] = []
+  if (legExtension(p) < MIN_LEG_EXTENSION) blocking.push('pedal_not_bottom')
+  else {
+    const lean = legLean(p)
+    if (lean < -2 || lean > 32) warnings.push('crank_not_vertical')
+  }
+  const torsoPx = Math.hypot(p.shoulder.x - p.hip.x, p.shoulder.y - p.hip.y)
+  if (o.farGap > 0.35 * torsoPx) warnings.push('not_side_on')
+  if (o.spread > MAX_SPREAD) warnings.push('unsure')
+  if (o.riderHeightShare < 0.4) warnings.push('rider_small')
+  if (o.minVisibility < 0.7) warnings.push('joints_faint')
+  return { blocking, warnings }
+}

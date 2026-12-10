@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  angleAt, assessBottom, assessKops, bottomAngles, facing, kopsOffset, pickSide, saddleChangeForKnee,
+  angleAt, assessBottom, assessKops, assessPhoto, bottomAngles, facing, fusePasses, kopsOffset, legExtension, legLean,
+  pickSide, saddleChangeForKnee,
   type Lm, type SidePoints,
 } from '../photoCheck'
 import { SADDLE_STEP_LIMIT, SEGMENT } from '../constants'
@@ -85,5 +86,41 @@ describe('photo check', () => {
     expect(pickSide(lms, 100, 100)).toBeNull()
     const clear = lms.map((l, i) => (i % 2 === 1 ? { ...l, visibility: 0.9 } : l))
     expect(pickSide(clear, 100, 100)).not.toBeNull()
+  })
+
+  it('averages several detection runs and reports how much they disagree', () => {
+    const a = rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 })
+    const b = rider({ knee: 34, torso: 45, shoulder: 90, elbow: 20 })
+    const f = fusePasses([a, b])!
+    expect(f.spread).toBeCloseTo(4, 0)
+    expect(bottomAngles(f.points).kneeFlexion).toBeGreaterThan(30)
+    expect(bottomAngles(f.points).kneeFlexion).toBeLessThan(34)
+    expect(fusePasses([a])!.spread).toBe(Infinity)
+  })
+
+  it('accepts a clean bottom-of-stroke photo', () => {
+    const p = rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 })
+    expect(legExtension(p)).toBeGreaterThan(0.95)
+    const q = assessPhoto(p, { spread: 2, farGap: 10, minVisibility: 0.95, riderHeightShare: 0.7 })
+    expect(q.blocking).toEqual([])
+    expect(q.warnings).toEqual([])
+  })
+
+  it('refuses a photo where the pedal is not at the bottom', () => {
+    // crank level: knee bent ~100°
+    const p = rider({ knee: 100, torso: 45, shoulder: 90, elbow: 20 })
+    expect(assessPhoto(p, { spread: 2, farGap: 10, minVisibility: 0.95, riderHeightShare: 0.7 }).blocking).toContain('pedal_not_bottom')
+  })
+
+  it('warns about an angled camera, a guessing model and a tiny rider', () => {
+    const p = rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 })
+    const q = assessPhoto(p, { spread: 9, farGap: 300, minVisibility: 0.5, riderHeightShare: 0.2 })
+    expect(q.blocking).toEqual([])
+    expect(q.warnings).toEqual(expect.arrayContaining(['not_side_on', 'unsure', 'rider_small', 'joints_faint']))
+  })
+
+  it('measures how far forward the foot is from the hip', () => {
+    expect(legLean(rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 }))).toBeGreaterThan(5)
+    expect(legLean(rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20, dir: -1 }))).toBeGreaterThan(5)
   })
 })
