@@ -90,8 +90,10 @@ const TYPES: BikeType[] = ['road', 'gravel', 'cyclocross', 'touring']
 
 /** Searches the whole database for models whose best size suits this rider. */
 export function BikeFinder({
-  rider, kind, onPick,
+  rider, kind, onPick, auto,
 }: {
+  /** run the search straight away (riders with no bike came here for it) */
+  auto?: boolean
   rider: RiderInput
   kind: BikeType
   onPick: (bike: Bike, size: BikeSize) => void
@@ -99,7 +101,7 @@ export function BikeFinder({
   const t = useT()
   const u = useUnits()
   const [type, setType] = useState<BikeType>(kind)
-  const [run, setRun] = useState(false)
+  const [run, setRun] = useState(!!auto)
   const [busy, setBusy] = useState(false)
   const found = useMemo(
     () => (run ? matchBikes(latestOnly(BIKES.filter((b) => b.type === type)), rider, 20) : []),
@@ -108,7 +110,7 @@ export function BikeFinder({
   return (
     <section className="group finder">
       <h3>{t('finder.title')}</h3>
-      <p className="muted small">{t('finder.sub')}</p>
+      <p className="muted small">{t('finder.sub')} {t('finder.labels')}</p>
       <div className="chips" role="group">
         {TYPES.map((k) => (
           <button key={k} className={`chip ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => setType(k)}>
@@ -137,7 +139,7 @@ export function BikeFinder({
               <div>
                 <strong>{bike.brand} {bike.model}</strong> <small>{bike.year}</small>
                 <br />
-                <small>{t('finder.size', { s: size.label })} · {t('finder.err', { n: u.len(size.error) })}</small>
+                <small>{t('finder.size', { s: size.label })} · {t('finder.geo', { stack: u.len(size.stack), reach: u.len(size.reach) })} · {t('finder.stem', { n: u.len(size.stemLength) })}</small>
               </div>
               <button
                 className="chip"

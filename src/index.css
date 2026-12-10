@@ -824,3 +824,17 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 .quick-bar strong { font-size: 1.4rem; font-weight: 800; color: var(--accent); }
 .quick-bar small { grid-column: 1 / -1; color: var(--muted); }
 @media (min-width: 720px) { .quick-setup .quick-goal { grid-column: 1 / -1; } }
+
+/* parts diagram */
+.parts-svg { width: 100%; height: auto; display: block; margin: 4px 0 10px; }
+.parts-list { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 14px; font-size: 0.9rem; }
+.parts-list b { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1.2px solid var(--ghost); font-size: 0.72rem; font-weight: 600; margin-right: 4px; }
+.parts-list li.adj b { border-color: var(--accent); color: var(--accent); }
+.parts-legend { font-size: 0.85rem; color: var(--muted); margin: 10px 0 6px; }
+.parts-legend .adj-dot, .parts-legend .frame-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--accent); vertical-align: -1px; }
+.parts-legend .frame-dot { border-color: var(--ghost); }
+.parts-measures { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; font-size: 0.9rem; }
+.parts-measures b { display: inline-grid; place-items: center; width: 20px; height: 18px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: 0.72rem; margin-right: 6px; }
+.shop-pick p { margin: 4px 0 10px; }
+.owns-step .choices.owns { grid-template-columns: 1fr 1fr; }
+@media (max-width: 520px) { .owns-step .choices.owns { grid-template-columns: 1fr; } }

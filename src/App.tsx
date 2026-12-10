@@ -7,13 +7,13 @@ import { AdaptPanel } from './ui/Extras'
 import { LenInput, makeUnits, UnitsContext, useUnits } from './ui/units'
 import type { Bike, BikeSize } from './data/bikes'
 import { computeFit } from './engine/fit'
-import { findBike } from './data/bikes'
+import { BIKE_TYPES, findBike } from './data/bikes'
 import { BodyDiagram, FrameDiagram, PostureIcon, ResultDiagram } from './ui/Diagrams'
 import {
   BODY_FIELDS, CUR_FIELDS, EMPTY_FORM, EXAMPLE, FRAME_FIELDS, RANGES, complete, fieldHow, fieldLabel,
-  exampleForm, isAngle, num, status, toInput, validField, type FieldKey, type Form,
+  exampleForm, isAngle, num, ownsBike, status, toInput, toRider, validField, type FieldKey, type Form,
 } from './ui/form'
-import { Result } from './ui/Result'
+import { Result, Shop } from './ui/Result'
 import { MyFits } from './ui/MyFits'
 import { QuickPhoto } from './ui/QuickPhoto'
 import type { PoseMeasurements } from './engine/bodyFromPose'
@@ -67,6 +67,8 @@ export default function App() {
   const go = (step: number) => set({ step })
   const step = Math.min(Math.max(form.step, 0), STEPS.length)
   const input = useMemo(() => toInput(form), [form])
+  const rider = useMemo(() => toRider(form), [form])
+  const owns = ownsBike(form)
 
   const chosenBike = form.bike.model && form.bike.brand
     ? findBike(form.bike.type, form.bike.brand, form.bike.model, form.bike.year)
@@ -76,12 +78,18 @@ export default function App() {
       bike: { type: b.type, brand: b.brand, model: b.model, year: b.year, size: s.label },
       v: { ...form.v, stack: String(s.stack), reach: String(s.reach), hta: String(s.hta), sta: String(s.sta) },
     })
+  /** shopping: drop the picked bike and go back to the list */
+  const unpickBike = () =>
+    set({
+      bike: { ...form.bike, brand: '', model: '', year: undefined, size: '' },
+      v: { ...form.v, stack: '', reach: '', hta: '', sta: '' },
+    })
 
   const canNext =
     step === 1 ? complete(form, BODY_FIELDS)
     : step === 2 ? form.flex !== null
     : step === 3 ? form.goal !== null
-    : step === 4 ? complete(form, FRAME_FIELDS)
+    : step === 4 ? (owns === true ? complete(form, FRAME_FIELDS) : owns === false)
     : true
 
   return (
@@ -211,6 +219,37 @@ export default function App() {
           )}
 
           {!quick && step === 4 && (
+            <section className="owns-step">
+              <h2>{t('owns.title')}</h2>
+              <div className="choices owns">
+                <button className={`choice goal ${owns === true ? 'sel' : ''}`} aria-pressed={owns === true} onClick={() => set({ owns: true })}>
+                  <strong>{t('owns.yes')}</strong>
+                  <span>{t('owns.yes.d')}</span>
+                </button>
+                <button
+                  className={`choice goal ${owns === false ? 'sel' : ''}`} aria-pressed={owns === false}
+                  onClick={() => set({ owns: false, bike: { ...form.bike, brand: '', model: '', year: undefined, size: '' }, v: { ...form.v, stack: '', reach: '', hta: '', sta: '' } })}
+                >
+                  <strong>{t('owns.no')}</strong>
+                  <span>{t('owns.no.d')}</span>
+                </button>
+              </div>
+            </section>
+          )}
+          {!quick && step === 4 && owns === false && (
+            <section className="picker">
+              <p className="muted">{t('owns.type')}</p>
+              <div className="chips" role="group">
+                {BIKE_TYPES.map((k) => (
+                  <button key={k} className={`chip ${form.bike.type === k ? 'on' : ''}`} aria-pressed={form.bike.type === k}
+                    onClick={() => set({ bike: { ...form.bike, type: k } })}>
+                    {t(`bike.type.${k}` as Key)}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+          {!quick && step === 4 && owns === true && (
             <div className="frame-step">
               <BikePicker form={form} set={set} />
               <div className="frame-fields">
@@ -240,8 +279,13 @@ export default function App() {
             </div>
           )}
 
-          {!quick && step === 5 && (input ? (
+          {!quick && step === 5 && owns === false && !input && (rider ? (
+            <Shop rider={rider} kind={form.bike.type} onPick={pickBike} />
+          ) : <p>{t('err.empty')}</p>)}
+          {!quick && step === 5 && (owns !== false || input) && (input ? (
             <Result
+              owner={owns !== false}
+              onUnpick={owns === false ? unpickBike : undefined}
               input={input}
               kind={form.bike.type}
               maxTire={chosenBike?.maxTire}

@@ -49,14 +49,28 @@ describe('calibration: Giant Defy (endurance bike, endurance rider)', () => {
 })
 
 describe('calibration: Giant TCR (race bike, race rider)', () => {
-  // Known gap: the race profile asks for 10–30 mm more stem than stock. Stock stems suit an average
-  // buyer; we do not tune further, because the parameters already sit inside their cited ranges.
   for (const s of TCR) {
-    it(`size ${s[0]} for ${s[1]}–${s[2]} cm: no frame warning, stem not shorter than stock and at most 30 mm longer`, () => {
+    it(`size ${s[0]} for ${s[1]}–${s[2]} cm: stem within 10 mm of the stock ${s[7]} mm, no frame warning`, () => {
       const r = fitFor(s, 'race')
       expect(r.frameMismatch).toBeNull()
-      expect(r.stemLength - s[7]).toBeGreaterThanOrEqual(0)
-      expect(r.stemLength - s[7]).toBeLessThanOrEqual(30)
+      expect(Math.abs(r.stemLength - s[7])).toBeLessThanOrEqual(10)
     })
   }
+})
+
+// The size ranking (evaluateSizes) must send a rider to the size the maker lists for their height.
+// Riders reported Fit Lab pushing them one or two sizes up; these lock that down.
+import { evaluateSizes } from '../sizes'
+const frames = (rows: Size[]) => rows.map((s) => ({ label: s[0], stack: s[3], reach: s[4], hta: s[5], sta: s[6] }))
+const bestFor = (rows: Size[], s: Size, goal: Goal, flexibility: 1 | 2) =>
+  evaluateSizes(frames(rows), { body: { ...riderOf((s[1] + s[2]) / 2), flexibility }, goal }).find((r) => r.verdict === 'best')?.label
+const steps = (rows: Size[], a: string | undefined, b: string) => rows.findIndex((s) => s[0] === a) - rows.findIndex((s) => s[0] === b)
+
+describe('size ranking against the maker\'s height chart', () => {
+  for (const [name, rows, goal] of [['Defy', DEFY, 'endurance'], ['TCR', TCR, 'race']] as const)
+    for (const flexibility of [1, 2] as const)
+      it(`${name}, ${goal}, flexibility ${flexibility}: never more than one size off the chart`, () => {
+        // a height chart's ranges touch, so the neighbouring size is still a fair answer
+        for (const s of rows) expect(Math.abs(steps(rows, bestFor(rows, s, goal, flexibility), s[0]))).toBeLessThanOrEqual(1)
+      })
 })

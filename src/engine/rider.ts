@@ -83,13 +83,23 @@ export function riderPose(body: BodyData, goal: Goal, saddle: Point, crank: numb
   const holdX = poseAt(body, hip, wanted, shoulderAngle, crank).hands.x
   const reach = effectiveReach(body.arm)
   const shoulderFor = (torso: number) => {
-    const sx = hip.x + body.torso * Math.cos(rad(torso)) // the joint is straight above the saddle point
+    const sx = poseAt(body, hip, torso, shoulderAngle, crank).shoulder.x
     const armDir = -deg(Math.acos(Math.max(-1, Math.min(1, (holdX - sx) / reach)))) // forward and down
     return Math.max(MIN_SHOULDER_ANGLE, Math.min(shoulderAngle, armDir - torso + 180))
   }
   let torsoAngle = start
   let shoulder = start > wanted ? shoulderFor(start) : shoulderAngle
   let p = poseAt(body, hip, torsoAngle, shoulder, crank)
+  // A goal can also set a lowest drop: comfort riders sit with the bars level to 3 cm below the
+  // saddle, not above it. Lean forward, within the goal's own band, until the bars reach it.
+  // never asks for more drop than the rider's flexibility allows
+  const minDrop = PROFILES[goal].minDrop === undefined ? undefined : Math.min(PROFILES[goal].minDrop!, flexDrop)
+  if (minDrop !== undefined && !upright) {
+    while (p.drop < minDrop && torsoAngle > lo) {
+      torsoAngle -= 0.5
+      p = poseAt(body, hip, torsoAngle, shoulder, crank)
+    }
+  }
   let flexibilityLimited = false
   let dropCapped = false
   let hipLimited = false

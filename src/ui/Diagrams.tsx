@@ -4,7 +4,7 @@ import { kneeFor, legOf } from '../engine/body'
 import { PROFILES } from '../engine/profiles'
 import type { FitInput, FitResult, Goal, Point } from '../engine/types'
 import { useUnits } from './units'
-import { useT } from '../i18n'
+import { useT, type Key } from '../i18n'
 import type { FieldKey } from './form'
 
 const rad = (d: number) => (d * Math.PI) / 180
@@ -246,5 +246,90 @@ function Dimensions({ result }: { result: FitResult }) {
       <text className="dimsub" x={mid.x} y={-mid.y + 40} textAnchor="end">{t('r.saddleHeight')}</text>
       {result.reachable && <text className="dimtext" x={stemMid.x} y={-stemMid.y} textAnchor="middle">{u.len(result.stemLength)}</text>}
     </g>
+  )
+}
+
+/** Numbered parts and lettered measurements on a side view, so the result words have a place. */
+const PARTS: { n: number; key: Key; x: number; y: number; to: [number, number]; adjust: boolean }[] = [
+  { n: 1, key: 'parts.saddle', x: 160, y: 91, to: [182, 105], adjust: true },
+  { n: 2, key: 'parts.post', x: 178, y: 141, to: [202, 138], adjust: true },
+  { n: 3, key: 'parts.seattube', x: 205, y: 250, to: [234, 250], adjust: false },
+  { n: 4, key: 'parts.toptube', x: 300, y: 182, to: [300, 164], adjust: false },
+  { n: 5, key: 'parts.headtube', x: 418, y: 164, to: [392, 176], adjust: false },
+  { n: 6, key: 'parts.downtube', x: 324, y: 300, to: [318, 272], adjust: false },
+  { n: 7, key: 'parts.fork', x: 470, y: 250, to: [425, 250], adjust: false },
+  { n: 8, key: 'parts.spacers', x: 350, y: 130, to: [377, 145], adjust: true },
+  { n: 9, key: 'parts.stem', x: 396, y: 108, to: [395, 134], adjust: true },
+  { n: 10, key: 'parts.bar', x: 470, y: 162, to: [444, 156], adjust: true },
+  { n: 11, key: 'parts.hoods', x: 452, y: 111, to: [436, 129], adjust: true },
+  { n: 12, key: 'parts.crank', x: 312, y: 350, to: [276, 358], adjust: true },
+  { n: 13, key: 'parts.pedal', x: 318, y: 400, to: [296, 384], adjust: true },
+  { n: 14, key: 'parts.bb', x: 228, y: 360, to: [254, 336], adjust: false },
+  { n: 15, key: 'parts.stays', x: 178, y: 345, to: [185, 318], adjust: false },
+]
+const MEASURES: { l: 'A' | 'B' | 'C' | 'D' | 'E'; x: number; y: number }[] = [
+  { l: 'A', x: 258, y: 213 }, { l: 'B', x: 370, y: 261 }, { l: 'C', x: 320, y: 137 }, { l: 'D', x: 228, y: 85 }, { l: 'E', x: 519, y: 122 },
+]
+
+export function PartsDiagram() {
+  const t = useT()
+  return (
+    <section className="group parts">
+      <h3>{t('parts.title')}</h3>
+      <svg className="parts-svg" viewBox="20 70 560 345" role="img" aria-label={t('parts.title')}>
+        <g fill="none" stroke="var(--ghost)">
+          <circle cx="129" cy="308" r="107" strokeWidth="3" /><circle cx="449" cy="308" r="107" strokeWidth="3" />
+          <circle cx="129" cy="308" r="96" strokeWidth="1" /><circle cx="449" cy="308" r="96" strokeWidth="1" />
+          <circle cx="260" cy="330" r="28" strokeWidth="1.5" />
+        </g>
+        <g fill="none" stroke="var(--muted)" strokeWidth="5" strokeLinecap="round">
+          <line x1="260" y1="330" x2="212" y2="167" /><line x1="212" y1="167" x2="383" y2="158" />
+          <line x1="260" y1="330" x2="397" y2="197" /><line x1="383" y1="151" x2="397" y2="197" />
+          <line x1="210" y1="176" x2="129" y2="308" /><line x1="260" y1="330" x2="129" y2="308" />
+          <path d="M397 197 Q 418 250 449 308" strokeWidth="4" />
+        </g>
+        <g fill="none" stroke="var(--accent)" strokeLinecap="round">
+          <line x1="212" y1="167" x2="197" y2="114" strokeWidth="4" />
+          <path d="M170 108 Q 200 104 226 109" strokeWidth="6" />
+          <line x1="383" y1="151" x2="380" y2="141" strokeWidth="9" />
+          <line x1="380" y1="138" x2="408" y2="134" strokeWidth="5" />
+          <path d="M408 134 L 432 131 Q 444 131 443 146 Q 442 168 426 172" strokeWidth="4" />
+          <line x1="260" y1="330" x2="288" y2="378" strokeWidth="5" />
+          <line x1="280" y1="380" x2="298" y2="380" strokeWidth="6" />
+        </g>
+        <g fill="none" stroke="var(--ink)" strokeWidth="1.2" strokeDasharray="5 4">
+          <line x1="273" y1="326" x2="208" y2="106" /><line x1="383" y1="330" x2="383" y2="151" />
+          <line x1="260" y1="151" x2="383" y2="151" /><line x1="195" y1="96" x2="260" y2="96" />
+          <line x1="500" y1="110" x2="500" y2="134" />
+        </g>
+        <g fill="none" stroke="var(--ink)" strokeWidth="0.6" strokeDasharray="2 3" opacity="0.6">
+          <line x1="260" y1="330" x2="260" y2="92" /><line x1="260" y1="330" x2="390" y2="330" />
+          <line x1="478" y1="110" x2="508" y2="110" /><line x1="478" y1="134" x2="508" y2="134" />
+        </g>
+        {PARTS.map((p) => (
+          <g key={p.n}>
+            <line x1={p.x} y1={p.y} x2={p.to[0]} y2={p.to[1]} stroke="var(--ghost)" strokeWidth="0.8" strokeDasharray="2 2" />
+            <circle cx={p.x} cy={p.y} r="9" fill="var(--bg)" stroke={p.adjust ? 'var(--accent)' : 'var(--ghost)'} strokeWidth="1.2" />
+            <text x={p.x} y={p.y} fontSize="10" textAnchor="middle" dominantBaseline="central" fill="var(--ink)">{p.n}</text>
+          </g>
+        ))}
+        {MEASURES.map((m) => (
+          <g key={m.l}>
+            <rect x={m.x - 9} y={m.y - 8.5} width="18" height="17" rx="4" fill="var(--ink)" />
+            <text x={m.x} y={m.y} fontSize="11" fontWeight="700" textAnchor="middle" dominantBaseline="central" fill="var(--bg)">{m.l}</text>
+          </g>
+        ))}
+      </svg>
+      <ol className="parts-list">
+        {PARTS.map((p) => (
+          <li key={p.n} className={p.adjust ? 'adj' : ''}><b>{p.n}</b> {t(p.key)}</li>
+        ))}
+      </ol>
+      <p className="parts-legend"><span className="adj-dot" /> {t('parts.adjust')}　<span className="frame-dot" /> {t('parts.frame')}</p>
+      <ul className="parts-measures">
+        {MEASURES.map((m) => <li key={m.l}><b>{m.l}</b> {t(`parts.${m.l}` as Key)}</li>)}
+      </ul>
+      <p className="coords-note">{t('parts.width')}</p>
+    </section>
   )
 }

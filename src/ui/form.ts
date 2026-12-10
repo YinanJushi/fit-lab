@@ -70,6 +70,8 @@ export interface Form {
   flex: Flexibility | null
   goal: Goal | null
   bike: { type: BikeType; brand: string; model: string; size: string; year?: number }
+  /** true: adjust the bike they ride; false: help them choose one; null: not answered yet */
+  owns?: boolean | null
   customBikes: CustomBike[]
   adapt: AdaptForm
 }
@@ -85,11 +87,13 @@ export const EMPTY_FORM: Form = {
   flex: null,
   goal: null,
   bike: { type: 'road', brand: '', model: '', size: '' },
+  owns: null,
   customBikes: [],
   adapt: EMPTY_ADAPT,
 }
 
-export const EXAMPLE: Pick<Form, 'v' | 'flex' | 'goal'> = {
+export const EXAMPLE: Pick<Form, 'v' | 'flex' | 'goal' | 'owns'> = {
+  owns: true,
   v: { height: '1750', inseam: '810', torso: '505', arm: '660', shoulderWidth: '400', stack: '560', reach: '385', hta: '73', sta: '73.5' },
   flex: 2,
   goal: 'endurance',
@@ -122,6 +126,21 @@ export function status(k: FieldKey, s: string): FieldStatus {
 }
 
 export const complete = (f: Form, keys: FieldKey[]) => keys.every((k) => validField(k, f.v[k]))
+
+/** Saved forms from before the question: a filled-in frame means they own the bike. */
+export const ownsBike = (f: Form): boolean | null =>
+  f.owns !== undefined && f.owns !== null ? f.owns : complete(f, FRAME_FIELDS) ? true : null
+
+/** Everything but the frame, for riders who have no bike yet. */
+export function toRider(f: Form): Omit<FitInput, 'frame'> | null {
+  const g = (k: FieldKey) => num(f.v[k])
+  if (!complete(f, BODY_FIELDS) || f.flex === null || f.goal === null) return null
+  return {
+    body: { height: g('height')!, inseam: g('inseam')!, torso: g('torso')!, arm: g('arm')!, shoulderWidth: g('shoulderWidth')!, flexibility: f.flex },
+    goal: f.goal,
+    adapt: adaptFrom(f.adapt ?? EMPTY_ADAPT),
+  }
+}
 
 export function toInput(f: Form): FitInput | null {
   const g = (k: FieldKey) => num(f.v[k])

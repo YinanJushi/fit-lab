@@ -3,7 +3,7 @@ import { computeFit } from '../engine/fit'
 import { recommendTires, type BikeKind } from '../engine/tires'
 import type { FitInput, FitResult, WarningCode } from '../engine/types'
 import { useT, type Key } from '../i18n'
-import { ResultDiagram } from './Diagrams'
+import { PartsDiagram, ResultDiagram } from './Diagrams'
 import { BikeFinder, ShareBar, SizeTable } from './Extras'
 import { evaluateSizes } from '../engine/sizes'
 import { LEMOND_FACTOR } from '../engine/constants'
@@ -67,8 +67,12 @@ function CountUp({ value, digits }: { value: number; digits: number }) {
 }
 
 export function Result({
-  input, kind, maxTire, bike, size, onPick, form, onOpen,
+  input, kind, maxTire, bike, size, onPick, form, onOpen, owner = true, onUnpick,
 }: {
+  /** true: they ride this bike, so only say how to set it up; false: they are choosing one */
+  owner?: boolean
+  /** shopping only: go back to the list of bikes */
+  onUnpick?: () => void
   form: Form
   onOpen: (f: Form) => void
   input: FitInput
@@ -99,8 +103,9 @@ export function Result({
   const numbers = useMemo(() => numbersOf(r), [r])
   useEffect(() => setSavedAt(null), [r])
   const misfit = r.frameMismatch !== null
-  /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown */
-  const hideStem = misfit && !r.reachable
+  /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown.
+   *  An owner always gets the closest set-up their own bike allows. */
+  const hideStem = misfit && !r.reachable && !owner
   const fc = r.frameChange
   const parts = [
     Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
@@ -112,12 +117,12 @@ export function Result({
   const main = Math.abs(fc.stack) >= Math.abs(fc.reach) ? fc.stack : fc.reach
   const advice = opposite ? (fc.stack > 0 ? 'fc.geo.taller' : 'fc.geo.lower') : main > 0 ? 'fc.size.up' : 'fc.size.down'
   const sizeTip = useMemo(() => {
-    if (!misfit || !bike) return null
+    if (!misfit || !bike || owner) return null
     const best = evaluateSizes(bike.sizes, rider).find((row) => row.verdict === 'best')
     if (!best || best.label === size) return { none: true as const }
     const f = bike.sizes.find((s) => s.label === best.label)!
     const alt = computeFit({ ...input, frame: { stack: f.stack, reach: f.reach, hta: f.hta, sta: f.sta } })
-    return { none: false as const, size: best.label, stem: alt.stemLength, edge: alt.frameMismatch !== null }
+    return { none: false as const, size: best.label, stem: alt.stemLength, stack: f.stack, reach: f.reach, edge: alt.frameMismatch !== null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [misfit, bike, size, input])
   // saddle range: the two formulas, widened by a 1 cm inseam error (LeMond slope 0.883 -> ~9 mm)
@@ -152,12 +157,18 @@ export function Result({
               <p>{t(warnKey(w.code), lenParams(w, u))}</p>
             </div>
           ))}
-          {misfit && !hideStem && (
+          {misfit && owner && (
+            <div className="warning" role="note">
+              <span className="warn-icon" aria-hidden="true">!</span>
+              <p>{t(r.reachable ? 'warn.own_edge' : 'warn.own_limit', { parts: parts || t('fc.none') })}</p>
+            </div>
+          )}
+          {misfit && !owner && !hideStem && (
             <div className="warning" role="note">
               <span className="warn-icon" aria-hidden="true">!</span>
               <p>
                 {t('warn.frame_edge')}{parts ? ' ' + t('warn.frame_edge.parts', { parts }) : ''}
-                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem) })}
+                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) })}
               </p>
             </div>
           )}
@@ -174,7 +185,7 @@ export function Result({
                 {t('warn.frame_change', { parts, advice: sizeTip && !sizeTip.none ? '' : t(advice) })}
                 {sizeTip && bike && (sizeTip.none
                   ? ' ' + t('warn.size_none', { model: `${bike.brand} ${bike.model}` })
-                  : ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem) }) + (sizeTip.edge ? ' ' + t('warn.size_edge') : ''))}
+                  : ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) }) + (sizeTip.edge ? ' ' + t('warn.size_edge') : ''))}
               </p>
             </div>
           )}
@@ -197,21 +208,31 @@ export function Result({
         </Suspense>
       )}
 
-      <section className="pc-cta no-print">
+      {owner && <section className="pc-cta no-print">
         <div>
           <h3>{t('pc.cta.title')}</h3>
           <p>{t('pc.cta.body')}</p>
         </div>
         <button className="primary" onClick={() => setChecking(true)}>{t('pc.cta.btn')}</button>
-      </section>
+      </section>}
       {checking && (
         <Suspense fallback={null}>
           <PhotoCheck input={input} result={r} bikeName={bikeName} onClose={() => setChecking(false)} />
         </Suspense>
       )}
+
+      <PartsDiagram />
       </div>
 
       <div className="result-side">
+      {!owner && bike && (
+        <section className="group shop-pick">
+          <h3>{t('shop.picked')}</h3>
+          <p><strong>{bikeName} {bike.year}</strong> · {t('finder.size', { s: size ?? '' })}</p>
+          {onUnpick && <button className="secondary" onClick={onUnpick}>{t('shop.back')}</button>}
+        </section>
+      )}
+      {!owner && bike && <SizeTable bike={bike} rider={rider} />}
       <Group title={t('result.saddle')}>
         <Row k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
         <Row k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
@@ -280,9 +301,8 @@ export function Result({
       <ShareBar input={input} result={r} bike={bike} size={size} />
       <MyFits current={numbers} onOpen={onOpen} />
       <Sources />
-      {bike && <SizeTable bike={bike} rider={rider} />}
-      <Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} />
-      <BikeFinder rider={rider} kind={kind} onPick={onPick} />
+      {!owner && <Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} />}
+      {!owner && <BikeFinder rider={rider} kind={kind} onPick={onPick} />}
 
       <p className="no-print clear-data">
         <button
@@ -302,7 +322,44 @@ export function Result({
         ))}
       </ul>
       </div>
-      <Report input={input} result={r} bikeName={bikeName} size={size} />
+      <Report input={input} result={r} bikeName={bikeName} size={size} owner={owner} />
+    </div>
+  )
+}
+
+/** A frame only matters for setback and the cockpit; these come from the body alone. */
+const REFERENCE_FRAME = { stack: 560, reach: 385, hta: 73, sta: 73.5 }
+
+/** No bike yet: the frame-free numbers first, then the bikes and sizes that fit. */
+export function Shop({ rider, kind, onPick }: { rider: Omit<FitInput, 'frame'>; kind: BikeKind; onPick: (bike: Bike, size: BikeSize) => void }) {
+  const t = useT()
+  const u = useUnits()
+  const r = useMemo(() => computeFit({ ...rider, frame: REFERENCE_FRAME }), [rider])
+  return (
+    <div className="result shop">
+      <div className="result-main">
+        <section className="hero-card" aria-label={t('shop.title')}>
+          <p className="eyebrow">{t(`goal.${rider.goal}` as Key)}</p>
+          <div className="hero-number">
+            <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 1 : 0} /></span>
+            <small>{u.label}</small>
+          </div>
+          <p className="hero-label">{t('r.saddleHeight')}</p>
+          <p className="muted">{t('shop.sub')}</p>
+        </section>
+        <Group title={t('shop.body')}>
+          <Row k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
+          <Row k={t('r.barWidth')} v={u.len(r.barWidth)} />
+          <Row k={t('r.crank')} v={u.len(r.crankLength)} />
+          <p className="coords-note">{t('shop.body.d')}</p>
+        </Group>
+        <PartsDiagram />
+      </div>
+      <div className="result-side">
+        <BikeFinder rider={rider} kind={kind} onPick={onPick} auto />
+        <Symptoms />
+        <Sources />
+      </div>
     </div>
   )
 }

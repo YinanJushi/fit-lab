@@ -21,6 +21,9 @@ export interface Profile {
   /** largest saddle-to-bar drop the goal itself allows (mm), on top of the flexibility limit.
    *  B: recreational riders 0–3 cm, performance 3–7+ cm (Competitive Cyclist fit FAQ, same source as the flexibility table) */
   maxDrop?: number
+  /** smallest saddle-to-bar drop for the goal (mm): comfort bars sit level with the saddle or lower.
+   *  B: recreational 0–3 cm (Competitive Cyclist fit FAQ) */
+  minDrop?: number
   /** stem angle of an everyday cockpit for this goal, used to say how far a frame is off. S
    *  (comfort bikes usually ship with rising stems; the others with −6°) */
   everydayStemAngle?: number
@@ -33,6 +36,7 @@ export const PROFILES: Record<Goal, Profile> = {
   comfort: {
     torsoAngle: [50, 55],
     maxDrop: 30,
+    minDrop: 15,
     everydayStemAngle: 6,
     shoulderAngle: 80,
     preferredSpacers: [20, 35],
@@ -51,7 +55,7 @@ export const PROFILES: Record<Goal, Profile> = {
   },
   race: {
     torsoAngle: [35, 45],
-    shoulderAngle: 90,
+    shoulderAngle: 87.5,
     preferredSpacers: [5, 20],
     preferredStem: [90, 120],
     barNarrowing: 0,
