@@ -15,7 +15,7 @@ import { buildBike, loft, makeBikeMats, roundBox, v3 as P } from './bikeModel'
 
 const rad = (d: number) => (d * Math.PI) / 180
 const UP = new THREE.Vector3(0, 1, 0)
-const DIM = '#ff5a6a'
+const DIM = '#ee5a1e'
 
 /** A body segment: a tapered cylinder between two points that can be moved every frame. */
 class Limb {
@@ -67,7 +67,7 @@ function dimension(group: THREE.Group, a: THREE.Vector3, b: THREE.Vector3, off: 
 function riderMats() {
   return {
     skin: new THREE.MeshStandardMaterial({ color: '#c3cad3', roughness: 0.7 }),
-    jersey: new THREE.MeshStandardMaterial({ color: '#1f4a7a', roughness: 0.75 }),
+    jersey: new THREE.MeshStandardMaterial({ color: '#1c1f3f', roughness: 0.75 }),
     shorts: new THREE.MeshStandardMaterial({ color: '#15171a', roughness: 0.8 }),
     helmet: new THREE.MeshPhysicalMaterial({ color: '#f4f6f8', roughness: 0.3, clearcoat: 0.8 }),
     shoe: new THREE.MeshStandardMaterial({ color: '#eef0f3', roughness: 0.45 }),

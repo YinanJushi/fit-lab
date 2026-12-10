@@ -22,7 +22,7 @@ export interface BikeMats {
 export function makeBikeMats(): BikeMats {
   return {
     // deep red gloss paint with a clear coat, like a lacquered carbon frame
-    paint: new THREE.MeshPhysicalMaterial({ color: '#9e1b2a', metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    paint: new THREE.MeshPhysicalMaterial({ color: '#2b2e3b', metalness: 0.35, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 }),
     carbon: new THREE.MeshStandardMaterial({ color: '#16181c', metalness: 0.2, roughness: 0.38 }),
     rubber: new THREE.MeshStandardMaterial({ color: '#1a1a1a', metalness: 0, roughness: 0.92 }),
     metal: new THREE.MeshStandardMaterial({ color: '#c9ced6', metalness: 1, roughness: 0.28 }),
