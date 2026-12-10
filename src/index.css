@@ -467,3 +467,15 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 .result-diagram.compact .hands { fill: var(--on-plate); }
 .result-diagram.compact .wheel, .result-diagram.compact .floor { stroke: var(--on-plate); opacity: .35; }
 .hero .perks li { color: var(--on-plate); }
+
+/* ---- 3D blueprint ---- */
+.rider3d { background: var(--surface); }
+.rider3d-canvas { position: relative; background-color: var(--plate); border-radius: 4px;
+  background-image: radial-gradient(120% 90% at 50% 40%, color-mix(in srgb, #fff 7%, transparent), transparent 70%); }
+.rider3d-canvas canvas { display: block; }
+.dim3d { position: absolute; left: 0; top: 0; pointer-events: none; display: grid; justify-items: center; line-height: 1.05;
+  color: #ff8f9a; text-shadow: 0 0 6px var(--plate), 0 0 2px var(--plate); white-space: nowrap; will-change: transform; }
+.dim3d b { font-family: var(--display); font-size: 1.15rem; font-weight: 700; }
+.dim3d small { font-size: .7rem; color: #f2f6fa; opacity: .85; }
+.hero3d { background: transparent; border: 0; padding: 0; margin: 0; }
+.hero3d .rider3d-canvas { background: transparent; aspect-ratio: 4 / 3; }

@@ -17,6 +17,19 @@ import { Result } from './ui/Result'
 import type { PoseMeasurements } from './engine/bodyFromPose'
 
 const CameraMeasure = lazy(() => import('./ui/CameraMeasure'))
+const Rider3D = lazy(() => import('./ui/Rider3D'))
+
+/** Welcome drawing: a turning 3D blueprint, or the flat drawing when motion is reduced or 3D fails. */
+function HeroArt() {
+  const [flat, setFlat] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  const drawing = <ResultDiagram input={DEMO.input} result={DEMO.result} compact />
+  if (flat) return drawing
+  return (
+    <Suspense fallback={drawing}>
+      <Rider3D input={DEMO.input} result={DEMO.result} hero onFail={() => setFlat(true)} />
+    </Suspense>
+  )
+}
 import { load, save } from './ui/storage'
 
 const STORAGE_KEY = 'fitlab.v1'
@@ -102,7 +115,7 @@ export default function App() {
               <div className="hero">
                 <p className="kicker">{t('hero.kicker')}</p>
                 <h1>{t('app.tagline')}</h1>
-                <div className="hero-art"><ResultDiagram input={DEMO.input} result={DEMO.result} compact /></div>
+                <div className="hero-art"><HeroArt /></div>
                 <ul className="perks">
                   <li>{t('perk.time')}</li><li>{t('perk.private')}</li><li>{t('perk.offline')}</li>
                 </ul>

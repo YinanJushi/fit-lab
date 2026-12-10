@@ -70,7 +70,9 @@ export function Result({
   const r: FitResult = useMemo(() => computeFit(input), [input])
   const tires = recommendTires(kind, input.goal, maxTire)
   const { frame: _frame, ...rider } = input
-  const [view, setView] = useState<'2d' | '3d'>('2d')
+  const [view, setView] = useState<'2d' | '3d'>(() =>
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? '2d' : '3d',
+  )
 
   const setback = Math.round(r.saddleSetback)
   const rail = Math.round(r.railOffset)
@@ -114,7 +116,7 @@ export function Result({
         <ResultDiagram input={input} result={r} />
       ) : (
         <Suspense fallback={<p className="muted">{t('3d.loading')}</p>}>
-          <Rider3D input={input} result={r} />
+          <Rider3D input={input} result={r} onFail={() => setView('2d')} />
         </Suspense>
       )}
       </div>

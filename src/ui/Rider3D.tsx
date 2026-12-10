@@ -1,64 +1,123 @@
-// Interactive 3D view of the rider on the recommended bike. Everything is drawn from numbers the
-// fit engine already computed (saddle, hip, shoulder, hands, stem, frame), so it matches the side view.
+// Interactive 3D view of the rider on the recommended bike, drawn like a blueprint: white outlined
+// tubes on deep blue, the rider in light blue, red dimension lines with labels that follow the
+// rotation. Everything comes from numbers the fit engine already computed, so it matches the side view.
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { kneeFor, legOf } from '../engine/body'
 import { pedalPosition, twoBoneJoint } from '../engine/ik'
 import type { FitInput, FitResult } from '../engine/types'
-import { useT } from '../i18n'
+import { useT, type Key } from '../i18n'
+import { useUnits } from './units'
 
 const M = 0.001 // mm -> metres
 const rad = (d: number) => (d * Math.PI) / 180
 const P = (x: number, y: number, z = 0) => new THREE.Vector3(x * M, y * M, z * M)
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** A cylinder between two points that can be moved every frame. */
-class Limb {
-  mesh: THREE.Mesh
-  constructor(r: number, mat: THREE.Material) {
-    this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1, 14), mat)
+// The drawing always sits on the dark blueprint plate, in light and dark mode alike.
+const LINE = '#e8f0f8'
+const RIDER = '#8cc4ff'
+const DIM = '#ff8f9a'
+
+const css = (name: string, fallback: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+
+interface Mats {
+  fill: THREE.MeshBasicMaterial
+  frame: THREE.LineBasicMaterial
+  rider: THREE.LineBasicMaterial
+  dim: THREE.LineBasicMaterial
+  dimFill: THREE.MeshBasicMaterial
+}
+
+/** An outlined tube between two points: a plate-coloured body (hides lines behind it) plus its edges. */
+class Tube {
+  obj = new THREE.Group()
+  constructor(r: number, line: THREE.LineBasicMaterial, mats: Mats, sides = 8) {
+    const geo = new THREE.CylinderGeometry(r, r, 1, sides, 1)
+    this.obj.add(new THREE.Mesh(geo, mats.fill))
+    this.obj.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), line))
   }
   set(a: THREE.Vector3, b: THREE.Vector3) {
     const d = b.clone().sub(a)
     const len = d.length()
-    this.mesh.position.copy(a).addScaledVector(d, 0.5)
-    this.mesh.scale.set(1, Math.max(len, 1e-6), 1)
-    if (len > 1e-9) this.mesh.quaternion.setFromUnitVectors(UP, d.normalize())
+    this.obj.position.copy(a).addScaledVector(d, 0.5)
+    this.obj.scale.set(1, Math.max(len, 1e-6), 1)
+    if (len > 1e-9) this.obj.quaternion.setFromUnitVectors(UP, d.normalize())
   }
 }
 
-const ball = (r: number, mat: THREE.Material, p: THREE.Vector3) => {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 18, 14), mat)
-  m.position.copy(p)
-  return m
+/** A low-poly outlined ball (geodesic look). */
+function joint(r: number, line: THREE.LineBasicMaterial, mats: Mats, p = new THREE.Vector3()) {
+  const geo = new THREE.IcosahedronGeometry(r, 1)
+  const g = new THREE.Group()
+  g.add(new THREE.Mesh(geo, mats.fill))
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 1), line))
+  g.position.copy(p)
+  return g
 }
 
-const css = (name: string, fallback: string) => {
-  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return new THREE.Color(v || fallback)
+function circle(r: number, mat: THREE.LineBasicMaterial, segments = 72) {
+  const pts = new THREE.EllipseCurve(0, 0, r, r, 0, Math.PI * 2).getPoints(segments)
+  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, p.y, 0))), mat)
 }
 
-function buildScene(input: FitInput, result: FitResult) {
+function wheel(hub: { x: number; y: number }, mats: Mats) {
+  const g = new THREE.Group()
+  g.add(circle(0.34, mats.frame), circle(0.31, mats.frame), circle(0.03, mats.frame, 20))
+  const spokes: THREE.Vector3[] = []
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2
+    spokes.push(new THREE.Vector3(0.03 * Math.cos(a), 0.03 * Math.sin(a), 0))
+    spokes.push(new THREE.Vector3(0.305 * Math.cos(a + 0.35), 0.305 * Math.sin(a + 0.35), 0))
+  }
+  const sm = mats.frame.clone()
+  sm.transparent = true
+  sm.opacity = 0.35
+  g.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(spokes), sm))
+  g.position.copy(P(hub.x, hub.y))
+  return g
+}
+
+export interface Dim {
+  key: Key
+  value: number
+  /** label anchor, in metres */
+  at: THREE.Vector3
+}
+
+/** A red dimension line with arrowheads and short extension lines back to the measured points. */
+function dimension(group: THREE.Group, a: THREE.Vector3, b: THREE.Vector3, off: THREE.Vector3, mats: Mats) {
+  const a2 = a.clone().add(off)
+  const b2 = b.clone().add(off)
+  const pts = [a, a2, b, b2, a2, b2]
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), mats.dim))
+  const dir = b2.clone().sub(a2).normalize()
+  for (const [tip, d] of [[a2, dir.clone().negate()], [b2, dir]] as const) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.04, 10), mats.dimFill)
+    cone.position.copy(tip).addScaledVector(d, -0.02)
+    cone.quaternion.setFromUnitVectors(UP, d)
+    group.add(cone)
+  }
+  return a2.clone().add(b2).multiplyScalar(0.5)
+}
+
+function buildScene(input: FitInput, result: FitResult, mats: Mats) {
   const { frame, body } = input
   const g = result.geometry
   const group = new THREE.Group()
-  const ink = new THREE.MeshStandardMaterial({ color: css('--ink', '#14231c'), roughness: 0.55, metalness: 0.2 })
-  const grey = new THREE.MeshStandardMaterial({ color: css('--ghost', '#7a8a80'), roughness: 0.6 })
-  const brand = new THREE.MeshStandardMaterial({ color: css('--brand', '#0f6b4a'), roughness: 0.5 })
-  const accent = new THREE.MeshStandardMaterial({ color: css('--accent', '#c2410c'), roughness: 0.6 })
-  const tire = new THREE.MeshStandardMaterial({ color: css('--muted', '#5b6b61'), roughness: 0.9 })
 
-  const fixed = (a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.Material) => {
-    const l = new Limb(r, mat)
-    l.set(a, b)
-    group.add(l.mesh)
-    return l
+  const fixed = (a: THREE.Vector3, b: THREE.Vector3, r: number, line = mats.frame) => {
+    const t = new Tube(r, line, mats)
+    t.set(a, b)
+    group.add(t.obj)
+    return t
   }
 
   // ---- frame geometry (same formulas as the side view) ----
   const sta = rad(frame.sta)
   const hta = rad(frame.hta)
-  const bb = { x: 0, y: 0 }
   const headBot = { x: g.headTop.x + 150 * Math.cos(hta), y: g.headTop.y - 150 * Math.sin(hta) }
   const hubF = {
     x: headBot.x + 370 * Math.cos(hta) + 45 * Math.sin(hta),
@@ -67,151 +126,159 @@ function buildScene(input: FitInput, result: FitResult) {
   const hubR = { x: -415, y: 70 }
   const seatTop = { x: -560 * Math.cos(sta), y: 560 * Math.sin(sta) }
   const onFrame = { x: -result.saddleHeight * Math.cos(sta), y: result.saddleHeight * Math.sin(sta) }
-  const bw = input.body.shoulderWidth // handlebar width is drawn from the recommendation below
-  const barW = result.barWidth || bw
+  const barW = result.barWidth || body.shoulderWidth
+  const floorY = (hubR.y - 340) * M
 
-  // ground
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(1.5, 48),
-    new THREE.MeshBasicMaterial({ color: css('--line', '#d9d2c3'), transparent: true, opacity: 0.55 }),
-  )
-  ground.rotation.x = -Math.PI / 2
-  ground.position.set(0.15, (hubR.y - 340) * M - 0.002, 0)
-  group.add(ground)
+  // ground grid
+  const grid = new THREE.GridHelper(3, 30, LINE, LINE)
+  const gm = grid.material as THREE.Material
+  gm.transparent = true
+  gm.opacity = 0.12
+  grid.position.set(0.15, floorY, 0)
+  group.add(grid)
 
-  // wheels
-  for (const hub of [hubR, hubF]) {
-    const w = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.014, 10, 64), tire)
-    w.position.copy(P(hub.x, hub.y))
-    group.add(w)
-    const disc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.325, 48),
-      new THREE.MeshBasicMaterial({ color: css('--ghost', '#7a8a80'), transparent: true, opacity: 0.12, side: THREE.DoubleSide }),
-    )
-    disc.position.copy(P(hub.x, hub.y))
-    group.add(disc)
-  }
+  group.add(wheel(hubR, mats), wheel(hubF, mats))
 
   // frame tubes
-  const tubeR = 0.013
-  fixed(P(bb.x, bb.y), P(headBot.x, headBot.y), tubeR + 0.003, ink) // down tube
-  fixed(P(bb.x, bb.y), P(seatTop.x, seatTop.y), tubeR, ink) // seat tube
-  fixed(P(seatTop.x, seatTop.y), P(g.headTop.x, g.headTop.y), tubeR, ink) // top tube
-  fixed(P(g.headTop.x, g.headTop.y), P(headBot.x, headBot.y), tubeR + 0.004, ink) // head tube
+  const r = 0.014
+  fixed(P(0, 0), P(headBot.x, headBot.y), r + 0.004) // down tube
+  fixed(P(0, 0), P(seatTop.x, seatTop.y), r) // seat tube
+  fixed(P(seatTop.x, seatTop.y), P(g.headTop.x, g.headTop.y), r) // top tube
+  fixed(P(g.headTop.x, g.headTop.y), P(headBot.x, headBot.y), r + 0.006) // head tube
   for (const s of [-1, 1]) {
-    fixed(P(bb.x, bb.y, s * 38), P(hubR.x, hubR.y, s * 38), 0.009, ink) // chain stay
-    fixed(P(seatTop.x, seatTop.y, s * 30), P(hubR.x, hubR.y, s * 38), 0.008, ink) // seat stay
-    fixed(P(headBot.x, headBot.y, s * 48), P(hubF.x, hubF.y, s * 48), 0.009, ink) // fork blade
+    fixed(P(0, 0, s * 38), P(hubR.x, hubR.y, s * 38), 0.009) // chain stay
+    fixed(P(seatTop.x, seatTop.y, s * 30), P(hubR.x, hubR.y, s * 38), 0.008) // seat stay
+    fixed(P(headBot.x, headBot.y, s * 48), P(hubF.x, hubF.y, s * 48), 0.009) // fork blade
   }
-  fixed(P(onFrame.x, onFrame.y), P(g.saddle.x, g.saddle.y), 0.009, grey) // seat post
+  fixed(P(onFrame.x, onFrame.y), P(g.saddle.x, g.saddle.y), 0.01) // seat post
 
   // saddle
-  const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.14), ink)
-  saddle.position.copy(P(g.saddle.x + 20, g.saddle.y + 22))
+  const sg = new THREE.BoxGeometry(0.26, 0.035, 0.13)
+  const saddle = new THREE.Group()
+  saddle.add(new THREE.Mesh(sg, mats.fill), new THREE.LineSegments(new THREE.EdgesGeometry(sg), mats.frame))
+  saddle.position.copy(P(g.saddle.x + 20, g.saddle.y + 18))
   group.add(saddle)
 
   // cockpit
   const clamp = g.stemClamp
-  fixed(P(g.headTop.x, g.headTop.y), P(clamp.x, clamp.y), 0.016, brand) // stem
-  fixed(P(clamp.x, clamp.y, -barW / 2), P(clamp.x, clamp.y, barW / 2), 0.012, brand) // bar
-  for (const s of [-1, 1]) {
-    fixed(P(clamp.x, clamp.y, s * barW / 2), P(g.hands.x + 20, g.hands.y - 20, s * barW / 2), 0.015, brand) // hoods
-  }
+  fixed(P(g.headTop.x, g.headTop.y), P(clamp.x, clamp.y), 0.016) // stem
+  fixed(P(clamp.x, clamp.y, -barW / 2), P(clamp.x, clamp.y, barW / 2), 0.011) // bar
+  for (const s of [-1, 1]) fixed(P(clamp.x, clamp.y, s * barW / 2), P(g.hands.x, g.hands.y, s * barW / 2), 0.014) // hoods
 
   // crank and pedals (updated every frame)
-  const crank = current(input)
-  const cranks = [new Limb(0.011, grey), new Limb(0.011, grey)]
-  cranks.forEach((c) => group.add(c.mesh))
+  const crank = input.current?.crankLength ?? 172.5
+  const cranks = [new Tube(0.009, mats.frame, mats), new Tube(0.009, mats.frame, mats)]
+  cranks.forEach((c) => group.add(c.obj))
+  group.add(circle(0.1, mats.frame, 40).translateX(0).translateZ(0.09)) // chainring
 
   // ---- rider ----
+  const ride = mats.rider
   const hip = g.hip
   const sh = g.shoulder
   const hipHalf = 90
-  const shHalf = bw / 2
-  const legLen = body.inseam
-  const l1 = legLen * 0.5
-  const l2 = legLen * 0.5
+  const shHalf = body.shoulderWidth / 2
+  const leg = legOf(body)
 
-  const torso = fixed(P(hip.x, hip.y), P(sh.x, sh.y), 0.075, accent)
-  group.add(ball(0.09, accent, P(hip.x, hip.y)))
-  const chest = ball(0.095, accent, P(sh.x, sh.y))
-  chest.scale.set(0.9, 1, 1.5)
-  group.add(chest)
-  void torso
-
+  fixed(P(hip.x, hip.y, -hipHalf), P(hip.x, hip.y, hipHalf), 0.05, ride) // pelvis
+  fixed(P(sh.x, sh.y, -shHalf), P(sh.x, sh.y, shHalf), 0.05, ride) // shoulders
+  fixed(P(hip.x, hip.y), P(sh.x, sh.y), 0.075, ride) // spine
   const t = P(sh.x - hip.x, sh.y - hip.y).normalize()
   const neck = t.clone().multiplyScalar(0.5).add(new THREE.Vector3(0.25, 0.85, 0)).normalize().multiplyScalar(0.2)
   const headPos = P(sh.x, sh.y).add(neck)
-  const head = ball(0.105, accent, headPos)
-  head.scale.set(1.15, 1.05, 1)
-  group.add(head)
-  fixed(P(sh.x, sh.y), headPos, 0.04, accent)
+  fixed(P(sh.x, sh.y), headPos, 0.035, ride)
+  group.add(joint(0.1, ride, mats, headPos))
 
-  // arms (static)
-  const armTotal = body.arm * 0.92
+  // arms: elbow found from the same segment split the engine uses
   for (const s of [-1, 1]) {
-    const shoulder = P(sh.x, sh.y, s * shHalf)
-    const hand = P(g.hands.x, g.hands.y, s * (barW / 2 - 25))
-    group.add(ball(0.05, accent, shoulder))
-    const d = hand.clone().sub(shoulder)
-    const dist = d.length()
-    const half = armTotal * M * 0.5
-    const bend = Math.sqrt(Math.max(half * half - (dist / 2) ** 2, 0))
-    const dir = d.clone().normalize()
-    const out = new THREE.Vector3(0, -0.8, s * 0.6)
-    out.addScaledVector(dir, -out.dot(dir)).normalize()
-    const elbow = shoulder.clone().addScaledVector(d, 0.5).addScaledVector(out, bend)
-    fixed(shoulder, elbow, 0.036, accent)
-    fixed(elbow, hand, 0.03, accent)
-    group.add(ball(0.04, accent, elbow))
-    group.add(ball(0.035, ink, hand))
+    const shoulder = { x: sh.x, y: sh.y }
+    const hand = { x: g.hands.x, y: g.hands.y }
+    const upper = body.arm * 0.482
+    const lower = body.arm - upper
+    // of the two possible elbows, the lower one (elbows drop, they do not point up)
+    const ea = twoBoneJoint(shoulder, hand, upper, lower, 1)
+    const eb = twoBoneJoint(shoulder, hand, upper, lower, -1)
+    const elbow2 = ea.y < eb.y ? ea : eb
+    const z = s * (shHalf + barW / 2) / 2
+    const sP = P(shoulder.x, shoulder.y, s * shHalf)
+    const eP = P(elbow2.x, elbow2.y, z)
+    const hP = P(hand.x, hand.y, s * (barW / 2 - 25))
+    fixed(sP, eP, 0.034, ride)
+    fixed(eP, hP, 0.028, ride)
+    group.add(joint(0.038, ride, mats, eP))
   }
 
   // legs (animated)
   const legs = [1, -1].map((s) => ({
     s,
-    thigh: new Limb(0.058, accent),
-    shin: new Limb(0.042, accent),
-    foot: new Limb(0.032, ink),
-    knee: ball(0.055, accent, new THREE.Vector3()),
+    thigh: new Tube(0.055, ride, mats),
+    shin: new Tube(0.04, ride, mats),
+    foot: new Tube(0.028, ride, mats),
+    knee: joint(0.05, ride, mats),
   }))
-  legs.forEach((l) => {
-    group.add(l.thigh.mesh, l.shin.mesh, l.foot.mesh, l.knee)
-    group.add(ball(0.07, accent, P(hip.x, hip.y, l.s * hipHalf)))
-  })
+  legs.forEach((l) => group.add(l.thigh.obj, l.shin.obj, l.foot.obj, l.knee))
 
   function pose(angleDeg: number) {
-    legs.forEach((leg, i) => {
+    legs.forEach((lg, i) => {
       const a = angleDeg + (i === 0 ? 0 : 180)
       const ped = pedalPosition(crank, a)
-      const pedal3 = P(ped.x, ped.y, leg.s * 85)
-      cranks[i].set(P(0, 0, leg.s * 85), pedal3)
-      const ankle = { x: ped.x - 20, y: ped.y + 85 }
-      const knee = twoBoneJoint({ x: hip.x, y: hip.y }, ankle, l1, l2, 1)
-      const hipP = P(hip.x, hip.y, leg.s * hipHalf)
-      const kneeP = P(knee.x, knee.y, leg.s * 95)
-      const ankleP = P(ankle.x, ankle.y, leg.s * 88)
-      leg.thigh.set(hipP, kneeP)
-      leg.shin.set(kneeP, ankleP)
-      leg.knee.position.copy(kneeP)
-      leg.foot.set(P(ped.x - 70, ped.y + 35, leg.s * 85), P(ped.x + 120, ped.y + 20, leg.s * 85))
+      cranks[i].set(P(0, 0, lg.s * 85), P(ped.x, ped.y, lg.s * 85))
+      const knee = kneeFor(hip, ped, leg)
+      const hipP = P(hip.x, hip.y, lg.s * hipHalf)
+      const kneeP = P(knee.x, knee.y, lg.s * 95)
+      const ankleP = P(ped.x - 20, ped.y + 70, lg.s * 88)
+      lg.thigh.set(hipP, kneeP)
+      lg.shin.set(kneeP, ankleP)
+      lg.knee.position.copy(kneeP)
+      lg.foot.set(P(ped.x - 70, ped.y + 30, lg.s * 85), P(ped.x + 110, ped.y + 15, lg.s * 85))
     })
   }
   pose(-90)
-  return { group, pose }
+
+  // ---- dimensions ----
+  const side = new THREE.Vector3(0, 0, 0.32) // drawn on the near side of the bike
+  const dims: Dim[] = [
+    {
+      key: 'r.saddleHeight',
+      value: result.saddleHeight,
+      at: dimension(group, P(0, 0), P(g.saddle.x, g.saddle.y), side, mats),
+    },
+    {
+      key: 'r.stem',
+      value: result.stemLength,
+      at: dimension(group, P(g.headTop.x, g.headTop.y), P(clamp.x, clamp.y), new THREE.Vector3(0, 0.2, 0), mats),
+    },
+    {
+      key: 'r.barWidth',
+      value: barW,
+      at: dimension(group, P(clamp.x, clamp.y, -barW / 2), P(clamp.x, clamp.y, barW / 2), new THREE.Vector3(0.24, -0.04, 0), mats),
+    },
+  ]
+  return { group, pose, dims }
 }
 
-function current(input: FitInput): number {
-  return input.current?.crankLength ?? 172.5
-}
-
-export default function Rider3D({ input, result }: { input: FitInput; result: FitResult }) {
+export default function Rider3D({
+  input,
+  result,
+  hero = false,
+  onFail,
+}: {
+  input: FitInput
+  result: FitResult
+  /** welcome-page use: slow turntable, no buttons */
+  hero?: boolean
+  onFail?: () => void
+}) {
   const t = useT()
+  const u = useUnits()
   const host = useRef<HTMLDivElement>(null)
+  const labels = useRef<(HTMLDivElement | null)[]>([])
   const playing = useRef(true)
   const [isPlaying, setPlaying] = useState(true)
   const [failed, setFailed] = useState(false)
+  const [dims, setDims] = useState<Dim[]>([])
   const resetView = useRef<() => void>(() => {})
+  const failRef = useRef(onFail)
+  failRef.current = onFail
 
   useEffect(() => {
     const el = host.current
@@ -225,30 +292,43 @@ export default function Rider3D({ input, result }: { input: FitInput; result: Fi
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
     } catch {
       setFailed(true)
+      failRef.current?.()
       return
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    el.appendChild(renderer.domElement)
+    el.prepend(renderer.domElement)
 
+    const mats: Mats = {
+      fill: new THREE.MeshBasicMaterial({
+        color: css('--plate', '#16324f'),
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      }),
+      frame: new THREE.LineBasicMaterial({ color: LINE }),
+      rider: new THREE.LineBasicMaterial({ color: RIDER }),
+      dim: new THREE.LineBasicMaterial({ color: DIM }),
+      dimFill: new THREE.MeshBasicMaterial({ color: DIM }),
+    }
     const scene = new THREE.Scene()
-    const { group, pose } = buildScene(input, result)
-    scene.add(group)
-    scene.add(new THREE.AmbientLight(0xffffff, 1.6))
-    const sun = new THREE.DirectionalLight(0xffffff, 2.2)
-    sun.position.set(2, 3, 2.5)
-    scene.add(sun)
+    const built = buildScene(input, result, mats)
+    scene.add(built.group)
+    setDims(built.dims)
 
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50)
-    const target = new THREE.Vector3(0.12, 0.52, 0)
-    const home = new THREE.Vector3(1.5, 1.0, 2.5)
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50)
+    const target = new THREE.Vector3(0.12, 0.5, 0)
+    const home = hero ? new THREE.Vector3(1.5, 0.75, 2.05) : new THREE.Vector3(1.6, 1.0, 2.6)
     camera.position.copy(home)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.target.copy(target)
     controls.enableDamping = true
     controls.enablePan = false
+    controls.enableZoom = !hero
     controls.minDistance = 1.4
     controls.maxDistance = 6
     controls.maxPolarAngle = Math.PI * 0.52
+    controls.autoRotate = hero && !reduce
+    controls.autoRotateSpeed = 1.2
     controls.update()
     resetView.current = () => {
       camera.position.copy(home)
@@ -256,19 +336,21 @@ export default function Rider3D({ input, result }: { input: FitInput; result: Fi
       controls.update()
     }
 
+    const size = { w: 300, h: 300 }
     const resize = () => {
-      const w = el.clientWidth || 300
-      const h = el.clientHeight || 300
-      renderer.setSize(w, h, false)
+      size.w = el.clientWidth || 300
+      size.h = el.clientHeight || 300
+      renderer.setSize(size.w, size.h, false)
       renderer.domElement.style.width = '100%'
       renderer.domElement.style.height = '100%'
-      camera.aspect = w / h
+      camera.aspect = size.w / size.h
       camera.updateProjectionMatrix()
     }
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(el)
 
+    const v = new THREE.Vector3()
     let raf = 0
     let angle = -90
     let last = performance.now()
@@ -276,11 +358,20 @@ export default function Rider3D({ input, result }: { input: FitInput; result: Fi
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
       if (playing.current) {
-        angle += dt * 200
-        pose(angle)
+        angle += dt * (hero ? 120 : 200)
+        built.pose(angle)
       }
       controls.update()
       renderer.render(scene, camera)
+      built.dims.forEach((d, i) => {
+        const lab = labels.current[i]
+        if (!lab) return
+        v.copy(d.at).project(camera)
+        const x = ((v.x + 1) / 2) * size.w
+        const y = ((1 - v.y) / 2) * size.h
+        lab.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`
+        lab.style.opacity = v.z < 1 ? '1' : '0'
+      })
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
@@ -292,31 +383,38 @@ export default function Rider3D({ input, result }: { input: FitInput; result: Fi
       scene.traverse((o) => {
         const m = o as THREE.Mesh
         m.geometry?.dispose?.()
-        const mat = m.material as THREE.Material | THREE.Material[] | undefined
-        if (Array.isArray(mat)) mat.forEach((x) => x.dispose())
-        else mat?.dispose?.()
       })
+      Object.values(mats).forEach((m) => m.dispose())
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [input, result])
+  }, [input, result, hero])
 
   const toggle = () => {
     playing.current = !playing.current
     setPlaying(playing.current)
   }
 
-  if (failed) return <p className="tip">{t('3d.nowebgl')}</p>
+  if (failed) return hero ? null : <p className="tip">{t('3d.nowebgl')}</p>
   return (
-    <div className="rider3d">
-      <div className="rider3d-canvas" ref={host} role="img" aria-label={t('3d.title')} />
-      <div className="rider3d-bar">
-        <span className="muted">{t('3d.hint')}</span>
-        <span className="rider3d-btns">
-          <button className="chip" onClick={toggle}>{isPlaying ? t('3d.pause') : t('3d.play')}</button>
-          <button className="chip" onClick={() => resetView.current()}>{t('3d.reset')}</button>
-        </span>
+    <div className={`rider3d ${hero ? 'hero3d' : ''}`}>
+      <div className="rider3d-canvas" ref={host} role="img" aria-label={t('3d.title')}>
+        {dims.map((d, i) => (
+          <div className="dim3d" key={d.key} ref={(n) => { labels.current[i] = n }}>
+            <b>{u.len(d.value)}</b>
+            {!hero && <small>{t(d.key)}</small>}
+          </div>
+        ))}
       </div>
+      {!hero && (
+        <div className="rider3d-bar">
+          <span className="muted">{t('3d.hint')}</span>
+          <span className="rider3d-btns">
+            <button className="chip" onClick={toggle}>{isPlaying ? t('3d.pause') : t('3d.play')}</button>
+            <button className="chip" onClick={() => resetView.current()}>{t('3d.reset')}</button>
+          </span>
+        </div>
+      )}
     </div>
   )
 }
