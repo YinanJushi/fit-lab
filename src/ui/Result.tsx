@@ -8,8 +8,14 @@ import { BikeFinder, ShareBar, SizeTable } from './Extras'
 import { useUnits } from './units'
 import { Sources } from './Sources'
 import type { Bike, BikeSize } from '../data/bikes'
+import { Compare } from './Compare'
+import type { Form } from './form'
+import { numbersOf, useHistory } from './history'
+import { MyFits } from './MyFits'
+import { Report } from './Report'
 
 const Rider3D = lazy(() => import('./Rider3D'))
+const PhotoCheck = lazy(() => import('./PhotoCheck'))
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 
@@ -56,8 +62,10 @@ function CountUp({ value, digits }: { value: number; digits: number }) {
 }
 
 export function Result({
-  input, kind, maxTire, bike, size, onPick,
+  input, kind, maxTire, bike, size, onPick, form, onOpen,
 }: {
+  form: Form
+  onOpen: (f: Form) => void
   input: FitInput
   kind: BikeKind
   maxTire?: number
@@ -79,6 +87,16 @@ export function Result({
   const cv = (key: string, v: number) => (key === 'stemAngle' ? fmt(v) : u.num(v))
   const cvSign = (key: string, v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + cv(key, Math.abs(v))
   const warnKey = (c: WarningCode) => `warn.${c}` as Key
+  const [checking, setChecking] = useState(false)
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const { add } = useHistory()
+  const bikeName = bike ? `${bike.brand} ${bike.model}` : ''
+  const numbers = useMemo(() => numbersOf(r), [r])
+  useEffect(() => setSavedAt(null), [r])
+  const saveFit = () => {
+    add({ kind: 'fit', goal: input.goal, bike: bikeName ? `${bikeName}${size ? ` ${size}` : ''}` : '', form, numbers })
+    setSavedAt(Date.now())
+  }
 
   return (
     <div className="result">
@@ -117,6 +135,19 @@ export function Result({
       ) : (
         <Suspense fallback={<p className="muted">{t('3d.loading')}</p>}>
           <Rider3D input={input} result={r} onFail={() => setView('2d')} />
+        </Suspense>
+      )}
+
+      <section className="pc-cta no-print">
+        <div>
+          <h3>{t('pc.cta.title')}</h3>
+          <p>{t('pc.cta.body')}</p>
+        </div>
+        <button className="primary" onClick={() => setChecking(true)}>{t('pc.cta.btn')}</button>
+      </section>
+      {checking && (
+        <Suspense fallback={null}>
+          <PhotoCheck input={input} result={r} bikeName={bikeName} onClose={() => setChecking(false)} />
         </Suspense>
       )}
       </div>
@@ -173,9 +204,15 @@ export function Result({
         </Group>
       )}
 
+      <div className="save-row no-print">
+        <button className="primary" onClick={saveFit} disabled={savedAt !== null}>{savedAt ? t('hist.saved') : t('hist.save')}</button>
+        <button className="secondary" onClick={() => window.print()}>{t('rep.pdf')}</button>
+      </div>
       <ShareBar input={input} result={r} bike={bike} size={size} />
+      <MyFits current={numbers} onOpen={onOpen} />
       <Sources />
       {bike && <SizeTable bike={bike} rider={rider} />}
+      <Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} />
       <BikeFinder rider={rider} kind={kind} onPick={onPick} />
 
       <ul className="notes">
@@ -184,6 +221,7 @@ export function Result({
         ))}
       </ul>
       </div>
+      <Report input={input} result={r} bikeName={bikeName} size={size} />
     </div>
   )
 }

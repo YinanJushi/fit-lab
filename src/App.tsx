@@ -14,6 +14,7 @@ import {
   exampleForm, isAngle, num, status, toInput, validField, type FieldKey, type Form,
 } from './ui/form'
 import { Result } from './ui/Result'
+import { MyFits } from './ui/MyFits'
 import type { PoseMeasurements } from './engine/bodyFromPose'
 
 const CameraMeasure = lazy(() => import('./ui/CameraMeasure'))
@@ -138,6 +139,7 @@ export default function App() {
                   </li>
                 ))}
               </ol>
+              <MyFits onOpen={(f) => setForm({ ...f, lang: form.lang, units: form.units, step: 5 })} />
             </section>
           )}
 
@@ -227,6 +229,8 @@ export default function App() {
               bike={chosenBike}
               size={form.bike.size}
               onPick={pickBike}
+              form={form}
+              onOpen={(f) => setForm({ ...f, lang: form.lang, units: form.units, step: 5 })}
             />
           ) : <p>{t('err.empty')}</p>)}
         </main>

@@ -45,7 +45,7 @@ export function AdaptPanel({ value, onChange }: { value: AdaptForm; onChange: (a
   )
 }
 
-const VERDICT_KEY: Record<SizeVerdict, Key> = {
+export const VERDICT_KEY: Record<SizeVerdict, Key> = {
   best: 'sizes.best',
   good: 'sizes.good',
   stretch: 'sizes.stretch',
@@ -197,7 +197,6 @@ export function ShareBar({
   return (
     <div className="share-bar no-print">
       <button className="chip" onClick={copy}>{copied ? t('share.copied') : t('share.copy')}</button>
-      <button className="chip" onClick={() => window.print()}>{t('share.print')}</button>
       <a className="chip" href={issue} target="_blank" rel="noopener noreferrer">{t('share.wrong')}</a>
     </div>
   )

@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest'
+import {
+  angleAt, assessBottom, assessKops, bottomAngles, facing, kopsOffset, pickSide, saddleChangeForKnee,
+  type Lm, type SidePoints,
+} from '../photoCheck'
+import { SADDLE_STEP_LIMIT, SEGMENT } from '../constants'
+
+const H = 1750
+const rad = (d: number) => (d * Math.PI) / 180
+
+/** A rider facing right (image y down) with chosen angles, in pixels at 1 px = 1 mm. */
+function rider(opts: { knee: number; torso: number; shoulder: number; elbow: number; dir?: 1 | -1 }): SidePoints {
+  const dir = opts.dir ?? 1
+  const T = SEGMENT.thigh * H
+  const S = SEGMENT.shank * H
+  const hip = { x: 500, y: 300 }
+  // shank straight down from the knee; thigh rotated by the knee flexion
+  const knee = { x: hip.x + dir * T * Math.sin(rad(opts.knee)), y: hip.y + T * Math.cos(rad(opts.knee)) }
+  const ankle = { x: knee.x, y: knee.y + S }
+  const torsoLen = 520
+  const shoulder = { x: hip.x + dir * torsoLen * Math.cos(rad(opts.torso)), y: hip.y - torsoLen * Math.sin(rad(opts.torso)) }
+  // upper arm direction: rotate the shoulder->hip direction by the shoulder angle, towards the front
+  const toHip = Math.atan2(hip.y - shoulder.y, hip.x - shoulder.x)
+  const ua = toHip - dir * rad(opts.shoulder)
+  const elbow = { x: shoulder.x + 280 * Math.cos(ua), y: shoulder.y + 280 * Math.sin(ua) }
+  const fa = ua - dir * rad(opts.elbow)
+  const wrist = { x: elbow.x + 260 * Math.cos(fa), y: elbow.y + 260 * Math.sin(fa) }
+  return { hip, knee, ankle, shoulder, elbow, wrist, heel: { x: ankle.x - dir * 60, y: ankle.y + 40 }, toe: { x: ankle.x + dir * 140, y: ankle.y + 50 } }
+}
+
+describe('photo check', () => {
+  it('measures joint angles', () => {
+    expect(angleAt({ x: 1, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 1 })).toBeCloseTo(90)
+    const a = bottomAngles(rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 }))
+    expect(a.kneeFlexion).toBeCloseTo(30, 0)
+    expect(a.torso).toBeCloseTo(45, 0)
+    expect(a.shoulder).toBeCloseTo(90, 0)
+    expect(a.elbowFlexion).toBeCloseTo(20, 0)
+  })
+
+  it('works for riders facing either way', () => {
+    const p = rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20, dir: -1 })
+    expect(facing(p)).toBe(-1)
+    expect(bottomAngles(p).torso).toBeCloseTo(45, 0)
+  })
+
+  it('passes a position inside every range', () => {
+    const checks = assessBottom({ kneeFlexion: 30, torso: 45, shoulder: 90, elbowFlexion: 20 }, 'endurance', H)
+    expect(checks.every((c) => c.status === 'ok')).toBe(true)
+  })
+
+  it('raises the saddle when the knee bends too much, one safe step at a time', () => {
+    const knee = assessBottom({ kneeFlexion: 45, torso: 45, shoulder: 90, elbowFlexion: 20 }, 'endurance', H)[0]
+    expect(knee.status).toBe('high')
+    expect(knee.advice).toBe('saddle_up')
+    expect(knee.total).toBeGreaterThan(SADDLE_STEP_LIMIT)
+    expect(knee.amount).toBe(SADDLE_STEP_LIMIT)
+  })
+
+  it('lowers the saddle when the leg is too straight', () => {
+    expect(saddleChangeForKnee(15, H)).toBeLessThan(0)
+    const knee = assessBottom({ kneeFlexion: 15, torso: 45, shoulder: 90, elbowFlexion: 20 }, 'endurance', H)[0]
+    expect(knee.advice).toBe('saddle_down')
+  })
+
+  it('gives bar and reach advice in the right direction', () => {
+    const c = assessBottom({ kneeFlexion: 30, torso: 60, shoulder: 105, elbowFlexion: 5 }, 'race', H)
+    expect(c.find((x) => x.key === 'torso')?.advice).toBe('bars_lower')
+    expect(c.find((x) => x.key === 'shoulder')?.advice).toBe('reach_shorter')
+    expect(c.find((x) => x.key === 'elbow')?.advice).toBe('reach_shorter')
+  })
+
+  it('measures KOPS in mm using the shank length as the ruler', () => {
+    const p = rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 })
+    // ball of foot = heel + 0.7 (toe - heel) = ankle + 80; knee is straight above the ankle
+    expect(kopsOffset(p, H)).toBeCloseTo(-80, 0)
+    expect(assessKops(-80).advice).toBe('kops_far')
+    expect(assessKops(-22).advice).toBe('saddle_forward')
+    expect(assessKops(22).advice).toBe('saddle_back')
+    expect(assessKops(5).status).toBe('ok')
+  })
+
+  it('refuses photos where the joints are hidden', () => {
+    const lms: Lm[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }))
+    expect(pickSide(lms, 100, 100)).toBeNull()
+    const clear = lms.map((l, i) => (i % 2 === 1 ? { ...l, visibility: 0.9 } : l))
+    expect(pickSide(clear, 100, 100)).not.toBeNull()
+  })
+})

@@ -98,11 +98,17 @@ export function ResultDiagram({
   input,
   result,
   compact = false,
+  thumb = false,
+  pedalDeg = -70,
 }: {
   input: FitInput
   result: FitResult
   /** hero use: no legend, line-draw animation */
   compact?: boolean
+  /** small static illustration (photo-check slots): no legend, dimensions or animation */
+  thumb?: boolean
+  /** crank angle to draw, degrees (0 = forward, -90 = bottom) */
+  pedalDeg?: number
 }) {
   const t = useT()
   const { frame, current } = input
@@ -123,7 +129,7 @@ export function ResultDiagram({
   const head = { x: g.shoulder.x + 55, y: g.shoulder.y + 105 }
   // pedal a little past the bottom of the stroke, so the knee shows its bend
   const crank = current?.crankLength ?? 172.5
-  const pedal = { x: crank * Math.cos(rad(-70)), y: crank * Math.sin(rad(-70)) }
+  const pedal = { x: crank * Math.cos(rad(pedalDeg)), y: crank * Math.sin(rad(pedalDeg)) }
   const knee = kneeFor(g.hip, pedal, legOf(input.body))
 
   const ghostStem =
@@ -139,7 +145,7 @@ export function ResultDiagram({
   const ghostSaddle = current?.saddleHeight !== undefined ? saddlePoint(current.saddleHeight, frame.sta) : null
 
   return (
-    <figure className={`result-diagram ${compact ? 'compact' : ''}`}>
+    <figure className={`result-diagram ${compact ? 'compact' : ''} ${thumb ? 'thumb' : ''}`}>
       <svg
         viewBox={`${SIDE.minX} ${SIDE.minY} ${SIDE.w} ${SIDE.h}`}
         role="img"
@@ -171,9 +177,10 @@ export function ResultDiagram({
         </g>
         <circle className="target" cx={g.targetHands.x} cy={-g.targetHands.y} r={26} />
         <circle className="hands" cx={g.hands.x} cy={-g.hands.y} r={20} />
-        {!compact && <Dimensions result={result} />}
+        {!compact && !thumb && <Dimensions result={result} />}
+        {thumb && <line className="crank" x1={0} y1={0} x2={pedal.x} y2={-pedal.y} />}
       </svg>
-      {!compact && (
+      {!compact && !thumb && (
       <figcaption>
         <span className="lg lg-rec">{t('diagram.legend.rec')}</span>
         {ghostStem || ghostSaddle ? <span className="lg lg-cur">{t('diagram.legend.cur')}</span> : null}

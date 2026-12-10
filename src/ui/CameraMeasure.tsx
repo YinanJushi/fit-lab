@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LM, measurementsFromPose, type PoseMeasurements, type PoseProblem } from '../engine/bodyFromPose'
 import { useUnits } from './units'
+import { loadLandmarker } from './pose'
 import { useT, type Key } from '../i18n'
 
 type Phase = 'intro' | 'camera' | 'countdown' | 'working' | 'result' | 'error'
@@ -11,34 +12,6 @@ interface Props {
   heightMm: number
   onApply: (m: PoseMeasurements) => void
   onClose: () => void
-}
-
-type Landmarker = { detect: (img: HTMLCanvasElement) => { landmarks: { x: number; y: number; visibility?: number }[][] }; close: () => void }
-let landmarkerPromise: Promise<Landmarker> | null = null
-
-function loadLandmarker(): Promise<Landmarker> {
-  if (!landmarkerPromise) {
-    landmarkerPromise = (async () => {
-      const vision = await import('@mediapipe/tasks-vision')
-      const base = new URL(import.meta.env.BASE_URL, location.href).href
-      const fileset = await vision.FilesetResolver.forVisionTasks(`${base}mediapipe`)
-      const make = (delegate: 'GPU' | 'CPU') =>
-        vision.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: `${base}models/pose_landmarker_full.task`, delegate },
-          runningMode: 'IMAGE',
-          numPoses: 1,
-        })
-      try {
-        return (await make('GPU')) as unknown as Landmarker
-      } catch {
-        return (await make('CPU')) as unknown as Landmarker
-      }
-    })().catch((e) => {
-      landmarkerPromise = null
-      throw e
-    })
-  }
-  return landmarkerPromise
 }
 
 const BONES: [number, number][] = [

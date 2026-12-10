@@ -1,0 +1,79 @@
+// "My fits": saved results and photo checks, kept only in this browser (localStorage), so riders
+// can track changes over time without an account.
+import { useCallback, useEffect, useState } from 'react'
+import type { Check } from '../engine/photoCheck'
+import type { FitResult, Goal } from '../engine/types'
+import type { Form } from './form'
+
+const KEY = 'fitlab.history.v1'
+const MAX = 40
+
+export interface FitNumbers {
+  saddleHeight: number
+  stemLength: number
+  stemAngle: number
+  spacers: number
+  barWidth: number
+  crankLength: number
+  torsoAngle: number
+}
+
+export type HistoryEntry =
+  | { kind: 'fit'; id: string; date: string; goal: Goal; bike: string; form: Form; numbers: FitNumbers }
+  | { kind: 'check'; id: string; date: string; goal: Goal; bike: string; checks: Check[] }
+
+export const numbersOf = (r: FitResult): FitNumbers => ({
+  saddleHeight: r.saddleHeight,
+  stemLength: r.stemLength,
+  stemAngle: r.stemAngle,
+  spacers: r.spacers,
+  barWidth: r.barWidth,
+  crankLength: r.crankLength,
+  torsoAngle: r.torsoAngle,
+})
+
+function read(): HistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(KEY)
+    const list = raw ? (JSON.parse(raw) as HistoryEntry[]) : []
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+
+function write(list: HistoryEntry[]) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)))
+  } catch {
+    // storage full or blocked: history is a convenience, the app still works
+  }
+  window.dispatchEvent(new Event('fitlab-history'))
+}
+
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+type NewEntry =
+  | Omit<Extract<HistoryEntry, { kind: 'fit' }>, 'id' | 'date'>
+  | Omit<Extract<HistoryEntry, { kind: 'check' }>, 'id' | 'date'>
+
+/** Newest first. Re-renders when any component changes the list. */
+export function useHistory() {
+  const [list, setList] = useState<HistoryEntry[]>(read)
+  useEffect(() => {
+    const sync = () => setList(read())
+    window.addEventListener('fitlab-history', sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('fitlab-history', sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+  const add = useCallback((e: NewEntry) => {
+    const entry = { ...e, id: newId(), date: new Date().toISOString() } as HistoryEntry
+    write([entry, ...read()])
+    return entry
+  }, [])
+  const remove = useCallback((id: string) => write(read().filter((e) => e.id !== id)), [])
+  return { list, add, remove }
+}

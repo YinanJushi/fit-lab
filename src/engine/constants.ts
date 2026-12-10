@@ -29,6 +29,8 @@ export const SEGMENT = {
 }
 /** Elbow flexion on the hoods (°). B (Burt 2014: 20–30°; measured mean 19 ± 8° in a 2021 study) */
 export const ELBOW_FLEXION = 20
+/** Elbow bend band used to check a photo (°). B (Burt 2014: 20–30°; 2021 study 19 ± 8°), widened to 15 at the low end */
+export const ELBOW_FLEXION_RANGE: [number, number] = [15, 30]
 
 // ---- Position limits ------------------------------------------------------------
 /** Saddle-to-hood drop allowed per flexibility level (mm). B: recreational 0–30, performance 30–70+
