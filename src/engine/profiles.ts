@@ -1,64 +1,57 @@
-// One entry per rider profile. Everything that differs between "comfortable" and "fast"
-// riders lives here, with an evidence grade so we know what still needs real fit data.
+// One entry per rider profile. Sources in RESEARCH.md.
 //
 // Evidence grades:
 //   A = peer-reviewed / published formula
 //   B = practitioner guidance (fitters, clinics) that several sources agree on
-//   C = our own placeholder, not sourced (经验值，待验证)
+//   S = solver preference (only breaks ties between equally good stem/spacer choices)
 import type { Goal } from './types'
 
-export type Evidence = 'A' | 'B' | 'C'
+export type Evidence = 'A' | 'B' | 'S'
 
 export interface Profile {
-  /** target effective seat-tube angle range (°); midpoint used. Evidence: C (range from project brief) */
-  effectiveSta: [number, number]
-  /** torso angle to horizontal (°); midpoint used. Evidence: B (road 30–45° is commonly cited) */
+  /** torso angle to horizontal (°); midpoint used. B: fitness 40–50, race/TT 30–45, upright riders above 50 */
   torsoAngle: [number, number]
-  /** angle between torso and arm (°). Evidence: B (clinic brochure: recreational 80–90, road 90–100) */
+  /** angle between torso and arm (°). B: 80–100 centred on 90; recreational 80–90, road 90–100 */
   shoulderAngle: number
-  /** preferred spacer stack and stem length for tie-breaking (mm). Evidence: C */
+  /** preferred spacer stack and stem length, used only to break near-ties. S */
   preferredSpacers: [number, number]
   preferredStem: [number, number]
-  /** how much narrower than shoulder width the bars go (mm). Evidence: B for aero (20–40) */
+  /** how much narrower than shoulder width the bars go (mm). B: aero riders go "slightly narrower" (one 20 mm size) */
   barNarrowing: number
   evidence: { saddle: Evidence; position: Evidence; cockpit: Evidence }
 }
 
 export const PROFILES: Record<Goal, Profile> = {
   comfort: {
-    effectiveSta: [72.5, 73.5],
     torsoAngle: [50, 55],
     shoulderAngle: 85,
     preferredSpacers: [20, 35],
     preferredStem: [70, 100],
     barNarrowing: 0,
-    evidence: { saddle: 'A', position: 'B', cockpit: 'C' },
+    evidence: { saddle: 'A', position: 'B', cockpit: 'S' },
   },
   endurance: {
-    effectiveSta: [72.5, 73.5],
-    torsoAngle: [42, 48],
-    shoulderAngle: 88,
+    torsoAngle: [40, 50],
+    shoulderAngle: 90,
     preferredSpacers: [10, 25],
     preferredStem: [80, 110],
     barNarrowing: 0,
-    evidence: { saddle: 'A', position: 'B', cockpit: 'C' },
+    evidence: { saddle: 'A', position: 'B', cockpit: 'S' },
   },
   race: {
-    effectiveSta: [73.5, 74.5],
-    torsoAngle: [35, 42],
-    shoulderAngle: 92,
+    torsoAngle: [35, 45],
+    shoulderAngle: 95,
     preferredSpacers: [5, 20],
     preferredStem: [90, 120],
     barNarrowing: 0,
-    evidence: { saddle: 'A', position: 'B', cockpit: 'C' },
+    evidence: { saddle: 'A', position: 'B', cockpit: 'S' },
   },
   aero: {
-    effectiveSta: [74.5, 75.5],
-    torsoAngle: [28, 35],
+    torsoAngle: [30, 35],
     shoulderAngle: 95,
     preferredSpacers: [0, 15],
     preferredStem: [100, 130],
-    barNarrowing: 30,
-    evidence: { saddle: 'A', position: 'B', cockpit: 'C' },
+    barNarrowing: 20,
+    evidence: { saddle: 'A', position: 'B', cockpit: 'S' },
   },
 }

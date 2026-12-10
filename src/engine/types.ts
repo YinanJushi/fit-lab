@@ -39,9 +39,9 @@ export interface CurrentSetup {
  * practitioner guidance (经验值，待验证), not a clinical prescription.
  */
 export interface Adaptations {
-  /** the shorter leg is this many mm shorter (0 = none) */
+  /** the shorter leg is this many mm shorter (0 = none): guidance only, no shim number */
   legLengthDiff?: number
-  /** limited knee or hip bending: shorter cranks, more upright */
+  /** limited knee or hip bending: more upright, crank advice */
   limitedFlexion?: boolean
   /** back, neck or trunk limits: more upright */
   uprightBack?: boolean
@@ -49,7 +49,7 @@ export interface Adaptations {
   reducedUpperLimb?: boolean
   /** rides with a prosthesis */
   prosthesis?: boolean
-  /** balance or stability comes first */
+  /** balance or stability comes first: notes only */
   stability?: boolean
 }
 
@@ -74,9 +74,8 @@ export type WarningCode =
   | 'saddle_change_large'
   | 'rail_out_of_range'
   | 'inseam_ratio'
-  | 'legdiff_large'
   | 'adapt_upright'
-  | 'adapt_stability'
+  | 'hip_angle_limited'
 
 export interface FitWarning {
   code: WarningCode
@@ -112,8 +111,16 @@ export interface FitResult {
   frameMismatch: FrameMismatch
   /** distance (mm) between the hand position the frame can give and the wanted one */
   cockpitError: number
-  /** mm of cleat or pedal shim under the shorter leg (0 = none) */
-  shim: number
+  /** Hamley 109 % saddle height for the same crank, shown as the second formula */
+  saddleHeightHamley: number
+  /** effective seat-tube angle that puts the knee over the pedal spindle (KOPS) */
+  kopsSta: number
+  /** static knee flexion at the bottom of the stroke the model predicts (°) */
+  kneeFlexion: number
+  /** closed hip angle at the top of the stroke (°) */
+  hipAngle: number
+  /** saddle-to-hand drop the rider's flexibility allows (mm) */
+  drop: number
   torsoAngle: number
   warnings: FitWarning[]
   notes: string[]

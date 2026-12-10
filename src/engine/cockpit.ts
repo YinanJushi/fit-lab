@@ -1,6 +1,5 @@
 import {
   DEFAULT_BAR_REACH,
-  HOOD_OFFSET,
   MISMATCH_ERROR,
   PREFERRED_MAX_ANGLE,
   SPACER_MAX,
@@ -32,14 +31,15 @@ export function stemClampPoint(frame: FrameGeometry, p: CockpitParams): Point {
   return { x: centre.x + p.stemLength * Math.cos(phi), y: centre.y + p.stemLength * Math.sin(phi) }
 }
 
-/** Forward kinematics: parameters -> hand position on the hoods. */
+/** Forward kinematics: parameters -> hand position, taken at the bar's reach point (the bar
+ *  maker's own reach figure), level with the bar clamp. */
 export function handPosition(
   frame: FrameGeometry,
   p: CockpitParams,
   barReach: number = DEFAULT_BAR_REACH,
 ): Point {
   const c = stemClampPoint(frame, p)
-  return { x: c.x + barReach + HOOD_OFFSET.x, y: c.y + HOOD_OFFSET.y }
+  return { x: c.x + barReach, y: c.y }
 }
 
 /** Lower is better; used only to break near-ties. */

@@ -16,7 +16,10 @@ describe('size finder', () => {
   it('marks exactly one best size and calls the extremes unsuitable', () => {
     const rows = evaluateSizes(sizes, rider)
     expect(rows.filter((r) => r.verdict === 'best')).toHaveLength(1)
-    expect(rows.find((r) => r.verdict === 'best')!.label).toBe('M')
+    const best = rows.find((r) => r.verdict === 'best')!
+    // sizes that work without extreme parts are preferred, then the smallest error
+    const good = rows.filter((r) => r.verdict === 'good' || r.verdict === 'best')
+    expect(best.error).toBe(Math.min(...good.map((r) => r.error)))
     expect(rows[0].verdict).not.toBe('best')
   })
   it('returns nothing for no sizes', () => {

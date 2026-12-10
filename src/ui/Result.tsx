@@ -6,6 +6,7 @@ import { useT, type Key } from '../i18n'
 import { ResultDiagram } from './Diagrams'
 import { BikeFinder, ShareBar, SizeTable } from './Extras'
 import { useUnits } from './units'
+import { Sources } from './Sources'
 import type { Bike, BikeSize } from '../data/bikes'
 
 const Rider3D = lazy(() => import('./Rider3D'))
@@ -16,8 +17,7 @@ const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 const LEN_PARAMS: Partial<Record<WarningCode, string[]>> = {
   saddle_change_large: ['change'],
   rail_out_of_range: ['rail'],
-  legdiff_large: ['mm'],
-  adapt_stability: ['n'],
+  flexibility_limited: ['drop'],
 }
 function lenParams(w: { code: WarningCode; params?: Record<string, number | string> }, u: ReturnType<typeof useUnits>) {
   if (!w.params) return undefined
@@ -122,6 +122,8 @@ export function Result({
       <div className="result-side">
       <Group title={t('result.saddle')}>
         <Row k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
+        <Row k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
+        <Row k={t('r.kops')} v={`${r.kopsSta}°`} />
         <Row
           k={t('r.setback')}
           v={t(setback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(setback)) })}
@@ -142,8 +144,8 @@ export function Result({
       <Group title={t('result.other')}>
         <Row k={t('r.barWidth')} v={u.len(r.barWidth)} />
         <Row k={t('r.crank')} v={u.len(r.crankLength)} />
-        {r.shim > 0 && <Row k={t('r.shim')} v={t('r.shim.v', { n: r.shim })} />}
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
+        <Row k={t('r.drop')} v={u.len(r.drop)} />
       </Group>
 
       <Group title={t('result.tires')}>
@@ -170,12 +172,13 @@ export function Result({
       )}
 
       <ShareBar input={input} result={r} bike={bike} size={size} />
+      <Sources />
       {bike && <SizeTable bike={bike} rider={rider} />}
       <BikeFinder rider={rider} kind={kind} onPick={onPick} />
 
       <ul className="notes">
         {r.notes.map((n) => (
-          <li key={n}>{t(`note.${n}` as Key)}</li>
+          <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>
         ))}
       </ul>
       </div>

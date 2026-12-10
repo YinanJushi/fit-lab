@@ -180,7 +180,6 @@ export function ShareBar({
       `${t('r.spacers')}: ${u.len(result.spacers)}`,
       `${t('r.barWidth')}: ${u.len(result.barWidth)}`,
       `${t('r.crank')}: ${u.len(result.crankLength)}`,
-      ...(result.shim > 0 ? [`${t('r.shim')}: ${t('r.shim.v', { n: u.len(result.shim) })}`] : []),
       t('share.line.note'),
     ].join('\n')
   const copy = async () => {

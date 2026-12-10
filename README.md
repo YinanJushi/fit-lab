@@ -23,31 +23,17 @@ If your users are in mainland China, a host inside China needs an ICP filing; ov
 
 Coordinates: origin = bottom bracket, x forward, y up, mm and degrees. Code is in `src/engine/` (pure functions).
 
-1. **Saddle height** — `0.883 × inseam` (LeMond), +1 mm per mm of crank shorter than 172.5 mm. A starting value: change by ≤5 mm at a time.
-2. **Saddle fore/aft** — target effective seat-tube angle per profile gives a target saddle point; the gap to the frame's own seat-tube line is split between seatpost setback (0/20/25 mm) and rail position (±15 mm).
-3. **Target hands** — hip = saddle point + offset; torso angle per profile, raised if flexibility requires it; shoulder from torso length; hands from effective arm length and the profile's shoulder angle.
-4. **Cockpit solver** — brute-force search over stem length (60–140), stem angle (−17…+17°) and spacers (0–40 mm) for the combination whose hand position is closest to the target. Near-ties prefer the profile's usual spacer/stem ranges. Error >15 mm or a boundary value flags `frameMismatch` (too large / too small).
-5. **Other** — bar width ≈ shoulder width in 20 mm steps (narrower for aero); crank length from inseam, snapped to stock sizes.
+1. **Saddle height** — `0.883 × inseam` (LeMond), +1 mm per mm of crank shorter than 172.5 mm. Also shows Hamley 109 % and a 25–35° knee-bend check.
+2. **Saddle fore/aft** — knee over pedal spindle (KOPS) with the crank level, using leg segment lengths from published body proportions. The gap to the frame's seat-tube line is split between seatpost setback (0/20/25 mm) and rail position (±15 mm).
+3. **Target hands** — hip at the saddle; torso angle per goal, raised until the saddle-to-hand drop suits the rider's flexibility and the hip angle stays ≥ 45°; arm with a 20° elbow bend at the profile's shoulder angle.
+4. **Cockpit solver** — brute-force search over stem length (60–140), stem angle (−17…+17°) and spacers (0–40 mm) for the combination whose hand position is closest to the target. Error >15 mm or a boundary value flags `frameMismatch`.
+5. **Other** — bar width ≈ shoulder width in 20 mm steps (one size narrower for aero); crank ≈ 20 % of inseam, snapped to stock sizes.
 
-Profiles (comfort, endurance, race, aero) live in `src/engine/profiles.ts`.
+Profiles (comfort, endurance, race, aero) live in `src/engine/profiles.ts`, constants in `src/engine/constants.ts`.
 
-## Empirical values still to verify (经验值，待验证)
+## Sources
 
-Evidence grades: A published formula, B practitioner guidance, C our placeholder. Sources and notes: `RESEARCH.md`.
-
-| Value | File | Grade |
-|---|---|---|
-| Saddle height 0.883 × inseam, crank correction | `saddle.ts` | A / B |
-| Torso angle range per profile | `profiles.ts` | B / C |
-| Shoulder angle per profile (85–95°) | `profiles.ts` | B |
-| Effective seat-tube angle per profile | `profiles.ts` | C |
-| Stem/spacer preferences per profile | `profiles.ts` | C |
-| Flexibility → minimum torso angle (45/38/33/28°) | `constants.ts` | C |
-| Hip offset, arm factor 0.92, hood offset (−40, +15) | `constants.ts` | C |
-| Crank = 0.21 × inseam | `constants.ts` | C |
-| Tie tolerance 3 mm, mismatch error 15 mm | `constants.ts` | C |
-
-The three most worth validating against real fit data: the flexibility table, the hip/hood offsets (they decide stem length), and the seat-tube angle targets.
+Every value has a source and an evidence grade (A study, B fitting guidance, S product standard). The full table is in `RESEARCH.md`, and the results page shows a short version. Only saddle height has a scientific consensus (Husband et al. 2024 systematic review).
 
 ## Bike database
 
@@ -61,16 +47,16 @@ The three most worth validating against real fit data: the flexibility table, th
 
 ## Riders whose bodies work differently
 
-Optional panel on the goal step ("Does your body need anything special?"), all in `src/engine/` and marked unverified (grade C):
+Optional panel on the goal step ("Does your body need anything special?"), in `src/engine/`:
 
 | Option | Effect |
 |---|---|
-| One leg shorter | Saddle follows the longer leg (enter its inseam); shows a cleat/pedal shim for the shorter side; warns above 10 mm |
-| Limited knee or hip bend | Shorter crank (0.19 × inseam, down to 145 mm), saddle height follows it, torso at least 50° |
+| One leg shorter | Saddle follows the longer leg (enter its inseam); guidance on cleat position and shims, no shim number (none is published) |
+| Limited knee or hip bend | Torso at least 50°; note on shorter cranks (raise the saddle by the same amount) |
 | Back, neck or trunk limits | Torso at least 50° |
 | Reduced grip, arm or hand function | Torso at least 50° and shoulder angle capped at 80° to take weight off the hands, plus brake and bar notes |
 | Prosthesis | Notes only (set saddle with it on, socket pressure, cleat/foot angle) |
-| Stability first | Saddle 12 mm lower so a foot reaches the ground; notes on wider tires and step-through frames |
+| Stability first | Notes on wider tires, step-through frames and pedal assist |
 
 These are general starting points, not medical advice; the app says so. A physiotherapist, prosthetist or fitter who knows the rider should confirm them.
 

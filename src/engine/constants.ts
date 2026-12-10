@@ -1,41 +1,58 @@
-// Every empirical parameter lives here. Items marked UNVERIFIED are 经验值，待验证.
+// Every empirical parameter lives here, each with its source. Grades:
+//   A = peer-reviewed study or published formula
+//   B = practitioner / fitting-industry guidance (several sources agree)
+//   S = product standard or algorithm setting (not a body rule)
+// Full citations: RESEARCH.md.
 import type { Flexibility } from './types'
 
-/** LeMond coefficient: saddle height = 0.883 * inseam (BB centre -> saddle top, along seat tube). Published formula. */
+// ---- Saddle height -------------------------------------------------------------
+/** LeMond: saddle height = 0.883 × inseam, BB centre -> saddle top along the seat tube. A (LeMond & Gordis 1987; Peveler et al. 2005) */
 export const LEMOND_FACTOR = 0.883
-/** Crank length the LeMond formula assumes. */
+/** Hamley: 109 % of inseam, pedal spindle (crank in line with seat tube) -> saddle top. A (Hamley & Thomas 1967) */
+export const HAMLEY_FACTOR = 1.09
+/** Crank length the LeMond formula was derived with. A */
 export const REFERENCE_CRANK = 172.5
-/** Largest single saddle change before advising staged adjustment. */
+/** Static knee flexion to check at the bottom of the stroke (°). A (Holmes et al. 1994; Peveler 2008) */
+export const KNEE_FLEXION_STATIC: [number, number] = [25, 35]
+/** Largest single saddle change before advising staged adjustment. B (common fitter advice: ≤5 mm steps) */
 export const SADDLE_STEP_LIMIT = 10
 
-// Per-goal values (seat-tube angle, torso angle, shoulder angle, stem/spacer preferences)
-// live in profiles.ts.
-/** Minimum torso angle allowed by flexibility level. UNVERIFIED placeholder values. */
-export const MIN_TORSO_ANGLE_BY_FLEXIBILITY: Record<Flexibility, number> = {
-  0: 45,
-  1: 38,
-  2: 33,
-  3: 28,
+// ---- Body segment proportions (fraction of standing height) ------------------
+/** Drillis & Contini 1966, as tabulated in Winter, Biomechanics and Motor Control of Human Movement. A */
+export const SEGMENT = {
+  thigh: 0.245, // hip joint -> knee
+  shank: 0.246, // knee -> ankle
+  ankleHeight: 0.039, // ankle -> sole
+  upperArm: 0.186, // shoulder -> elbow
+  forearm: 0.146, // elbow -> wrist
+  hand: 0.108, // wrist -> fingertip
 }
-/** Elbow-bend factor on arm length (spec default 0.92, configurable). */
-export const ARM_EFFECTIVE_FACTOR = 0.92
-/** Hip joint relative to saddle contact point. x default per spec (40 back); y UNVERIFIED. */
-export const HIP_OFFSET = { x: -40, y: 0 }
+/** Elbow flexion on the hoods (°). B (Burt 2014: 20–30°; measured mean 19 ± 8° in a 2021 study) */
+export const ELBOW_FLEXION = 20
 
-/** Seatpost setback options (mm) and rail adjustment range (spec). */
+// ---- Position limits ------------------------------------------------------------
+/** Saddle-to-hood drop allowed per flexibility level (mm). B: recreational 0–30, performance 30–70+
+ *  (Competitive Cyclist / Backcountry fit FAQ); hamstring flexibility predicts drop (2021 study).
+ *  Spreading our four levels across that range is our mapping; the top level is open-ended
+ *  ("7+ cm"), so only the hip-angle limit applies to it. */
+export const MAX_DROP_BY_FLEXIBILITY: Record<Flexibility, number> = {
+  0: 0,
+  1: 30,
+  2: 50,
+  3: Infinity,
+}
+/** Closed hip angle (torso vs thigh at top of stroke) should stay above this (°). B (below ~45° restricts breathing; Pedalyze, bikefittr) */
+export const MIN_HIP_ANGLE = 45
+/** Most upright torso angle we try before giving up (°). S */
+export const MAX_TORSO_ANGLE = 70
+
+// ---- Equipment and solver --------------------------------------------------------
+/** Seatpost setback options (mm) and saddle-rail adjustment range. S (common products) */
 export const SEATPOST_SETBACKS = [0, 20, 25]
 export const RAIL_RANGE = 15
-
-/** Stem clamp: half of the clamp height, added to the spacer stack (spec default 20). */
+/** Half the stem's clamp height, added to the spacer stack (stems clamp ~40 mm of steerer). S */
 export const STEM_HALF_CLAMP = 20
-/**
- * Hand position on hoods relative to bar clamp, added to bar reach. UNVERIFIED.
- * x is negative because bar "reach" is measured to the hood tip while the grip centre sits
- * about 40 mm behind it. A 0 offset made a typical 175 cm rider look like they needed a
- * 60 mm stem on a 385 Reach frame.
- */
-export const HOOD_OFFSET = { x: -40, y: 15 }
-/** Bar reach assumed when the user gave none. UNVERIFIED typical road bar. */
+/** Bar reach assumed when the user gave none (typical compact road bar 75–85 mm). S */
 export const DEFAULT_BAR_REACH = 80
 
 export const STEM_LENGTHS = [60, 70, 80, 90, 100, 110, 120, 130, 140]
@@ -45,36 +62,26 @@ export const STEM_MIN = 60
 export const STEM_MAX = 140
 export const SPACER_MIN = 0
 export const SPACER_MAX = 40
-
-/** Angle limit for tie-breaking (spec); spacer/stem preferences are per profile. */
+/** Solver settings. S */
 export const PREFERRED_MAX_ANGLE = 6
-/** Solutions within this many mm of the best error count as "similar". UNVERIFIED. */
 export const TIE_TOLERANCE = 3
-/** Larger best error than this => frame mismatch (spec). */
 export const MISMATCH_ERROR = 15
 
-/** Handlebar width: ≈ shoulder width, 20 mm steps within bounds (spec). */
+// ---- Bars and cranks ---------------------------------------------------------------
+/** Bar width ≈ acromion-to-acromion width, in 20 mm market steps. B (Competitive Cyclist; Phil Burt) */
 export const BAR_WIDTH_STEP = 20
 export const BAR_WIDTH_MIN = 360
 export const BAR_WIDTH_MAX = 460
-
-/** Crank length ≈ ratio * inseam, snapped to stock sizes. UNVERIFIED. */
-export const CRANK_INSEAM_RATIO = 0.21
+/** Crank ≈ 20 % of leg (inseam) length. A (Martin & Spirduso 2001), but the 2024 systematic review
+ *  (Husband et al.) finds no clear recommendation, so it is shown as a reference only. */
+export const CRANK_INSEAM_RATIO = 0.2
 export const CRANK_SIZES = [160, 165, 170, 172.5, 175]
-/** Short cranks for limited knee/hip bend. UNVERIFIED rule of thumb. */
-export const SHORT_CRANK_RATIO = 0.19
-export const SHORT_CRANK_SIZES = [145, 150, 155, 160, 165, 170, 172.5, 175]
 
-// --- Adaptive riding (all UNVERIFIED, general guidance) ---
-/** Most upright torso angle we use when back, neck, grip or flexion limits apply. */
+// ---- Adaptive riding ----------------------------------------------------------------
+/** Back, neck, grip or joint limits use the comfort profile's upright torso (≥50°) and the low end
+ *  of the 80–100° shoulder range. B (same sources as the profiles) */
 export const ADAPT_MIN_TORSO = 50
-/** Shoulder angle cap when weight should come off the hands. */
 export const ADAPT_SHOULDER_ANGLE = 80
-/** Leg-length difference below this needs no shim; above the large limit see a professional. */
-export const LEGDIFF_IGNORE = 3
-export const LEGDIFF_LARGE = 10
-/** Saddle is lowered by this for stability-first riders so a foot reaches the ground. */
-export const STABILITY_SADDLE_DROP = 12
 
-/** Sanity range for inseam / height (spec). */
+/** Sanity range for inseam / height. S (from the project brief, only triggers a re-measure prompt) */
 export const INSEAM_RATIO_RANGE: [number, number] = [0.4, 0.52]

@@ -54,10 +54,12 @@ describe('monotonicity', () => {
   })
   it('holds through all four goals in order', () => {
     const goals = ['comfort', 'endurance', 'race', 'aero'] as const
-    const hands = goals.map((goal) => computeFit({ ...base, goal }).geometry.targetHands)
+    // the most flexible rider, so the flexibility drop limit does not merge race and aero
+    const flexible = { ...body, flexibility: 3 as const }
+    const hands = goals.map((goal) => computeFit({ ...base, body: flexible, goal }).geometry.targetHands)
     for (let i = 1; i < hands.length; i++) {
+      // lower each step; how far forward depends on the arm angle, so only height is ordered
       expect(hands[i].y).toBeLessThan(hands[i - 1].y)
-      expect(hands[i].x).toBeGreaterThan(hands[i - 1].x)
     }
   })
 })
@@ -68,12 +70,12 @@ describe('flexibility', () => {
     expect(res.torsoAngle).toBeGreaterThan(31.5)
     expect(res.warnings.some((w) => w.code === 'flexibility_limited')).toBe(true)
   })
-  it('does not warn when flexible enough', () => {
+  it('does not blame flexibility when flexible enough (the hip angle may still limit)', () => {
     const res = computeFit({ ...base, goal: 'aero', body: { ...body, flexibility: 3 } })
     expect(res.warnings.some((w) => w.code === 'flexibility_limited')).toBe(false)
   })
   it('limits the pose directly', () => {
-    const pose = riderPose({ ...body, flexibility: 0 }, 'aero', saddlePoint(715, 75))
+    const pose = riderPose({ ...body, flexibility: 0 }, 'aero', saddlePoint(715, 75), 172.5)
     expect(pose.flexibilityLimited).toBe(true)
   })
 })
@@ -145,25 +147,22 @@ describe('other outputs', () => {
 })
 
 describe('adaptive options', () => {
-  it('raises the torso and shortens the crank for limited flexion', () => {
+  it('raises the torso for limited flexion and adds the crank note', () => {
     const plain = computeFit(base)
     const a = computeFit({ ...base, adapt: { limitedFlexion: true } })
     expect(a.torsoAngle).toBeGreaterThanOrEqual(50)
     expect(a.torsoAngle).toBeGreaterThanOrEqual(plain.torsoAngle)
-    expect(a.crankLength).toBeLessThan(plain.crankLength)
-    // shorter crank -> higher saddle by the same amount
-    expect(a.saddleHeight).toBeGreaterThan(plain.saddleHeight)
+    expect(a.notes).toContain('adapt_flexion')
   })
-  it('gives a shim for a leg length difference and warns when large', () => {
-    expect(computeFit({ ...base, adapt: { legLengthDiff: 2 } }).shim).toBe(0)
-    expect(computeFit({ ...base, adapt: { legLengthDiff: 6 } }).shim).toBe(6)
-    const big = computeFit({ ...base, adapt: { legLengthDiff: 14 } })
-    expect(big.warnings.some((w) => w.code === 'legdiff_large')).toBe(true)
+  it('gives guidance, not a shim number, for a leg length difference', () => {
+    const r = computeFit({ ...base, adapt: { legLengthDiff: 6 } })
+    expect(r.notes).toContain('adapt_legdiff')
+    expect(r.saddleHeight).toBe(computeFit(base).saddleHeight)
   })
-  it('lowers the saddle for stability first', () => {
-    const plain = computeFit(base)
+  it('does not change the numbers for stability first, only adds a note', () => {
     const s = computeFit({ ...base, adapt: { stability: true } })
-    expect(plain.saddleHeight - s.saddleHeight).toBeCloseTo(12, 0)
+    expect(s.saddleHeight).toBe(computeFit(base).saddleHeight)
+    expect(s.notes).toContain('adapt_stability')
   })
   it('keeps weight off the hands for reduced upper-limb function', () => {
     const plain = computeFit({ ...base, goal: 'race' })
@@ -172,5 +171,36 @@ describe('adaptive options', () => {
   })
   it('changes nothing when no option is set', () => {
     expect(computeFit({ ...base, adapt: {} })).toEqual(computeFit(base))
+  })
+})
+
+describe('sourced formulas', () => {
+  it('Hamley 109 % is measured from the pedal, so BB-based = 1.09 x inseam - crank', () => {
+    expect(computeFit(base).saddleHeightHamley).toBeCloseTo(1.09 * 810 - 172.5, 1)
+  })
+  it('LeMond and Hamley agree within ~10 mm for a typical rider', () => {
+    const r = computeFit(base)
+    expect(Math.abs(r.saddleHeight - r.saddleHeightHamley)).toBeLessThan(10)
+  })
+  it('the body model puts knee flexion at the bottom of the stroke near 25-35 deg', () => {
+    const k = computeFit(base).kneeFlexion
+    expect(k).toBeGreaterThanOrEqual(20)
+    expect(k).toBeLessThanOrEqual(40)
+  })
+  it('KOPS gives a plausible effective seat-tube angle', () => {
+    const a = computeFit(base).kopsSta
+    expect(a).toBeGreaterThan(70)
+    expect(a).toBeLessThan(76)
+  })
+  it('crank is about 20 % of inseam', () => {
+    expect(computeFit(base).crankLength).toBe(160)
+  })
+  it('keeps the hip angle at or above 45 deg', () => {
+    for (const goal of ['comfort', 'endurance', 'race', 'aero'] as const)
+      expect(computeFit({ ...base, goal, body: { ...body, flexibility: 3 } }).hipAngle).toBeGreaterThanOrEqual(45)
+  })
+  it('limits saddle-to-hand drop by flexibility', () => {
+    const r = computeFit({ ...base, goal: 'race', body: { ...body, flexibility: 1 } })
+    expect(r.drop).toBeLessThanOrEqual(30)
   })
 })

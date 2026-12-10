@@ -1,17 +1,35 @@
-# Fit formula sources and evidence grades
+# Where every number comes from
 
-A = published formula/study · B = practitioner guidance · C = our placeholder (经验值，待验证)
+Grades: **A** peer-reviewed study or published formula · **B** fitting-industry guidance that several sources agree on · **S** product standard or solver setting (not a rule about the body).
 
-| Item | Where in code | Grade | What the research found |
-|---|---|---|---|
-| Saddle height 0.883 × inseam | `saddle.ts` | A | LeMond/ANWB formula. A trained-cyclist study found no significant difference between LeMond and Hamley (109%) (p=0.917). Verify with knee angle 25–35° at the bottom of the stroke (Holmes). Formulas assume a crank/shoe stack, so they are a starting point. [Study record](https://lida.sport-iat.de/twm/Record/4010655?lng=en) |
-| Crank correction 1 mm per mm | `saddle.ts` | B | Follows from the formula assuming 172.5 mm cranks. |
-| Torso angle per profile | `profiles.ts` | B/C | Road-bike torso angle is commonly cited as about 30–45° to horizontal, but sources define the angle differently and most are forum or coach articles. Endurance/comfort values above 45° are our extension. |
-| Shoulder angle per profile | `profiles.ts` | B | One clinic brochure: 90–100° for road cyclists, 80–90° for recreational riders. No controlled study validates it. A 2021 study measured joint angles by a different definition (shoulder 112°), so it is not comparable. |
-| Effective seat-tube angle per profile | `profiles.ts` | C | Ranges come from the project brief. Not sourced. |
-| Crank = 0.21 × inseam | `constants.ts` | C | The 0.216 rule is an anecdotal rule of thumb; fitter Steve Hogg objects to applying a ratio blindly. Keep "reference only". [Hogg](https://www.stevehoggbikefitting.com/bikefit/2011/06/crank-length-which-one/) |
-| Flexibility → min torso angle | `constants.ts` | C | No source found. Highest priority to validate with a real fitter. |
-| Hood offset, hip offset, arm factor 0.92 | `constants.ts` | C | Tuned by us. |
-| Aero bars 20–40 mm narrower | `profiles.ts` | B | From the brief. |
-| Stem/spacer preferences per profile | `profiles.ts` | C | Our design choice. |
-| Adaptive options (leg difference, short cranks, upright limits, stability drop) | `constants.ts`, `fit.ts`, `rider.ts` | C | General practitioner guidance only; thresholds (3 mm shim, 10 mm warning, 0.19 crank ratio, 50° torso, 12 mm saddle drop) are our placeholders. Needs review by a physiotherapist or adaptive-cycling fitter. |
+The big picture first. The 2024 systematic review by Husband et al. screened 16,578 studies and kept 47. None was rated good quality. It found consensus only on saddle height, and "no clear recommendations for crank length, handlebar height, Q factor or cleat position". So no app can give a study-backed formula for every part. Fit Lab labels each value with its grade instead of hiding that.
+
+| Item | Code | Grade | Value | Source |
+|---|---|---|---|---|
+| Saddle height | `saddle.ts`, `LEMOND_FACTOR` | A | 0.883 × inseam, BB centre to saddle top; +1 mm per mm of crank shorter than 172.5 | LeMond & Gordis 1987. Peveler et al. 2005 found no significant difference from Hamley (p = 0.917). [Record](https://www.researchgate.net/publication/242268296_Comparing_methods_for_setting_saddle_height_in_trained_cyclists) |
+| Second saddle formula | `HAMLEY_FACTOR` | A | 1.09 × inseam from the pedal spindle, so 1.09 × inseam − crank from the BB | Hamley & Thomas 1967 |
+| Knee check | `KNEE_FLEXION_STATIC` | A | 25–35° static knee bend at the bottom of the stroke (30–40° dynamic) | Holmes et al. 1994; Peveler 2005/2008: 109 % fell outside 25–35° in 63 % of riders; Ferrer-Roca et al. 2012, J Strength Cond Res 26(11): 3025–3029 |
+| Saddle fore-aft | `kopsSta` | B | Knee over pedal spindle with the crank level | Traditional fitter method; no empirical validation ([Cycling Weekly](https://www.cyclingweekly.com/fitness/bike-fit/just-how-important-is-saddle-setback-plus-how-to-tell-if-yours-is-too-far-forwards-or-backwards), [JSC setback study](https://www.jsc-journal.com/index.php/JSC/article/view/213)). Husband 2024: fore-aft changes hip and trunk angle |
+| Leg and arm segment lengths | `SEGMENT` | A | Thigh 0.245 H, shank 0.246 H, ankle height 0.039 H, upper arm 0.186 H, forearm 0.146 H, hand 0.108 H | Drillis & Contini 1966, tabulated in Winter, *Biomechanics and Motor Control of Human Movement* |
+| Elbow bend on the hoods | `ELBOW_FLEXION` | B | 20° | Burt 2014: 20–30° on the hoods; a 2021 study measured 19 ± 8° ([review table](https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349)) |
+| Torso angle by goal | `profiles.ts` | B | Comfort 50–55°, endurance 40–50°, race 35–45°, aero 30–35° | Fitness riders 40–50°, TT 30–45°, recreational riders more upright ([ACE PT](https://ace-pt.org/proper-bicycle-sizing/), [Pedalyze](https://pedalyze.bike/en/guides/road-bike-fit-angles), [bikefittr](https://www.bikefittr.com/blog/posts/road-bike-fitting/road-bike-fit-measurements)) |
+| Shoulder angle | `profiles.ts` | B | Comfort 85°, endurance 90°, race and aero 95° | 80–100° centred on 90°; recreational 80–90°, road 90–100° (fitting guides above, clinic brochure) |
+| Drop by flexibility | `MAX_DROP_BY_FLEXIBILITY` | B | 0 / 30 / 50 mm / open-ended | Recreational 0–3 cm, performance 3–7+ cm ([Competitive Cyclist FAQ](https://www.competitivecyclist.com/bulletin/bike-fit-faq)); hamstring flexibility predicts handlebar drop, p = 0.01 ([2021 study](https://www.researchgate.net/publication/349871968_Anthropometrics_flexibility_and_training_history_as_determinants_for_bicycle_configuration)). Spreading the four levels over that range is our mapping |
+| Hip angle limit | `MIN_HIP_ANGLE` | B | ≥ 45° | Below about 45° restricts breathing (Pedalyze); TT fits around 45° |
+| Stem, angle, spacers | `cockpit.ts` | S | Search all stock combinations for the hand position closest to the target | No formula exists. Online calculators use frame stack/reach plus a target position, with coefficients that disagree ([overview](https://www.theproscloset.com/blogs/news/whats-the-best-bike-fit-calculator)) |
+| Bar width | `recommendBarWidth` | B | ≈ acromion-to-acromion width, 20 mm steps; aero one size narrower | [Competitive Cyclist](https://www.competitivecyclist.com/bulletin/how-to-choose-and-set-handlebar-width-and-hood-angle-comfort-and-control-checklist); Phil Burt ([Cycling Weekly](https://www.cyclingweekly.com/products/tech-question-were-used-to-racers-on-narrow-bars-but-are-they-more-comfortable-too)) |
+| Crank length | `CRANK_INSEAM_RATIO` | A, disputed | 0.20 × inseam, nearest stock size | Martin & Spirduso 2001 (~20 % of leg length for maximal power); Husband et al. 2024: no clear recommendation |
+| Leg length difference | notes only | B | No number: move the cleat first, shim only a confirmed structural difference | [BikeRadar](https://bikeradar.com/advice/fitness-and-training/how-to-deal-with-different-length-legs); fitter practice. No published shim formula |
+| Upright options (back, grip, joint limits) | `ADAPT_*` | B | Torso ≥ 50° (comfort range), shoulder 80° (low end of range) | Same sources as the profiles |
+| Equipment ranges | `constants.ts` | S | Stems 60–140 mm, ±17°, spacers 0–40, seatpost setback 0/20/25, rail ±15 | Common products |
+| Tire widths | `tires.ts` | — | By bike type and goal | General guidance only, not fit research |
+
+## Modelling simplifications (stated, not tuned)
+
+- The hip joint is taken at the saddle contact point. KOPS ties the hip to the pedal, so this choice moves where the saddle sits but not where the hands go.
+- Hands are taken at the bar's reach point (the bar maker's own figure).
+- The foot is level with the pedal spindle under the ball of the foot, so knee-to-spindle = shank + ankle height.
+
+## Systematic review
+
+Husband SP, Wainwright B, Wilson F, et al. Cycling position optimisation – a systematic review of the impact of positional changes on biomechanical and physiological factors in cycling. *Journal of Sports Sciences*, 2024. [doi:10.1080/02640414.2024.2394752](https://doi.org/10.1080/02640414.2024.2394752)

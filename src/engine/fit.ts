@@ -6,25 +6,20 @@ import {
   CRANK_SIZES,
   DEFAULT_BAR_REACH,
   INSEAM_RATIO_RANGE,
-  LEGDIFF_IGNORE,
-  LEGDIFF_LARGE,
   SADDLE_STEP_LIMIT,
-  SHORT_CRANK_RATIO,
-  SHORT_CRANK_SIZES,
-  STABILITY_SADDLE_DROP,
 } from './constants'
 import { classifyMismatch, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
 import { PROFILES } from './profiles'
 import { riderPose } from './rider'
-import { saddleHeight, saddlePosition } from './saddle'
+import { kneeFlexionAtBottom, legOf } from './body'
+import { kopsSta, saddleHeight, saddleHeightHamley, saddlePosition, saddlePoint } from './saddle'
 import type { Comparison, FitInput, FitResult, FitWarning } from './types'
 
 const snap = (v: number, step: number) => Math.round(v / step) * step
 
-export function recommendCrank(inseam: number, short = false): number {
-  const raw = (short ? SHORT_CRANK_RATIO : CRANK_INSEAM_RATIO) * inseam
-  const sizes = short ? SHORT_CRANK_SIZES : CRANK_SIZES
-  return sizes.reduce((best, c) => (Math.abs(c - raw) < Math.abs(best - raw) ? c : best))
+export function recommendCrank(inseam: number): number {
+  const raw = CRANK_INSEAM_RATIO * inseam
+  return CRANK_SIZES.reduce((best, c) => (Math.abs(c - raw) < Math.abs(best - raw) ? c : best))
 }
 
 export function recommendBarWidth(shoulderWidth: number, narrowing: number): number {
@@ -42,15 +37,11 @@ export function computeFit(input: FitInput): FitResult {
     warnings.push({ code: 'inseam_ratio', params: { ratio: Number(ratio.toFixed(3)) } })
   }
 
-  // 1. saddle height (uses the crank the rider actually has; default = formula's crank)
-  // a rider with limited bend gets the shorter crank, and the saddle formula follows the crank
-  const crankLength = recommendCrank(body.inseam, !!adapt?.limitedFlexion)
-  const crankForSaddle = current?.crankLength ?? (adapt?.limitedFlexion ? crankLength : undefined)
-  let height = saddleHeight(body.inseam, crankForSaddle)
-  if (adapt?.stability) {
-    height -= STABILITY_SADDLE_DROP
-    warnings.push({ code: 'adapt_stability', params: { n: STABILITY_SADDLE_DROP } })
-  }
+  // 1. saddle height for the crank the rider actually has (default = the formula's crank)
+  const crankLength = recommendCrank(body.inseam)
+  const crankNow = current?.crankLength
+  const height = saddleHeight(body.inseam, crankNow)
+  const hamley = saddleHeightHamley(body.inseam, crankNow)
   if (current?.saddleHeight !== undefined) {
     const change = height - current.saddleHeight
     if (Math.abs(change) > SADDLE_STEP_LIMIT) {
@@ -58,17 +49,22 @@ export function computeFit(input: FitInput): FitResult {
     }
   }
   notes.push('saddle_starting_value')
+  notes.push('saddle_knee_check')
 
-  // 2. saddle fore/aft
-  const saddle = saddlePosition(height, goal, frame.sta)
+  // 2. saddle fore/aft from KOPS
+  const leg = legOf(body)
+  const crankUsed = crankNow ?? 172.5
+  const sta = kopsSta(height, crankUsed, leg)
+  const saddle = saddlePosition(height, sta, frame.sta)
+  const kneeFlexion = Math.round(kneeFlexionAtBottom(saddlePoint(height, sta), crankUsed, leg))
   if (saddle.railOutOfRange) {
     warnings.push({ code: 'rail_out_of_range', params: { rail: Math.abs(Math.round(saddle.railOffset)) } })
   }
 
   // 3. target hands
-  const pose = riderPose(body, goal, saddle.point, adapt)
+  const pose = riderPose(body, goal, saddle.point, crankUsed, adapt)
   if (pose.flexibilityLimited) {
-    warnings.push({ code: 'flexibility_limited', params: { torsoAngle: pose.torsoAngle } })
+    warnings.push({ code: 'flexibility_limited', params: { torsoAngle: pose.torsoAngle, drop: pose.drop } })
   }
 
   // 4. cockpit solve
@@ -78,15 +74,13 @@ export function computeFit(input: FitInput): FitResult {
   if (frameMismatch === 'too_large') warnings.push({ code: 'frame_too_large' })
   if (frameMismatch === 'too_small') warnings.push({ code: 'frame_too_small' })
 
+  if (pose.hipLimited) warnings.push({ code: 'hip_angle_limited', params: { torsoAngle: pose.torsoAngle } })
   if (pose.adaptRaised) warnings.push({ code: 'adapt_upright', params: { torsoAngle: pose.torsoAngle } })
-
-  // leg length difference: saddle follows the longer leg (inseam is for it), shim the shorter
-  const diff = adapt?.legLengthDiff ?? 0
-  const shim = diff >= LEGDIFF_IGNORE ? Math.round(diff) : 0
-  if (diff > LEGDIFF_LARGE) warnings.push({ code: 'legdiff_large', params: { mm: Math.round(diff) } })
 
   // 5. other
   notes.push('crank_reference_only')
+  notes.push('kops_reference')
+  if ((adapt?.legLengthDiff ?? 0) > 0) notes.push('adapt_legdiff')
   if (adapt?.limitedFlexion) notes.push('adapt_flexion')
   if (adapt?.uprightBack) notes.push('adapt_back')
   if (adapt?.reducedUpperLimb) notes.push('adapt_upper')
@@ -106,7 +100,11 @@ export function computeFit(input: FitInput): FitResult {
     crankLength,
     frameMismatch,
     cockpitError: Math.round(sol.error * 10) / 10,
-    shim,
+    saddleHeightHamley: Math.round(hamley * 10) / 10,
+    kopsSta: sta,
+    kneeFlexion,
+    hipAngle: pose.hipAngle,
+    drop: pose.drop,
     torsoAngle: pose.torsoAngle,
     warnings,
     notes,
