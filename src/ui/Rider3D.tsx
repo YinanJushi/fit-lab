@@ -9,6 +9,7 @@ import { pedalPosition, twoBoneJoint } from '../engine/ik'
 import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { useUnits } from './units'
+import { buildDrivetrain } from './drivetrain3d'
 
 const M = 0.001 // mm -> metres
 const rad = (d: number) => (d * Math.PI) / 180
@@ -146,8 +147,8 @@ function buildScene(input: FitInput, result: FitResult, mats: Mats) {
   fixed(P(seatTop.x, seatTop.y), P(g.headTop.x, g.headTop.y), r) // top tube
   fixed(P(g.headTop.x, g.headTop.y), P(headBot.x, headBot.y), r + 0.006) // head tube
   for (const s of [-1, 1]) {
-    fixed(P(0, 0, s * 38), P(hubR.x, hubR.y, s * 38), 0.009) // chain stay
-    fixed(P(seatTop.x, seatTop.y, s * 30), P(hubR.x, hubR.y, s * 38), 0.008) // seat stay
+    fixed(P(0, 0, s * 40), P(hubR.x, hubR.y, s * 66), 0.009) // chain stay, out to 130 mm rear spacing
+    fixed(P(seatTop.x, seatTop.y, s * 22), P(hubR.x, hubR.y, s * 66), 0.008) // seat stay
     fixed(P(headBot.x, headBot.y, s * 48), P(hubF.x, hubF.y, s * 48), 0.009) // fork blade
   }
   fixed(P(onFrame.x, onFrame.y), P(g.saddle.x, g.saddle.y), 0.01) // seat post
@@ -169,7 +170,8 @@ function buildScene(input: FitInput, result: FitResult, mats: Mats) {
   const crank = input.current?.crankLength ?? 172.5
   const cranks = [new Tube(0.009, mats.frame, mats), new Tube(0.009, mats.frame, mats)]
   cranks.forEach((c) => group.add(c.obj))
-  group.add(circle(0.1, mats.frame, 40).translateX(0).translateZ(0.09)) // chainring
+  const drive = buildDrivetrain(hubR, frame.sta, mats.frame)
+  group.add(drive.group)
 
   // ---- rider ----
   const ride = mats.rider
@@ -215,21 +217,31 @@ function buildScene(input: FitInput, result: FitResult, mats: Mats) {
     foot: new Tube(0.028, ride, mats),
     knee: joint(0.05, ride, mats),
   }))
+  // road pedals (SPD-SL size, roughly 90 x 70 mm platform), on a spindle outboard of the crank
+  const pedalGeo = new THREE.BoxGeometry(0.09, 0.016, 0.07)
+  const pedals = legs.map(() => {
+    const p = new THREE.Group()
+    p.add(new THREE.Mesh(pedalGeo, mats.fill), new THREE.LineSegments(new THREE.EdgesGeometry(pedalGeo), mats.frame))
+    group.add(p)
+    return p
+  })
   legs.forEach((l) => group.add(l.thigh.obj, l.shin.obj, l.foot.obj, l.knee))
 
   function pose(angleDeg: number) {
+    drive.update(angleDeg)
     legs.forEach((lg, i) => {
       const a = angleDeg + (i === 0 ? 0 : 180)
       const ped = pedalPosition(crank, a)
       cranks[i].set(P(0, 0, lg.s * 85), P(ped.x, ped.y, lg.s * 85))
+      pedals[i].position.copy(P(ped.x, ped.y - 4, lg.s * 125))
       const knee = kneeFor(hip, ped, leg)
       const hipP = P(hip.x, hip.y, lg.s * hipHalf)
       const kneeP = P(knee.x, knee.y, lg.s * 95)
-      const ankleP = P(ped.x - 20, ped.y + 70, lg.s * 88)
+      const ankleP = P(ped.x - 20, ped.y + 70, lg.s * 115)
       lg.thigh.set(hipP, kneeP)
       lg.shin.set(kneeP, ankleP)
       lg.knee.position.copy(kneeP)
-      lg.foot.set(P(ped.x - 70, ped.y + 30, lg.s * 85), P(ped.x + 110, ped.y + 15, lg.s * 85))
+      lg.foot.set(P(ped.x - 70, ped.y + 30, lg.s * 120), P(ped.x + 110, ped.y + 15, lg.s * 120))
     })
   }
   pose(-90)
@@ -324,7 +336,7 @@ export default function Rider3D({
     controls.enableDamping = true
     controls.enablePan = false
     controls.enableZoom = !hero
-    controls.minDistance = 1.4
+    controls.minDistance = 0.5 // close enough to see the chain
     controls.maxDistance = 6
     controls.maxPolarAngle = Math.PI * 0.52
     controls.autoRotate = hero && !reduce
@@ -358,7 +370,7 @@ export default function Rider3D({
       const dt = Math.min((now - last) / 1000, 0.1)
       last = now
       if (playing.current) {
-        angle += dt * (hero ? 120 : 200)
+        angle -= dt * (hero ? 120 : 200) // pedalling forward: clockwise seen from the drive side
         built.pose(angle)
       }
       controls.update()
