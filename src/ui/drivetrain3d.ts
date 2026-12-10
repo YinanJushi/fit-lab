@@ -1,4 +1,4 @@
-// Drivetrain for the 3D blueprint, drawn from a real groupset: Shimano 105 R7100 (12-speed).
+// Drivetrain for the 3D view, drawn from a real groupset: Shimano 105 R7100 (12-speed).
 // Sources:
 //   - Chain pitch 12.7 mm (1/2 in), the same for every bicycle chain. Park Tool, "Chain Compatibility".
 //   - 11/12-speed chain outer width about 5.5 mm. Park Tool, same page.
@@ -72,50 +72,59 @@ export function beltPath(ws: Wheel[]): V[] {
   return pts
 }
 
-/** Outline of a sprocket with simple tooth shapes, in the x-y plane, metres. */
-function toothed(teeth: number, r: number, mat: THREE.LineBasicMaterial) {
-  const pts: THREE.Vector3[] = []
+export interface DriveMats {
+  steel: THREE.Material
+  alloy: THREE.Material
+  dark: THREE.Material
+  chain: THREE.Material
+}
+
+/** Sprocket outline with simple tooth shapes, mm, in the x-y plane. */
+function toothShape(teeth: number, r: number, hole?: number) {
+  const s = new THREE.Shape()
   const step = (Math.PI * 2) / teeth
   const tip = r + 3.4
   const flank = r + 1.4
   const root = r - 3.3
+  let first = true
   for (let i = 0; i < teeth; i++) {
     const a = i * step
     for (const [f, rad] of [[-0.22, flank], [-0.09, tip], [0.09, tip], [0.22, flank], [0.5, root]] as const) {
       const t = a + f * step
-      pts.push(new THREE.Vector3(rad * Math.cos(t) * M, rad * Math.sin(t) * M, 0))
+      if (first) s.moveTo(rad * Math.cos(t), rad * Math.sin(t))
+      else s.lineTo(rad * Math.cos(t), rad * Math.sin(t))
+      first = false
     }
   }
-  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat)
-}
-
-function ring2(r: number, mat: THREE.LineBasicMaterial, z = 0, seg = 32) {
-  const pts: THREE.Vector3[] = []
-  for (let i = 0; i < seg; i++) {
-    const a = (i / seg) * Math.PI * 2
-    pts.push(new THREE.Vector3(r * Math.cos(a) * M, r * Math.sin(a) * M, z * M))
+  if (hole) {
+    const h = new THREE.Path()
+    h.absarc(0, 0, hole, 0, Math.PI * 2, true)
+    s.holes.push(h)
   }
-  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat)
+  return s
 }
 
-/** A stadium (two circles joined by tangents) round two centres, as a closed outline at depth z. */
-function stadium(a: V, b: V, r: number, z: number, mat: THREE.LineBasicMaterial) {
+function plate(shape: THREE.Shape, thick: number, mat: THREE.Material, z: number, curve = 6) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: curve })
+  g.translate(0, 0, -thick / 2)
+  g.scale(M, M, M)
+  const m = new THREE.Mesh(g, mat)
+  m.position.z = z * M
+  return m
+}
+
+function stadiumShape(a: V, b: V, r: number) {
   const ang = Math.atan2(b.y - a.y, b.x - a.x)
-  const pts: THREE.Vector3[] = []
-  for (const [c, from] of [[b, ang - Math.PI / 2], [a, ang + Math.PI / 2]] as const) {
-    for (let i = 0; i <= 12; i++) {
-      const t = from + (i / 12) * Math.PI
-      pts.push(new THREE.Vector3((c.x + r * Math.cos(t)) * M, (c.y + r * Math.sin(t)) * M, z * M))
-    }
-  }
-  return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat)
+  const s = new THREE.Shape()
+  s.absarc(b.x, b.y, r, ang - Math.PI / 2, ang + Math.PI / 2, false)
+  s.absarc(a.x, a.y, r, ang + Math.PI / 2, ang + (Math.PI * 3) / 2, false)
+  return s
 }
 
-function segs(points: [number, number, number][], mat: THREE.LineBasicMaterial) {
-  return new THREE.LineSegments(
-    new THREE.BufferGeometry().setFromPoints(points.map(([x, y, z]) => new THREE.Vector3(x * M, y * M, z * M))),
-    mat,
-  )
+function cyl(r: number, len: number, mat: THREE.Material, seg = 20) {
+  const g = new THREE.CylinderGeometry(r * M, r * M, len * M, seg)
+  g.rotateX(Math.PI / 2) // axis along z
+  return new THREE.Mesh(g, mat)
 }
 
 /**
@@ -123,17 +132,9 @@ function segs(points: [number, number, number][], mat: THREE.LineBasicMaterial) 
  * origin. The drive side is +z. `update(crankDeg)` turns everything with the cranks; pedalling
  * forward means the crank angle decreases (clockwise seen from the drive side).
  */
-export function buildDrivetrain(
-  hub: V,
-  sta: number,
-  line: THREE.LineBasicMaterial,
-  gear: { ring: number; cog: number } = { ring: 50, cog: 17 },
-) {
+export function buildDrivetrain(hub: V, sta: number, mats: DriveMats, gear: { ring: number; cog: number } = { ring: 50, cog: 17 }) {
   const g = GROUPSET
   const group = new THREE.Group()
-  const faint = line.clone()
-  faint.transparent = true
-  faint.opacity = 0.45
 
   const rRing = pitchRadius(gear.ring)
   const rCog = pitchRadius(gear.cog)
@@ -143,32 +144,33 @@ export function buildDrivetrain(
   const zFront = ringZ(gear.ring)
   const zRear = cogZ(gear.cog)
 
-  // ---- chainrings + spider (turn with the crank) ----
+  // ---- chainrings + four-arm spider (turn with the crank) ----
   const rings = new THREE.Group()
-  rings.position.set(0, 0, 0)
-  for (const t of g.rings) {
-    const o = toothed(t, pitchRadius(t), t === gear.ring ? line : faint)
-    o.position.z = ringZ(t) * M
-    rings.add(o)
-  }
+  for (const t of g.rings) rings.add(plate(toothShape(t, pitchRadius(t), pitchRadius(t) - 14), 4, mats.alloy, ringZ(t), 4))
   const bcd = 55 // 110 mm bolt circle
-  const spider: [number, number, number][] = []
   for (const a of [0, 70, 180, 250]) {
     const t = (a * Math.PI) / 180
-    spider.push([20 * Math.cos(t), 20 * Math.sin(t), zFront + 4], [bcd * Math.cos(t), bcd * Math.sin(t), zFront + 4])
+    const arm = plate(stadiumShape({ x: 12 * Math.cos(t), y: 12 * Math.sin(t) }, { x: (bcd + 6) * Math.cos(t), y: (bcd + 6) * Math.sin(t) }, 9), 8, mats.alloy, zFront + 6)
+    rings.add(arm)
+    const bolt = cyl(5, 14, mats.steel, 12)
+    bolt.position.set(bcd * Math.cos(t) * M, bcd * Math.sin(t) * M, g.chainline * M)
+    rings.add(bolt)
   }
-  rings.add(segs(spider, line), ring2(bcd, faint, zFront + 4, 40), ring2(20, line, zFront + 4, 20))
+  const boss = cyl(24, 14, mats.alloy, 28)
+  boss.position.z = (zFront + 6) * M
+  rings.add(boss)
   group.add(rings)
 
   // ---- cassette (turns with the rear wheel) ----
   const cassette = new THREE.Group()
   cassette.position.set(hub.x * M, hub.y * M, 0)
-  for (const t of g.cogs) {
-    const o = toothed(t, pitchRadius(t), t === gear.cog ? line : faint)
-    o.position.z = cogZ(t) * M
-    cassette.add(o)
-  }
-  cassette.add(ring2(17, line, cogZ(11) + 3, 20))
+  for (const t of g.cogs) cassette.add(plate(toothShape(t, pitchRadius(t), 17), 1.6, mats.steel, cogZ(t), 3))
+  const body = cyl(17, g.cogs.length * g.cogSpacing + 2, mats.dark)
+  body.position.z = g.chainline * M
+  cassette.add(body)
+  const lock = cyl(19, 3, mats.steel)
+  lock.position.z = (cogZ(11) + 3) * M
+  cassette.add(lock)
   group.add(cassette)
 
   // ---- rear derailleur: guide pulley tucked under the cog, cage hanging forward under chain tension ----
@@ -178,60 +180,57 @@ export function buildDrivetrain(
   const cageTilt = (20 * Math.PI) / 180
   const lower = { x: upper.x + g.cageLength * Math.sin(cageTilt), y: upper.y - g.cageLength * Math.cos(cageTilt) }
   const pulleys = [upper, lower].map((c) => {
-    const o = toothed(g.pulleyTeeth, rPulley, line)
-    o.position.set(c.x * M, c.y * M, zRear * M)
-    group.add(o, (() => {
-      const hubRing = ring2(6, line, zRear)
-      hubRing.position.set(c.x * M, c.y * M, 0)
-      return hubRing
-    })())
-    return o
+    const p = new THREE.Group()
+    p.position.set(c.x * M, c.y * M, 0)
+    p.add(plate(toothShape(g.pulleyTeeth, rPulley, 4), 2.6, mats.dark, zRear, 3))
+    const axle = cyl(5, 18, mats.steel, 12)
+    axle.position.z = zRear * M
+    p.add(axle)
+    group.add(p)
+    return p
   })
-  // cage plates either side of the pulleys
-  group.add(stadium(upper, lower, rPulley + 7, zRear + 7, line), stadium(upper, lower, rPulley + 7, zRear - 7, faint))
-  // parallelogram body: B-knuckle at the hanger, two links down to the P-knuckle above the guide pulley
-  const H = { x: hub.x - 6, y: hub.y - 24 }
-  const Pk = { x: upper.x + 4, y: upper.y + 12 }
-  const zb = zRear + 22
+  group.add(plate(stadiumShape(upper, lower, rPulley + 8), 2, mats.alloy, zRear + 7, 10))
+  group.add(plate(stadiumShape(upper, lower, rPulley + 6), 2, mats.alloy, zRear - 7, 10))
+  // parallelogram body: B-knuckle at the hanger, two links, P-knuckle above the guide pulley
+  const H = { x: hub.x - 6, y: hub.y - 26 }
+  const Pk = { x: upper.x + 4, y: upper.y + 16 }
+  const zb = zRear + 24
+  const bKnuckle = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.03, 0.026), mats.dark)
+  bKnuckle.position.set((H.x - 4) * M, (H.y + 6) * M, zb * M)
+  group.add(bKnuckle)
+  const pKnuckle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.024, 0.03), mats.dark)
+  pKnuckle.position.set(Pk.x * M, Pk.y * M, (zb - 6) * M)
+  group.add(pKnuckle)
   const ang = Math.atan2(Pk.y - H.y, Pk.x - H.x)
-  const nx = -Math.sin(ang) * 9
-  const ny = Math.cos(ang) * 9
-  const body: [number, number, number][] = [
-    [H.x + nx, H.y + ny, zb], [Pk.x + nx, Pk.y + ny, zb],
-    [H.x - nx, H.y - ny, zb], [Pk.x - nx, Pk.y - ny, zb],
-    [H.x + nx, H.y + ny, zb], [H.x - nx, H.y - ny, zb],
-    [Pk.x + nx, Pk.y + ny, zb], [Pk.x - nx, Pk.y - ny, zb],
-    [hub.x, hub.y, 0], [H.x, H.y, zb], // hanger
-    [Pk.x, Pk.y, zb], [upper.x, upper.y, zRear + 7], // P-knuckle to cage
-  ]
-  group.add(segs(body, line), stadium(H, { x: H.x - 14, y: H.y + 10 }, 12, zb, line))
+  for (const off of [-8, 8]) {
+    const nx = -Math.sin(ang) * off
+    const ny = Math.cos(ang) * off
+    group.add(plate(stadiumShape({ x: H.x + nx, y: H.y + ny }, { x: Pk.x + nx, y: Pk.y + ny }, 5), 10, off < 0 ? mats.dark : mats.alloy, zb + (off < 0 ? 0 : 4)))
+  }
+  const hanger = plate(stadiumShape({ x: hub.x, y: hub.y }, H, 9), 5, mats.alloy, 74)
+  group.add(hanger)
 
   // ---- front derailleur: cage over the big ring, clamped to the seat tube ----
   const big = pitchRadius(g.rings[0])
-  const fd: [number, number, number][] = []
   const a0 = (98 * Math.PI) / 180
   const a1 = (150 * Math.PI) / 180
-  for (const z of [ringZ(g.rings[0]) + 6, ringZ(g.rings[1]) - 6]) {
-    const n = 10
-    for (let i = 0; i < n; i++) {
-      const t0 = a0 + ((a1 - a0) * i) / n
-      const t1 = a0 + ((a1 - a0) * (i + 1)) / n
-      fd.push([(big + 5) * Math.cos(t0), (big + 5) * Math.sin(t0), z], [(big + 5) * Math.cos(t1), (big + 5) * Math.sin(t1), z])
-      fd.push([(big + 22) * Math.cos(t0), (big + 22) * Math.sin(t0), z], [(big + 22) * Math.cos(t1), (big + 22) * Math.sin(t1), z])
-    }
-    for (const t of [a0, a1]) fd.push([(big + 5) * Math.cos(t), (big + 5) * Math.sin(t), z], [(big + 22) * Math.cos(t), (big + 22) * Math.sin(t), z])
-  }
+  const cage = new THREE.Shape()
+  cage.absarc(0, 0, big + 22, a0, a1, false)
+  cage.absarc(0, 0, big + 6, a1, a0, true)
+  group.add(plate(cage, 1.6, mats.alloy, ringZ(g.rings[0]) + 7, 24))
+  group.add(plate(cage, 1.6, mats.alloy, ringZ(g.rings[1]) - 7, 24))
   const st = Math.PI - (sta * Math.PI) / 180
-  const clampR = big + 48
-  const mid = (a0 + a1) / 2
-  fd.push([(big + 22) * Math.cos(mid), (big + 22) * Math.sin(mid), zFront + 6], [clampR * Math.cos(st), clampR * Math.sin(st), 14])
-  group.add(segs(fd, line))
-  const clamp = ring2(19, line, 0, 20)
-  clamp.position.set(clampR * Math.cos(st) * M, clampR * Math.sin(st) * M, 0)
-  clamp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(st), Math.sin(st), 0))
-  group.add(clamp)
+  const clampR = big + 46
+  const fdBody = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.028, 0.03), mats.dark)
+  const midA = (a0 + a1) / 2
+  fdBody.position.set((big + 30) * Math.cos(midA) * M, (big + 30) * Math.sin(midA) * M, (zFront + 4) * M)
+  group.add(fdBody)
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.003, 8, 24), mats.alloy)
+  band.position.set(clampR * Math.cos(st) * M, clampR * Math.sin(st) * M, 0)
+  band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(Math.cos(st), Math.sin(st), 0))
+  group.add(band)
 
-  // ---- chain ----
+  // ---- chain: instanced link plates and rollers ----
   const path = beltPath([
     { c: { x: 0, y: 0 }, r: rRing, k: -1 },
     { c: lower, r: rPulley, k: -1 },
@@ -263,59 +262,52 @@ export function buildDrivetrain(
   }
   const zAt = (p: V) => zFront + (zRear - zFront) * Math.max(0, Math.min(1, p.x / hub.x))
 
-  const ARC = 5
-  const perLink = 2 * (2 + 2 * ARC + 3) // segments per link: per side two plate edges, two rounded ends, a pin head
-  const buf = new Float32Array(links * perLink * 6)
-  const chainGeo = new THREE.BufferGeometry()
-  chainGeo.setAttribute('position', new THREE.BufferAttribute(buf, 3))
-  const chain = new THREE.LineSegments(chainGeo, line)
-  chain.frustumCulled = false
-  group.add(chain)
-
-  const rollers: V[] = new Array(links + 1)
+  // a link plate drawn from one roller (origin) to the next (+x, one pitch along)
+  const plateGeo = (h: number) => {
+    const s = stadiumShape({ x: 0, y: 0 }, { x: PITCH, y: 0 }, h / 2)
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.9, bevelEnabled: false, curveSegments: 6 })
+    geo.translate(0, 0, -0.45)
+    geo.scale(M, M, M)
+    return geo
+  }
+  const outerPlates = new THREE.InstancedMesh(plateGeo(8.8), mats.chain, links + 2)
+  const innerPlates = new THREE.InstancedMesh(plateGeo(7.8), mats.chain, links + 2)
+  const rollerGeo = new THREE.CylinderGeometry(3.9 * M, 3.9 * M, 5.2 * M, 10)
+  rollerGeo.rotateX(Math.PI / 2)
+  const rollers = new THREE.InstancedMesh(rollerGeo, mats.dark, links + 2)
+  for (const im of [outerPlates, innerPlates, rollers]) {
+    im.frustumCulled = false
+    im.castShadow = true
+    group.add(im)
+  }
+  const mtx = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const pos = new THREE.Vector3()
+  const one = new THREE.Vector3(1, 1, 1)
+  const zAxis = new THREE.Vector3(0, 0, 1)
+  const pts: V[] = new Array(links + 1)
   function writeChain(phase: number) {
-    for (let j = 0; j <= links; j++) rollers[j] = at(phase + j * pitch)
+    for (let j = 0; j <= links; j++) pts[j] = at(phase + j * pitch)
     let o = 0
-    const put = (x: number, y: number, z: number) => {
-      buf[o++] = x * M
-      buf[o++] = y * M
-      buf[o++] = z * M
-    }
+    let i = 0
     for (let j = 0; j < links; j++) {
-      const a = rollers[j]
-      const b = rollers[j + 1]
+      const a = pts[j]
+      const b = pts[j + 1]
       const z = zAt(a)
-      const ux = b.x - a.x
-      const uy = b.y - a.y
-      const ul = Math.hypot(ux, uy) || 1
-      const th = Math.atan2(uy, ux)
+      q.setFromAxisAngle(zAxis, Math.atan2(b.y - a.y, b.x - a.x))
+      rollers.setMatrixAt(j, mtx.compose(pos.set(a.x * M, a.y * M, z * M), q, one))
+      // outer and inner links alternate; each has a plate on both sides
       const outer = j % 2 === 0
-      const h = outer ? 4.4 : 3.9
       const w = outer ? 3.4 : 2.5
-      const nx2 = (-uy / ul) * h
-      const ny2 = (ux / ul) * h
+      const im = outer ? outerPlates : innerPlates
       for (const side of [1, -1]) {
-        const zz = z + side * w
-        put(a.x + nx2, a.y + ny2, zz); put(b.x + nx2, b.y + ny2, zz)
-        put(a.x - nx2, a.y - ny2, zz); put(b.x - nx2, b.y - ny2, zz)
-        for (const [c, from] of [[b, th - Math.PI / 2], [a, th + Math.PI / 2]] as const) {
-          for (let i = 0; i < ARC; i++) {
-            const t0 = from + (i / ARC) * Math.PI
-            const t1 = from + ((i + 1) / ARC) * Math.PI
-            put(c.x + h * Math.cos(t0), c.y + h * Math.sin(t0), zz)
-            put(c.x + h * Math.cos(t1), c.y + h * Math.sin(t1), zz)
-          }
-        }
-        // pin head
-        for (let i = 0; i < 3; i++) {
-          const t0 = (i / 3) * Math.PI * 2
-          const t1 = ((i + 1) / 3) * Math.PI * 2
-          put(a.x + 1.8 * Math.cos(t0), a.y + 1.8 * Math.sin(t0), zz + side * 0.6)
-          put(a.x + 1.8 * Math.cos(t1), a.y + 1.8 * Math.sin(t1), zz + side * 0.6)
-        }
+        const k = outer ? o++ : i++
+        im.setMatrixAt(k, mtx.compose(pos.set(a.x * M, a.y * M, (z + side * w) * M), q, one))
       }
     }
-    chainGeo.attributes.position.needsUpdate = true
+    outerPlates.count = o
+    innerPlates.count = i
+    for (const im of [outerPlates, innerPlates, rollers]) im.instanceMatrix.needsUpdate = true
   }
 
   const start = -90
@@ -327,6 +319,7 @@ export function buildDrivetrain(
     pulleys[0].rotation.z = s / rPulley // guide pulley runs anticlockwise
     pulleys[1].rotation.z = -s / rPulley // tension pulley clockwise
     writeChain(s)
+    return turn * (gear.ring / gear.cog) // rear wheel turn, radians
   }
   update(start)
   return { group, update, links, gear }
