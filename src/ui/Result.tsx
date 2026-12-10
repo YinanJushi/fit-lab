@@ -5,6 +5,8 @@ import type { FitInput, FitResult, WarningCode } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { ResultDiagram } from './Diagrams'
 import { BikeFinder, ShareBar, SizeTable } from './Extras'
+import { evaluateSizes } from '../engine/sizes'
+import { LEMOND_FACTOR } from '../engine/constants'
 import { useUnits } from './units'
 import { Sources } from './Sources'
 import type { Bike, BikeSize } from '../data/bikes'
@@ -13,6 +15,8 @@ import type { Form } from './form'
 import { numbersOf, useHistory } from './history'
 import { MyFits } from './MyFits'
 import { Report } from './Report'
+import { clearAll } from './storage'
+import { Symptoms } from './Symptoms'
 
 const Rider3D = lazy(() => import('./Rider3D'))
 const PhotoCheck = lazy(() => import('./PhotoCheck'))
@@ -93,6 +97,31 @@ export function Result({
   const bikeName = bike ? `${bike.brand} ${bike.model}` : ''
   const numbers = useMemo(() => numbersOf(r), [r])
   useEffect(() => setSavedAt(null), [r])
+  const misfit = r.frameMismatch !== null
+  const fc = r.frameChange
+  const parts = [
+    Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
+    Math.abs(fc.stack) >= 5 ? t(fc.stack > 0 ? 'fc.stack.more' : 'fc.stack.less', { n: u.len(Math.abs(fc.stack)) }) : '',
+  ].filter(Boolean).join(t('fc.join'))
+  // same sign on both = a different size of this bike; opposite signs = a different geometry
+  // (a stem change absorbs a small reach difference, so geometry advice needs both to be clearly off)
+  const opposite = Math.abs(fc.reach) >= 15 && Math.abs(fc.stack) >= 15 && fc.reach > 0 !== fc.stack > 0
+  const main = Math.abs(fc.stack) >= Math.abs(fc.reach) ? fc.stack : fc.reach
+  const advice = opposite ? (fc.stack > 0 ? 'fc.geo.taller' : 'fc.geo.lower') : main > 0 ? 'fc.size.up' : 'fc.size.down'
+  const sizeTip = useMemo(() => {
+    if (!misfit || !bike) return null
+    const best = evaluateSizes(bike.sizes, rider).find((row) => row.verdict === 'best')
+    if (!best || best.label === size) return { none: true as const }
+    const f = bike.sizes.find((s) => s.label === best.label)!
+    const alt = computeFit({ ...input, frame: { stack: f.stack, reach: f.reach, hta: f.hta, sta: f.sta } })
+    return { none: false as const, size: best.label, stem: alt.stemLength, edge: alt.frameMismatch !== null }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [misfit, bike, size, input])
+  // saddle range: the two formulas, widened by a 1 cm inseam error (LeMond slope 0.883 -> ~9 mm)
+  const spread = LEMOND_FACTOR * 10
+  const r5 = (v: number) => Math.round(v / 5) * 5
+  const sMin = r5(Math.min(r.saddleHeight, r.saddleHeightHamley) - spread)
+  const sMax = r5(Math.max(r.saddleHeight, r.saddleHeightHamley) + spread)
   const saveFit = () => {
     add({ kind: 'fit', goal: input.goal, bike: bikeName ? `${bikeName}${size ? ` ${size}` : ''}` : '', form, numbers })
     setSavedAt(Date.now())
@@ -104,14 +133,15 @@ export function Result({
       <section className="hero-card" aria-label={t('result.title')}>
         <p className="eyebrow">{t(`goal.${input.goal}` as Key)}</p>
         <div className="hero-number">
-          <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 2 : 1} /></span>
+          <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 1 : 0} /></span>
           <small>{u.label}</small>
         </div>
         <p className="hero-label">{t('r.saddleHeight')}</p>
+        <p className="muted">{t('r.saddleRange', { min: u.num(sMin), max: u.len(sMax) })}</p>
         <p className="muted">{t('result.sub')}</p>
       </section>
 
-      {r.warnings.length > 0 && (
+      {(r.warnings.length > 0 || misfit) && (
         <section className="warnings" aria-label={t('warn.title')}>
           {[...r.warnings].sort((a, b) => Number(b.code.startsWith('frame_')) - Number(a.code.startsWith('frame_'))).map((w) => (
             <div key={w.code} className={`warning ${w.code.startsWith('frame_') ? 'severe' : ''}`} role="note">
@@ -119,6 +149,23 @@ export function Result({
               <p>{t(warnKey(w.code), lenParams(w, u))}</p>
             </div>
           ))}
+          {misfit && !parts && (
+            <div className="warning severe" role="note">
+              <span className="warn-icon" aria-hidden="true">!</span>
+              <p>{t(r.frameMismatch === 'too_small' ? 'warn.frame_too_small' : 'warn.frame_too_large')}</p>
+            </div>
+          )}
+          {misfit && (parts || null) && (
+            <div className="warning severe" role="note">
+              <span className="warn-icon" aria-hidden="true">!</span>
+              <p>
+                {t('warn.frame_change', { parts, advice: sizeTip && !sizeTip.none ? '' : t(advice) })}
+                {sizeTip && bike && (sizeTip.none
+                  ? ' ' + t('warn.size_none', { model: `${bike.brand} ${bike.model}` })
+                  : ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem) }) + (sizeTip.edge ? ' ' + t('warn.size_edge') : ''))}
+              </p>
+            </div>
+          )}
         </section>
       )}
 
@@ -169,16 +216,23 @@ export function Result({
       </Group>
 
       <Group title={t('result.cockpit')}>
-        <Row k={t('r.stem')} v={u.len(r.stemLength)} />
-        <Row k={t('r.stemAngle')} v={`${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
-        <Row k={t('r.spacers')} v={u.len(r.spacers)} />
+        <Row k={t('r.stem')} v={misfit ? t('r.changeSize') : u.len(r.stemLength)} />
+        <Row k={t('r.stemAngle')} v={misfit ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
+        <Row k={t('r.spacers')} v={misfit ? '—' : u.len(r.spacers)} />
       </Group>
 
       <Group title={t('result.other')}>
         <Row k={t('r.barWidth')} v={u.len(r.barWidth)} />
+        <p className="coords-note">{t('r.barWidth.d')}</p>
         <Row k={t('r.crank')} v={u.len(r.crankLength)} />
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
         <Row k={t('r.drop')} v={u.len(r.drop)} />
+      </Group>
+
+      <Group title={t('result.coords')}>
+        <Row k={t('r.coords.saddle')} v={t('r.coords.val', { x: u.num(r.coords.saddle.x), y: u.len(r.coords.saddle.y) })} />
+        <Row k={t('r.coords.hands')} v={t('r.coords.val', { x: u.num(r.coords.hands.x), y: u.len(r.coords.hands.y) })} />
+        <p className="coords-note">{t('r.coords.note')}</p>
       </Group>
 
       <Group title={t('result.tires')}>
@@ -204,6 +258,8 @@ export function Result({
         </Group>
       )}
 
+      <Symptoms />
+
       <div className="save-row no-print">
         <button className="primary" onClick={saveFit} disabled={savedAt !== null}>{savedAt ? t('hist.saved') : t('hist.save')}</button>
         <button className="secondary" onClick={() => window.print()}>{t('rep.pdf')}</button>
@@ -215,6 +271,18 @@ export function Result({
       <Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} />
       <BikeFinder rider={rider} kind={kind} onPick={onPick} />
 
+      <p className="no-print clear-data">
+        <button
+          className="link"
+          onClick={() => {
+            if (!window.confirm(t('data.clear.confirm'))) return
+            clearAll()
+            window.location.reload()
+          }}
+        >
+          {t('data.clear')}
+        </button>
+      </p>
       <ul className="notes">
         {r.notes.map((n) => (
           <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>

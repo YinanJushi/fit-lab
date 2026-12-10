@@ -56,6 +56,12 @@ export const RAIL_RANGE = 15
 export const STEM_HALF_CLAMP = 20
 /** Bar reach assumed when the user gave none (typical compact road bar 75–85 mm). S */
 export const DEFAULT_BAR_REACH = 80
+/** Where a hand on the hoods sits relative to the bar's reach point: forward along the lever
+ *  body and up on top of it (mm). S (fitters report riders sit ~25 mm ahead of the bar on the
+ *  hoods and that hood placement alone moves reach ~20 mm; cross-checked against the 100–110 mm
+ *  stems makers fit to size 56 / M for 175–180 cm riders). */
+export const HOOD_FORWARD = 25
+export const HOOD_UP = 30
 
 export const STEM_LENGTHS = [60, 70, 80, 90, 100, 110, 120, 130, 140]
 export const STEM_ANGLES = [-17, -10, -6, 0, 6, 10, 17]

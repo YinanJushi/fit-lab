@@ -16,8 +16,10 @@ export function Report({ input, result: r, bikeName, size }: { input: FitInput; 
   const rows: [Key, string][] = [
     ['r.saddleHeight', u.len(r.saddleHeight)],
     ['r.setback', t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
-    ['r.stem', `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
-    ['r.spacers', u.len(r.spacers)],
+    ['r.stem', r.frameMismatch ? t('r.changeSize') : `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
+    ['r.spacers', r.frameMismatch ? '—' : u.len(r.spacers)],
+    ['r.coords.saddle', t('r.coords.val', { x: u.num(r.coords.saddle.x), y: u.len(r.coords.saddle.y) })],
+    ['r.coords.hands', t('r.coords.val', { x: u.num(r.coords.hands.x), y: u.len(r.coords.hands.y) })],
     ['r.barWidth', u.len(r.barWidth)],
     ['r.crank', u.len(r.crankLength)],
     ['r.torso', `${Math.round(r.torsoAngle * 10) / 10}°`],

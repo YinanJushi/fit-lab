@@ -809,3 +809,18 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 }
 .hero .rider3d.hero3d { background: transparent; border: 0; padding: 0; }
 .hero .hero3d .rider3d-canvas { background: transparent; }
+.coords-note { margin: 0; padding: 0 0 12px; font-size: .82rem; color: var(--muted); }
+.clear-data { margin: 18px 0 0; font-size: .88rem; }
+/* post-ride feedback */
+.symptoms .chips { margin-top: 6px; }
+.sym-card { margin-top: 10px; padding: 12px 14px; background: var(--soft); border-radius: var(--radius); }
+.sym-card ol { margin: 6px 0 6px; padding-left: 20px; display: grid; gap: 4px; font-size: .92rem; }
+.sym-card small { color: var(--muted); }
+.sym-card a { color: var(--muted); }
+.sym-first { font-weight: 700; color: var(--accent); }
+.sym-conflict { margin: 10px 0 0; padding: 10px 14px; background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: 0 8px 8px 0; font-size: .92rem; }
+.sym-rule { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }
+.quick-bar { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 12px; margin: 0 0 16px; padding: 12px 16px; background: var(--soft); border-radius: var(--radius); }
+.quick-bar strong { font-size: 1.4rem; font-weight: 800; color: var(--accent); }
+.quick-bar small { grid-column: 1 / -1; color: var(--muted); }
+@media (min-width: 720px) { .quick-setup .quick-goal { grid-column: 1 / -1; } }

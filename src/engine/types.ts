@@ -111,6 +111,12 @@ export interface FitResult {
   frameMismatch: FrameMismatch
   /** distance (mm) between the hand position the frame can give and the wanted one */
   cockpitError: number
+  /** how much the frame's stack / reach would have to change (mm, rounded to 5) for the wanted
+   *  hands to be reached with an everyday cockpit (mid-length stem, −6°, a few spacers) */
+  frameChange: { stack: number; reach: number }
+  /** saddle top and hand position relative to the bottom bracket (mm, x forward, y up) — the
+   *  coordinates fitters use to move a position from one bike to another */
+  coords: { saddle: Point; hands: Point }
   /** Hamley 109 % saddle height for the same crank, shown as the second formula */
   saddleHeightHamley: number
   /** effective seat-tube angle that puts the knee over the pedal spindle (KOPS) */

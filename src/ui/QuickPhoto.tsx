@@ -7,14 +7,18 @@ import { PostureIcon, ResultDiagram } from './Diagrams'
 import { RANGES, num } from './form'
 import { LenInput, useUnits } from './units'
 import type { FitInput, FitResult } from '../engine/types'
+import { recommendBarWidth } from '../engine/fit'
+import { PROFILES } from '../engine/profiles'
 
 const PhotoFit = lazy(() => import('./PhotoCheck').then((m) => ({ default: m.PhotoFit })))
 const GOALS: Goal[] = ['comfort', 'endurance', 'race', 'aero']
 
 export function QuickPhoto({
-  height, goal, onHeight, onGoal, onFullFit, sample,
+  height, goal, onHeight, onGoal, onFullFit, sample, shoulder, onShoulder,
 }: {
   height: string
+  shoulder: string
+  onShoulder: (v: string) => void
   goal: Goal | null
   onHeight: (v: string) => void
   onGoal: (g: Goal) => void
@@ -26,6 +30,9 @@ export function QuickPhoto({
   const u = useUnits()
   const h = num(height)
   const okHeight = h != null && h >= RANGES.height[0] && h <= RANGES.height[1]
+  const sw = num(shoulder)
+  const okShoulder = sw != null && sw >= RANGES.shoulderWidth[0] && sw <= RANGES.shoulderWidth[1]
+  const bar = okShoulder && goal ? recommendBarWidth(sw!, PROFILES[goal].barNarrowing) : null
   return (
     <section className="quick">
       <h2>{t('quick.title')}</h2>
@@ -40,7 +47,15 @@ export function QuickPhoto({
           </span>
           <small className="muted">{t('quick.height.why')}</small>
         </label>
-        <div>
+        <label className="field">
+          <span className="lbl">{t('quick.shoulder')}</span>
+          <span className="inp">
+            <LenInput value={shoulder} onValue={onShoulder} />
+            <i>{u.label}</i>
+          </span>
+          <small className="muted">{t('f.shoulderWidth.how')}</small>
+        </label>
+        <div className="quick-goal">
           <p className="lbl">{t('quick.goal')}</p>
           <div className="chips goal-chips" role="group">
             {GOALS.map((g) => (
@@ -52,6 +67,14 @@ export function QuickPhoto({
           </div>
         </div>
       </div>
+
+      {bar !== null && (
+        <div className="quick-bar">
+          <span>{t('r.barWidth')}</span>
+          <strong>{u.len(bar)}</strong>
+          <small>{t('quick.bar.d')}</small>
+        </div>
+      )}
 
       {okHeight && goal ? (
         <Suspense fallback={<p className="muted">{t('pc.working')}</p>}>

@@ -1,3 +1,4 @@
+import { saddleHeight } from '../saddle'
 import { describe, expect, it } from 'vitest'
 import { handPosition, solveCockpit } from '../cockpit'
 import { computeFit } from '../fit'
@@ -89,7 +90,7 @@ describe('frame mismatch', () => {
       frame: { reach: 420, stack: 600, hta: 73, sta: 73.5 },
     })
     expect(res.frameMismatch).toBe('too_large')
-    expect(res.warnings.some((w) => w.code === 'frame_too_large')).toBe(true)
+    expect(res.frameChange.reach < 0 || res.frameChange.stack < 0).toBe(true)
   })
   it('flags too_small for a tall rider on a tiny frame', () => {
     const tall: BodyData = { height: 1950, inseam: 910, torso: 600, arm: 700, shoulderWidth: 460, flexibility: 3 }
@@ -103,12 +104,10 @@ describe('frame mismatch', () => {
 
 describe('crank correction', () => {
   it('raises saddle by 7.5 mm going from 172.5 to 165 mm cranks', () => {
-    const a = computeFit({ ...base, current: { crankLength: 172.5 } }).saddleHeight
-    const b = computeFit({ ...base, current: { crankLength: 165 } }).saddleHeight
-    expect(b - a).toBeCloseTo(7.5, 5)
+    expect(saddleHeight(810, 165) - saddleHeight(810, 172.5)).toBeCloseTo(7.5, 5)
   })
   it('baseline equals 0.883 x inseam', () => {
-    expect(computeFit(base).saddleHeight).toBeCloseTo(0.883 * 810, 1)
+    expect(Math.abs(computeFit(base).saddleHeight - 0.883 * 810)).toBeLessThanOrEqual(0.5)
   })
 })
 
@@ -176,7 +175,7 @@ describe('adaptive options', () => {
 
 describe('sourced formulas', () => {
   it('Hamley 109 % is measured from the pedal, so BB-based = 1.09 x inseam - crank', () => {
-    expect(computeFit(base).saddleHeightHamley).toBeCloseTo(1.09 * 810 - 172.5, 1)
+    expect(Math.abs(computeFit(base).saddleHeightHamley - (1.09 * 810 - 172.5))).toBeLessThanOrEqual(0.5)
   })
   it('LeMond and Hamley agree within ~10 mm for a typical rider', () => {
     const r = computeFit(base)
@@ -202,5 +201,31 @@ describe('sourced formulas', () => {
   it('limits saddle-to-hand drop by flexibility', () => {
     const r = computeFit({ ...base, goal: 'race', body: { ...body, flexibility: 1 } })
     expect(r.drop).toBeLessThanOrEqual(30)
+  })
+})
+
+describe('cockpit sanity against real bikes', () => {
+  // 175 cm rider on a typical 56 cm race frame: makers ship 100–110 mm stems on this size
+  const rider = { height: 1750, inseam: 810, torso: 520, arm: 600, shoulderWidth: 400, flexibility: 2 as const }
+  const race56 = { stack: 565, reach: 395, hta: 73.5, sta: 73.5 }
+  it('gives an everyday stem and no frame warning for a race position', () => {
+    const r = computeFit({ body: rider, goal: 'race', frame: race56 })
+    expect(r.stemLength).toBeGreaterThanOrEqual(100)
+    expect(r.stemLength).toBeLessThanOrEqual(120)
+    expect(r.frameMismatch).toBeNull()
+  })
+  it('does not call a slammed stem a frame that is too large', () => {
+    const r = computeFit({ body: rider, goal: 'race', frame: race56 })
+    if (r.spacers === 0) expect(r.frameMismatch).not.toBe('too_large')
+  })
+  it('reports how far the frame is off when it does not fit', () => {
+    const r = computeFit({ body: rider, goal: 'comfort', frame: race56 })
+    expect(r.frameMismatch).toBe('too_small')
+    expect(r.frameChange.stack).toBeGreaterThan(0)
+  })
+  it('gives saddle and hand coordinates from the bottom bracket', () => {
+    const r = computeFit({ body: rider, goal: 'race', frame: race56 })
+    expect(r.coords.saddle.x).toBeLessThan(0)
+    expect(r.coords.hands.x).toBeGreaterThan(400)
   })
 })

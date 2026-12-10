@@ -1,5 +1,7 @@
 import {
   DEFAULT_BAR_REACH,
+  HOOD_FORWARD,
+  HOOD_UP,
   MISMATCH_ERROR,
   PREFERRED_MAX_ANGLE,
   SPACER_MAX,
@@ -31,15 +33,15 @@ export function stemClampPoint(frame: FrameGeometry, p: CockpitParams): Point {
   return { x: centre.x + p.stemLength * Math.cos(phi), y: centre.y + p.stemLength * Math.sin(phi) }
 }
 
-/** Forward kinematics: parameters -> hand position, taken at the bar's reach point (the bar
- *  maker's own reach figure), level with the bar clamp. */
+/** Forward kinematics: parameters -> hand position. The bar maker's reach figure ends at the
+ *  lever clamp; a hand on the hoods sits further forward and higher, on top of the lever body. */
 export function handPosition(
   frame: FrameGeometry,
   p: CockpitParams,
   barReach: number = DEFAULT_BAR_REACH,
 ): Point {
   const c = stemClampPoint(frame, p)
-  return { x: c.x + barReach, y: c.y }
+  return { x: c.x + barReach + HOOD_FORWARD, y: c.y + HOOD_UP }
 }
 
 /** Lower is better; used only to break near-ties. */
@@ -86,6 +88,20 @@ export function solveCockpit(
   }
 }
 
+/** Stack / reach change that lets an everyday cockpit (the profile's mid stem, −6°, the
+ *  profile's mid spacers) put the hands on the target. Rounded to 5 mm. */
+export function frameChangeFor(
+  target: Point,
+  frame: FrameGeometry,
+  barReach: number,
+  prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem'>,
+): { stack: number; reach: number } {
+  const mid = (r: [number, number]) => (r[0] + r[1]) / 2
+  const hands = handPosition(frame, { stemLength: mid(prefs.preferredStem), stemAngle: -6, spacers: mid(prefs.preferredSpacers) }, barReach)
+  const r5 = (v: number) => Math.round(v / 5) * 5
+  return { stack: r5(target.y - hands.y), reach: r5(target.x - hands.x) }
+}
+
 /**
  * Decide whether the frame is the problem. Large error -> direction from the dominant
  * residual axis (target behind/below what the frame can reach = frame too large).
@@ -97,7 +113,8 @@ export function classifyMismatch(s: CockpitSolution): FrameMismatch {
     const v = Math.abs(x) >= Math.abs(y) ? x : y
     return v < 0 ? 'too_large' : 'too_small'
   }
-  if (s.stemLength === STEM_MIN || s.spacers === SPACER_MIN) return 'too_large'
+  // a slammed stem (no spacers) is normal on race bikes, so only the shortest stem counts here
+  if (s.stemLength === STEM_MIN) return 'too_large'
   if (s.stemLength === STEM_MAX || s.spacers === SPACER_MAX) return 'too_small'
   return null
 }

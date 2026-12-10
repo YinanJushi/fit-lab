@@ -8,7 +8,7 @@ import {
   INSEAM_RATIO_RANGE,
   SADDLE_STEP_LIMIT,
 } from './constants'
-import { classifyMismatch, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
+import { classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
 import { PROFILES } from './profiles'
 import { riderPose } from './rider'
 import { kneeFlexionAtBottom, legOf } from './body'
@@ -71,8 +71,7 @@ export function computeFit(input: FitInput): FitResult {
   const barReach = current?.barReach ?? DEFAULT_BAR_REACH
   const sol = solveCockpit(pose.hands, frame, barReach, undefined, PROFILES[goal])
   const frameMismatch = classifyMismatch(sol)
-  if (frameMismatch === 'too_large') warnings.push({ code: 'frame_too_large' })
-  if (frameMismatch === 'too_small') warnings.push({ code: 'frame_too_small' })
+  // the frame warning is built in the UI from frameChange, which says which way stack and reach are off
 
   if (pose.hipLimited) warnings.push({ code: 'hip_angle_limited', params: { torsoAngle: pose.torsoAngle } })
   if (pose.adaptRaised) warnings.push({ code: 'adapt_upright', params: { torsoAngle: pose.torsoAngle } })
@@ -89,7 +88,7 @@ export function computeFit(input: FitInput): FitResult {
   const barWidth = recommendBarWidth(body.shoulderWidth, PROFILES[goal].barNarrowing)
 
   const result: FitResult = {
-    saddleHeight: Math.round(height * 10) / 10,
+    saddleHeight: Math.round(height),
     saddleSetback: saddle.setback,
     seatpostSetback: saddle.seatpostSetback,
     railOffset: saddle.railOffset,
@@ -100,7 +99,12 @@ export function computeFit(input: FitInput): FitResult {
     crankLength,
     frameMismatch,
     cockpitError: Math.round(sol.error * 10) / 10,
-    saddleHeightHamley: Math.round(hamley * 10) / 10,
+    frameChange: frameChangeFor(pose.hands, frame, barReach, PROFILES[goal]),
+    coords: {
+      saddle: { x: Math.round(saddle.point.x), y: Math.round(saddle.point.y) },
+      hands: { x: Math.round(pose.hands.x), y: Math.round(pose.hands.y) },
+    },
+    saddleHeightHamley: Math.round(hamley),
     kopsSta: sta,
     kneeFlexion,
     hipAngle: pose.hipAngle,

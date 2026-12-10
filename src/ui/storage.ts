@@ -14,3 +14,12 @@ export function save(key: string, value: unknown): void {
     // storage unavailable (private mode, blocked): the app still works without it
   }
 }
+
+/** Remove everything Fit Lab keeps in this browser (form, history, custom bikes). */
+export function clearAll(): void {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('fitlab')) localStorage.removeItem(k)
+  } catch {
+    // nothing stored
+  }
+}

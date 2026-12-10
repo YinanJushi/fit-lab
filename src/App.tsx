@@ -119,6 +119,8 @@ export default function App() {
               height={form.v.height}
               goal={form.goal}
               onHeight={(height) => set({ v: { ...form.v, height } })}
+              shoulder={form.v.shoulderWidth}
+              onShoulder={(shoulderWidth) => set({ v: { ...form.v, shoulderWidth } })}
               onGoal={(goal) => set({ goal })}
               onFullFit={() => { setQuick(false); go(1) }}
               sample={DEMO}

@@ -21,13 +21,17 @@ The big picture first. The 2024 systematic review by Husband et al. screened 16,
 | Crank length | `CRANK_INSEAM_RATIO` | A, disputed | 0.20 × inseam, nearest stock size | Martin & Spirduso 2001 (~20 % of leg length for maximal power); Husband et al. 2024: no clear recommendation |
 | Leg length difference | notes only | B | No number: move the cleat first, shim only a confirmed structural difference | [BikeRadar](https://bikeradar.com/advice/fitness-and-training/how-to-deal-with-different-length-legs); fitter practice. No published shim formula |
 | Upright options (back, grip, joint limits) | `ADAPT_*` | B | Torso ≥ 50° (comfort range), shoulder 80° (low end of range) | Same sources as the profiles |
+| Hand on the hoods | `HOOD_FORWARD`, `HOOD_UP` | S | 25 mm ahead of and 30 mm above the bar's reach point | Riders on the hoods sit about an inch ahead of the bar ([Bike Forums](https://www.bikeforums.net/23258528-post29.html)); hood placement alone moves reach ~20 mm ([road.cc](https://road.cc/content/feature/why-your-bike-doesnt-fit-312971)). Checked against the 100–110 mm stems makers fit to size 56 / M for 175–180 cm riders. Before this offset the solver asked for a 140 mm stem on that bike (bug found in an outside review, Dec 2026) |
+| Saddle range shown | `Result.tsx` | A | Between LeMond and Hamley, ± 0.883 × 10 mm | Slope of the LeMond formula: a 1 cm inseam error moves the saddle ≈ 9 mm |
+| Post-ride feedback | `symptoms.ts` | A | Front knee → saddle up / back; rear knee or rocking hips → saddle down; side of knee → cleat float and stance; numb hands → less weight on hands; low back → higher bars, slight nose-down | Asplund C, St Pierre P. Knee pain and bicycling: fitting concepts for clinicians. *Phys Sportsmed* 2004. Silberman MR. Bicycling injuries. *Curr Sports Med Rep* 2013. Salai M et al. Effect of changing the saddle angle on the incidence of low back pain in recreational bicyclists. *Br J Sports Med* 1999. Patterson JM et al. Ulnar and median nerve palsy in long-distance cyclists. *Am J Sports Med* 2003 |
 | Equipment ranges | `constants.ts` | S | Stems 60–140 mm, ±17°, spacers 0–40, seatpost setback 0/20/25, rail ±15 | Common products |
 | Tire widths | `tires.ts` | — | By bike type and goal | General guidance only, not fit research |
 
 ## Modelling simplifications (stated, not tuned)
 
 - The hip joint is taken at the saddle contact point. KOPS ties the hip to the pedal, so this choice moves where the saddle sits but not where the hands go.
-- Hands are taken at the bar's reach point (the bar maker's own figure).
+- Hands on the hoods are taken 25 mm ahead of and 30 mm above the bar's reach point (see table).
+- A slammed stem (no spacers) is not counted as a sign the frame is too big; only the shortest stem is.
 - The foot is level with the pedal spindle under the ball of the foot, so knee-to-spindle = shank + ankle height.
 
 ## Systematic review
