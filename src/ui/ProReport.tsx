@@ -15,6 +15,7 @@ const SIGNED: ProKey[] = ['saddleSetback', 'handlebarDrop', 'gripDrop']
  * The measurements of a pro fit report (Retül and similar), each with a small drawing made from
  * this fit's own points, so a fitter's report and this page can be read side by side.
  */
+/** `cockpitShown` false: the cockpit is at its limits, so its lines are shown as reference only. */
 export function ProReport({ input, result, cockpitShown }: { input: FitInput; result: FitResult; cockpitShown: boolean }) {
   const t = useT()
   const u = useUnits()
@@ -24,7 +25,6 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
   const rows = order.map((k) => rep.rows.find((r) => r.key === k)!).filter((_, i) => all || i < FIRST.length)
 
   const show = (row: ProRow): string => {
-    if (!cockpitShown && COCKPIT.includes(row.key)) return '—'
     if (row.value === null) return '—'
     if (Array.isArray(row.value)) return t('pro.pair', { s: u.len(row.value[0]), r: u.len(row.value[1]) })
     if (row.unit === 'deg') return `${row.value}°`
@@ -37,6 +37,7 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
       <h3>{t('pro.title')}</h3>
       <p className="pro-model" role="note">{t('pro.model')}</p>
       <p className="coords-note">{t('pro.sub')}</p>
+      {!cockpitShown && <p className="pro-limit" role="note">{t('pro.limit')}</p>}
       <ul className="pro-rows">
         {rows.map((row) => (
           <li key={row.key} className="pro-row">
@@ -45,7 +46,7 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
               <div className="pro-head">
                 <span className="pro-name">{t(`pro.${row.key}` as Key)}<small>{t(`pro.${row.key}.en` as Key)}</small></span>
                 <span className="pro-val">
-                  {Array.isArray(row.value) && (cockpitShown || !COCKPIT.includes(row.key)) ? (
+                  {Array.isArray(row.value) ? (
                     <>
                       <span>{t('pro.stack', { n: u.len(row.value[0]) })}</span>
                       <span>{t('pro.reach', { n: u.len(row.value[1]) })}</span>
@@ -54,6 +55,7 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
                 </span>
               </div>
               <p className="pro-def">
+                {!cockpitShown && COCKPIT.includes(row.key) && <em className="pro-tag limit">{t('pro.tag.limit')}</em>}
                 {row.status !== 'calc' && <em className={`pro-tag ${row.status}`}>{t(`pro.tag.${row.status}` as Key)}</em>}
                 {t(`pro.${row.key}.d` as Key)}
               </p>

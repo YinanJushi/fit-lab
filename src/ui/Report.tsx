@@ -43,11 +43,10 @@ export function Report({ input, result: r, bikeName, size, cockpitShown, childre
     [t('r.drop'), u.len(r.drop)],
   ]
   const pro = proReport(input, r).rows.map((p) => {
-    const v = !shown && PRO_COCKPIT.includes(p.key) ? t('pro.hidden')
-      : p.value === null ? '—'
+    const v = p.value === null ? '—'
       : Array.isArray(p.value) ? <><span className="rep-line">{t('pro.stack', { n: u.len(p.value[0]) })}</span><span className="rep-line">{t('pro.reach', { n: u.len(p.value[1]) })}</span></>
       : p.unit === 'deg' ? `${p.value}°` : lenSigned(p.value)
-    return { key: p.key, name: t(`pro.${p.key}` as Key), en: t(`pro.${p.key}.en` as Key), v, tag: p.status === 'calc' || (!shown && PRO_COCKPIT.includes(p.key)) ? '' : t(`pro.tag.${p.status}` as Key) }
+    return { key: p.key, name: t(`pro.${p.key}` as Key), en: t(`pro.${p.key}.en` as Key), v, tag: [!shown && PRO_COCKPIT.includes(p.key) ? t('pro.tag.limit') : '', p.status === 'calc' ? '' : t(`pro.tag.${p.status}` as Key)].filter(Boolean).join(' · ') }
   })
   const half = Math.ceil(pro.length / 2)
   const table = (rows: [string, string, string?][]) => (
@@ -112,7 +111,7 @@ export function Report({ input, result: r, bikeName, size, cockpitShown, childre
       </div>
       <section className="rep-pro">
         <h4>{t('pro.title')}</h4>
-        <p className="rep-model">{t('pro.model')} {t('pro.sub')}</p>
+        <p className="rep-model">{t('pro.model')} {t('pro.sub')}{!shown && <strong> {t('pro.limit')}</strong>}</p>
         <div className="rep-pro-cols">
           {[pro.slice(0, half), pro.slice(half)].map((col, i) => (
             <table key={i}>

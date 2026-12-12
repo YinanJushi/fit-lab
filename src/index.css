@@ -896,3 +896,5 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 @media (max-width: 520px) { .tr-frame { grid-template-columns: 1fr; } }
 .tr-match { margin: 10px 0; font-weight: 600; color: var(--ink); }
 .tr-result .parts-svg { max-width: 360px; margin: 6px auto; }
+.pro-tag.limit { border-color: #b4232a; color: #b4232a; }
+.pro-limit { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid #b4232a; background: color-mix(in srgb, #b4232a 7%, transparent); font-size: 0.86rem; }
