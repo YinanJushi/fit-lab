@@ -141,22 +141,7 @@ export function Result({
     setSavedAt(Date.now())
   }
 
-  return (
-    <LitContext.Provider value={{ lit, setLit }}>
-    <div className="result">
-      <div className="result-main">
-      <section className="hero-card" aria-label={t('result.title')}>
-        <p className="eyebrow">{t(`goal.${input.goal}` as Key)}</p>
-        <div className="hero-number">
-          <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 1 : 0} /></span>
-          <small>{u.label}</small>
-        </div>
-        <p className="hero-label">{t('r.saddleHeight')}</p>
-        <p className="muted">{t('r.saddleRange', { min: u.num(sMin), max: u.len(sMax) })}</p>
-        <p className="muted">{t('result.sub')}</p>
-      </section>
-
-      {(r.warnings.length > 0 || misfit) && (
+  const warningsEl = (r.warnings.length > 0 || misfit || ownLimit) && (
         <section className="warnings" aria-label={t('warn.title')}>
           {[...r.warnings].sort((a, b) => Number(b.code.startsWith('frame_')) - Number(a.code.startsWith('frame_'))).map((w) => (
             <div key={w.code} className={`warning ${w.code.startsWith('frame_') ? 'severe' : ''}`} role="note">
@@ -208,7 +193,24 @@ export function Result({
             </div>
           )}
         </section>
-      )}
+      )
+
+  return (
+    <LitContext.Provider value={{ lit, setLit }}>
+    <div className="result">
+      <div className="result-main">
+      <section className="hero-card" aria-label={t('result.title')}>
+        <p className="eyebrow">{t(`goal.${input.goal}` as Key)}</p>
+        <div className="hero-number">
+          <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 1 : 0} /></span>
+          <small>{u.label}</small>
+        </div>
+        <p className="hero-label">{t('r.saddleHeight')}</p>
+        <p className="muted">{t('r.saddleRange', { min: u.num(sMin), max: u.len(sMax) })}</p>
+        <p className="muted">{t('result.sub')}</p>
+      </section>
+
+      {warningsEl}
 
       <div className="chips view-toggle" role="group">
         <button className={`chip ${view === '2d' ? 'on' : ''}`} aria-pressed={view === '2d'} onClick={() => setView('2d')}>
@@ -347,7 +349,7 @@ export function Result({
         ))}
       </ul>
       </div>
-      <Report input={input} result={r} bikeName={bikeName} size={size} cockpitShown={!cockpitHidden} />
+      <Report input={input} result={r} bikeName={bikeName} size={size} cockpitShown={!cockpitHidden}>{warningsEl}</Report>
     </div>
     </LitContext.Provider>
   )

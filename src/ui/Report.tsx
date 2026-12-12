@@ -9,7 +9,7 @@ import { useUnits } from './units'
 
 const PRO_COCKPIT = ['handlebarReach', 'handlebarDrop', 'gripReach', 'gripDrop', 'bbToGrip', 'barStackReach']
 
-export function Report({ input, result: r, bikeName, size, cockpitShown }: { input: FitInput; result: FitResult; bikeName: string; size?: string; cockpitShown: boolean }) {
+export function Report({ input, result: r, bikeName, size, cockpitShown, children }: { input: FitInput; result: FitResult; bikeName: string; size?: string; cockpitShown: boolean; children?: React.ReactNode }) {
   const shown = cockpitShown
   const t = useT()
   const u = useUnits()
@@ -17,25 +17,46 @@ export function Report({ input, result: r, bikeName, size, cockpitShown }: { inp
   const check = list.find((e) => e.kind === 'check')
   const b = input.body
   const date = new Date().toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric' })
-  const rows: [Key, string][] = [
-    ['r.saddleHeight', u.len(r.saddleHeight)],
-    ['r.rail', (() => { const v = Math.round(r.railOffset); return v === 0 ? t('r.rail.mid') : t(v > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(v)) }) })() + ' · ' + t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })],
-    ['r.setback.check', t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
-    ['r.stem', !shown ? t('r.keepOrChange') : `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
-    ['r.spacers', !shown ? '—' : u.len(r.spacers)],
-    ['r.barWidth', u.len(r.barWidth)],
-    ['r.crank.yours', r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],
-    ['r.crank.ref', u.len(r.crankLength)],
-    ['r.torso', `${Math.round(r.torsoAngle * 10) / 10}°`],
-    ['r.drop', u.len(r.drop)],
-    // pro-report terms, so a fitter can read the sheet in the words of their own report
-    ...proReport(input, r).rows
-      .filter((p) => p.value !== null && !['saddleHeight', 'gripWidth', 'effSta', 'saddleAngle'].includes(p.key))
-      .map<[Key, string]>((p) => [`pro.${p.key}` as Key,
-        !shown && PRO_COCKPIT.includes(p.key) ? '—'
-        : Array.isArray(p.value) ? t('pro.pair', { s: u.len(p.value[0]), r: u.len(p.value[1]) })
-        : (p.value! < 0 ? '−' : '') + u.len(Math.abs(p.value!)) + (p.status === 'estimated' ? ` (${t('pro.tag.estimated')})` : '')]),
+  const lenSigned = (n: number) => (n < 0 ? '−' : '') + u.len(Math.abs(Math.round(n)))
+  const rail = Math.round(r.railOffset)
+  const keep = t('r.keepOrChange')
+  const saddle: [string, string, string?][] = [
+    [t('r.saddleHeight'), u.len(r.saddleHeight)],
+    [t('r.saddleHamley'), u.len(r.saddleHeightHamley)],
+    [t('r.rail'), rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(rail)) }),
+      t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })],
+    [t('r.seatpost'), !r.seatpostOwn ? t('r.seatpost.pick', { n: u.len(r.seatpostSetback) })
+      : r.seatpostSuggested !== null ? t('r.seatpost.swap', { n: u.len(r.seatpostSuggested) }) : t('r.seatpost.keep', { n: u.len(r.seatpostSetback) })],
+    [t('r.setback.check'), t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
+    [t('r.kops'), `${r.kopsSta}°`],
   ]
+  const cockpit: [string, string, string?][] = [
+    [t('r.stem'), shown ? u.len(r.stemLength) : keep],
+    [t('r.stemAngle'), shown ? `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°` : keep],
+    [t('r.spacers'), shown ? u.len(r.spacers) : keep, shown ? undefined : t('r.keep.d')],
+  ]
+  const other: [string, string, string?][] = [
+    [t('r.barWidth'), u.len(r.barWidth)],
+    [t('r.crank.yours'), r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],
+    [t('r.crank.ref'), u.len(r.crankLength)],
+    [t('r.torso'), `${Math.round(r.torsoAngle * 10) / 10}°`],
+    [t('r.drop'), u.len(r.drop)],
+  ]
+  const pro = proReport(input, r).rows.map((p) => {
+    const v = !shown && PRO_COCKPIT.includes(p.key) ? t('pro.hidden')
+      : p.value === null ? '—'
+      : Array.isArray(p.value) ? <><span className="rep-line">{t('pro.stack', { n: u.len(p.value[0]) })}</span><span className="rep-line">{t('pro.reach', { n: u.len(p.value[1]) })}</span></>
+      : p.unit === 'deg' ? `${p.value}°` : lenSigned(p.value)
+    return { key: p.key, name: t(`pro.${p.key}` as Key), en: t(`pro.${p.key}.en` as Key), v, tag: p.status === 'calc' || (!shown && PRO_COCKPIT.includes(p.key)) ? '' : t(`pro.tag.${p.status}` as Key) }
+  })
+  const half = Math.ceil(pro.length / 2)
+  const table = (rows: [string, string, string?][]) => (
+    <table>
+      <tbody>{rows.map(([k, v, note]) => (
+        <tr key={k}><th>{k}{note && <small className="rep-note">{note}</small>}</th><td>{v}</td></tr>
+      ))}</tbody>
+    </table>
+  )
   return (
     <article className="report" aria-hidden="true">
       <header className="report-title">
@@ -50,14 +71,17 @@ export function Report({ input, result: r, bikeName, size, cockpitShown }: { inp
         </dl>
       </header>
       <ResultDiagram input={input} result={r} />
+      {children && <section className="rep-warnings">{children}</section>}
       <div className="report-cols">
         <section>
-          <h4>{t('rep.numbers')}</h4>
-          <table>
-            <tbody>{rows.map(([k, v]) => <tr key={k}><th>{t(k)}</th><td>{v}</td></tr>)}</tbody>
-          </table>
+          <h4>{t('result.saddle')}</h4>
+          {table(saddle)}
+          <h4>{t('result.cockpit')}</h4>
+          {table(cockpit)}
         </section>
         <section>
+          <h4>{t('result.other')}</h4>
+          {table(other)}
           <h4>{t('rep.rider')}</h4>
           <table>
             <tbody>
@@ -86,6 +110,22 @@ export function Report({ input, result: r, bikeName, size, cockpitShown }: { inp
           )}
         </section>
       </div>
+      <section className="rep-pro">
+        <h4>{t('pro.title')}</h4>
+        <p className="rep-model">{t('pro.model')} {t('pro.sub')}</p>
+        <div className="rep-pro-cols">
+          {[pro.slice(0, half), pro.slice(half)].map((col, i) => (
+            <table key={i}>
+              <tbody>{col.map((p) => (
+                <tr key={p.key}>
+                  <th>{p.name}<small className="rep-note">{p.en}</small></th>
+                  <td>{p.v}{p.tag && <small> ({p.tag})</small>}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          ))}
+        </div>
+      </section>
       <footer>{t('disclaimer')} {t('rep.url')}</footer>
     </article>
   )

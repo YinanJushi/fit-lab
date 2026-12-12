@@ -600,6 +600,17 @@ td.d { font-weight: 700; color: var(--accent); }
   .report th, .report td { padding: 1.5mm 0; border-bottom: 0.5pt solid #c3cfdb; text-align: left; font-weight: 400; }
   .report td { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
   .report td small { font-weight: 400; color: #566a80; }
+  .report .warnings { display: grid !important; gap: 2mm; margin: 5mm 0 0; }
+  .report .warning { display: flex; gap: 2mm; align-items: flex-start; border: 0; border-left: 2pt solid #ee5a1e; background: #fff7f2; padding: 2mm 3mm; border-radius: 0; font-size: 9pt; }
+  .report .warning .warn-icon { display: none; }
+  .report .warning p { margin: 0; }
+  .report th { width: 52%; padding-right: 3mm; vertical-align: top; }
+  .report .rep-note { display: block; font-size: 7.5pt; color: #566a80; font-weight: 400; margin-top: 0.5mm; }
+  .rep-pro { break-inside: avoid; margin-top: 4mm; }
+  .rep-line { display: block; white-space: nowrap; }
+  .rep-model { font-size: 8.5pt; color: #566a80; margin: 0 0 2mm; }
+  .rep-pro-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8mm; }
+  .report-cols section { break-inside: avoid; }
   .report footer { margin-top: 6mm; font-size: 8pt; color: #566a80; border-top: 0.75pt solid #c3cfdb; padding-top: 2mm; }
 }
 
@@ -860,13 +871,13 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 
 /* pro fit report terms */
 .pro-rows { list-style: none; padding: 0; margin: 8px 0 4px; display: grid; gap: 4px 20px; }
-@media (min-width: 1100px) { .pro-rows { grid-template-columns: 1fr 1fr; } }
 .pro-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .pro-icon { width: 96px; height: auto; display: block; }
-.pro-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pro-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; align-items: baseline; }
 .pro-name { font-weight: 600; }
 .pro-name small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
-.pro-val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.pro-name { flex: 1 1 9em; }
+.pro-val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; display: grid; justify-items: end; margin-left: auto; }
 .pro-def { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
 .pro-tag { font-style: normal; font-size: 0.72rem; font-weight: 600; padding: 1px 6px; border-radius: 4px; margin-right: 6px; border: 1px solid var(--accent); color: var(--accent); }
 .pro-tag.reference { border-color: var(--ghost); color: var(--muted); }

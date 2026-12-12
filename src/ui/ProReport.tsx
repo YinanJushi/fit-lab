@@ -44,7 +44,14 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
             <div className="pro-text">
               <div className="pro-head">
                 <span className="pro-name">{t(`pro.${row.key}` as Key)}<small>{t(`pro.${row.key}.en` as Key)}</small></span>
-                <span className="pro-val">{show(row)}</span>
+                <span className="pro-val">
+                  {Array.isArray(row.value) && (cockpitShown || !COCKPIT.includes(row.key)) ? (
+                    <>
+                      <span>{t('pro.stack', { n: u.len(row.value[0]) })}</span>
+                      <span>{t('pro.reach', { n: u.len(row.value[1]) })}</span>
+                    </>
+                  ) : show(row)}
+                </span>
               </div>
               <p className="pro-def">
                 {row.status !== 'calc' && <em className={`pro-tag ${row.status}`}>{t(`pro.tag.${row.status}` as Key)}</em>}
