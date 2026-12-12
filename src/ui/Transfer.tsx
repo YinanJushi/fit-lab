@@ -17,7 +17,8 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
   const rep = form.report ?? {}
   const setRep = (k: ReportKey, v: string) => set({ report: { ...rep, [k]: v } })
   const val = (k: ReportKey) => num(rep[k] ?? '')
-  const ready = REPORT_FIELDS.every((k) => val(k) !== null && (k === 'saddleSetback' || val(k)! > 0))
+  // a positive setback is almost always a missing minus sign: wait for it rather than give odd advice
+  const ready = REPORT_FIELDS.every((k) => val(k) !== null && (k === 'saddleSetback' ? val(k)! <= 0 : val(k)! > 0))
   const frameReady = complete(form, FRAME_FIELDS)
 
   const res = useMemo(() => {
@@ -45,6 +46,7 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
       {k === 'saddleSetback' && (val(k) ?? 0) > 0 && <small className="tire-warn" role="alert">{t('tr.setback.sign')}</small>}
     </label>
   )
+  const railText = (v: number) => { const n = Math.round(v); return n === 0 ? t('r.rail.mid') : t(n > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(n)) }) }
   const signed = (n: number) => (n < 0 ? '−' : '') + u.len(Math.abs(n))
   const off = res && res.barError > TRANSFER_MATCH
   /** matched, but only with the cockpit at the edge of what is sold: the frame size is the problem */
@@ -60,7 +62,7 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
         <p className="coords-note">{t('tr.step1.d')}</p>
         {REPORT_FIELDS.map((k) => field(k))}
         <details className="optional">
-          <summary>{t('tr.old')}<small>{t('cur.opt')}</small></summary>
+          <summary>{t('tr.old')}<small>{t('tr.old.opt')}</small></summary>
           {REPORT_OPTIONAL.map((k) => field(k))}
           <div className="field">
             <span className="lbl">{t('tr.saddle')}</span>
@@ -97,7 +99,7 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
         <PartsNow form={form} set={set} title={t('tr.parts')} />
       </section>
 
-      {!res && <p className="muted tr-wait">{t(ready ? 'tr.need.frame' : 'tr.need.report')}</p>}
+      {!res && <p className="muted tr-wait">{t(ready ? 'tr.need.frame' : (val('saddleSetback') ?? 0) > 0 ? 'tr.need.sign' : 'tr.need.report')}</p>}
       {res && (
         <section className="group tr-result" aria-live="polite">
           <h3>{t('tr.result')}</h3>
@@ -105,9 +107,12 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
             <div className="row"><span className="k">{t('r.saddleHeight')}</span><span className="v">{u.len(res.saddleHeight)}</span></div>
             {res.crankShift !== 0 && <p className="coords-note">{t(res.crankShift > 0 ? 'tr.crank.up' : 'tr.crank.down', { n: u.len(Math.abs(res.crankShift)) })}</p>}
             <div className="row"><span className="k">{t('r.rail')}</span>
-              <span className="v">{Math.round(res.railOffset) === 0 ? t('r.rail.mid') : t(res.railOffset > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(Math.round(res.railOffset))) })}</span></div>
-            <p className="coords-note">{t(res.seatpostOwn ? 'tr.rail.own' : 'tr.rail.assumed', { n: u.len(res.seatpostSetback) })}</p>
-            {res.seatpostSuggested !== null && <p className="coords-note tire-warn">{t('r.seatpost.swap', { n: u.len(res.seatpostSuggested) })}</p>}
+              <span className="v">{railText(res.railWithSuggested ?? res.railOffset)}</span></div>
+            {res.railWithSuggested !== null ? (
+              <p className="coords-note tire-warn">{t('r.seatpost.swap', { n: u.len(res.seatpostSuggested!) })} {t('r.rail.swapped', { n: u.len(res.seatpostSuggested!), now: railText(res.railOffset) })}</p>
+            ) : (
+              <p className="coords-note">{t(res.seatpostOwn ? 'tr.rail.own' : 'tr.rail.assumed', { n: u.len(res.seatpostSetback) })}</p>
+            )}
             {res.railOutOfRange && res.seatpostSuggested === null && <p className="coords-note tire-warn">{t('tr.rail.out')}</p>}
             <div className="row"><span className="k">{t('pro.saddleSetback')}</span><span className="v">{signed(res.saddleSetback)}</span></div>
             {res.saddleChanged && <p className="coords-note">{t('tr.saddle.moved', { a: signed(val('saddleSetback')!), b: signed(res.saddleSetback) })}</p>}

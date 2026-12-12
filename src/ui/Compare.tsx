@@ -106,6 +106,7 @@ export function Compare({ rider, current, kind }: { rider: RiderInput; current: 
   return (
     <section className="group compare2">
       <h3>{t('cmp2.title')}</h3>
+      <p className="calib-note" role="note">{t('sizes.calib')}</p>
       <p className="muted small">{t('cmp2.sub')}</p>
 
       <div className="cmp-pick">

@@ -1,3 +1,4 @@
+import { BAR_TOP } from '../engine/constants'
 import { useMemo, useState } from 'react'
 import { proReport, type ProKey, type ProPoints, type ProRow } from '../engine/report'
 import type { FitInput, FitResult, Point } from '../engine/types'
@@ -64,6 +65,7 @@ export function ProReport({ input, result, cockpit }: { input: FitInput; result:
                 {cockpit === 'limit' && COCKPIT.includes(row.key) && <em className="pro-tag limit">{t('pro.tag.limit')}</em>}
                 {row.status !== 'calc' && !withheld(row) && <em className={`pro-tag ${row.status}`}>{t(`pro.tag.${row.status}` as Key)}</em>}
                 {t(`pro.${row.key}.d` as Key)}
+                {row.key === 'handlebarDrop' && typeof row.value === 'number' && !withheld(row) && ' ' + t('pro.handlebarDrop.ex', { t: show(row), c: show({ ...row, value: row.value - BAR_TOP }) })}
               </p>
             </div>
           </li>

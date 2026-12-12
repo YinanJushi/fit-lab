@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { Flexibility, Goal } from './engine/types'
 import { analyticsOn, trackEvent } from './analytics'
 import { LangContext, makeT, type Key } from './i18n'
-import { BikePicker, PartsNow, SaveBike } from './ui/BikePicker'
+import { BikePicker, MINE, PartsNow, SaveBike } from './ui/BikePicker'
 import { AdaptPanel } from './ui/Extras'
 import { LenInput, makeUnits, UnitsContext, useUnits } from './ui/units'
 import type { Bike, BikeSize } from './data/bikes'
@@ -11,7 +11,7 @@ import { BIKE_TYPES, findBike } from './data/bikes'
 import { BodyDiagram, FrameDiagram, PostureIcon, ResultDiagram } from './ui/Diagrams'
 import {
   BODY_FIELDS, CUR_FIELDS, EMPTY_FORM, EXAMPLE, FRAME_FIELDS, RANGES, complete, fieldHow, fieldLabel,
-  exampleForm, isAngle, num, ownsBike, status, toInput, toRider, validField, type FieldKey, type Form,
+  exampleForm, isAngle, num, ownsBike, status, syncSavedBike, toInput, toRider, validField, type FieldKey, type Form,
 } from './ui/form'
 import { Result, Shop } from './ui/Result'
 import { MyFits } from './ui/MyFits'
@@ -47,7 +47,8 @@ const GOALS: Goal[] = ['comfort', 'endurance', 'race', 'aero']
 const FLEX: Flexibility[] = [0, 1, 2, 3]
 
 export default function App() {
-  const [form, setForm] = useState<Form>(() => load(STORAGE_KEY, EMPTY_FORM))
+  const [form, setForm] = useState<Form>(() =>
+    syncSavedBike(load(STORAGE_KEY, EMPTY_FORM), (b) => findBike(b.type, b.brand, b.model, b.year), MINE))
   const [focus, setFocus] = useState<FieldKey | undefined>()
   const [camOpen, setCamOpen] = useState(false)
   /** photo-first path: skips the body and frame steps */

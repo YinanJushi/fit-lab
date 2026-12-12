@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { sizeLabel } from './sizeLabel'
 import { BIKES, type Bike, type BikeSize, type BikeType } from '../data/bikes'
 import { evaluateSizes, matchBikes, type RiderInput, type SizeVerdict } from '../engine/sizes'
 import type { FitInput, FitResult } from '../engine/types'
@@ -62,10 +63,11 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
     <section className="group sizes">
       <h3>{t('sizes.title')}</h3>
       <p className="muted small">{t('sizes.sub', { bike: `${bike.brand} ${bike.model}` })}</p>
+      <p className="calib-note" role="note">{t('sizes.calib')}</p>
       <div className="rows">
         {rows.map((r) => (
           <div className={`row size-row v-${r.verdict}`} key={r.label}>
-            <span className="k"><strong>{r.label}</strong> <small>{t('sizes.col.stack')} {u.len(r.stack)} · {t('sizes.col.reach')} {u.len(r.reach)}</small></span>
+            <span className="k"><strong>{sizeLabel(r.label)}</strong> <small>{t('sizes.col.stack')} {u.len(r.stack)} · {t('sizes.col.reach')} {u.len(r.reach)}</small></span>
             <span className={`pill ${r.verdict}`}>{t(VERDICT_KEY[r.verdict])}</span>
           </div>
         ))}
@@ -76,6 +78,20 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
 }
 
 /** Newest year of each brand+model, so the list is not full of the same bike. */
+/** Builds and sister models often share one frame: list it once, naming the others alongside. */
+function sameFrameOnce<M extends { bike: Bike }>(found: M[]): (M & { same: string[] })[] {
+  const geo = (b: Bike) => b.brand + '|' + b.sizes.map((s) => [s.stack, s.reach, s.hta, s.sta].join('/')).sort().join(',')
+  const seen = new Map<string, M & { same: string[] }>()
+  for (const m of found) {
+    const key = geo(m.bike)
+    const first = seen.get(key)
+    if (first) {
+      if (m.bike.model !== first.bike.model && !first.same.includes(m.bike.model)) first.same.push(m.bike.model)
+    } else seen.set(key, { ...m, same: [] })
+  }
+  return [...seen.values()]
+}
+
 function latestOnly(bikes: Bike[]): Bike[] {
   const best = new Map<string, Bike>()
   for (const b of bikes) {
@@ -104,13 +120,14 @@ export function BikeFinder({
   const [run, setRun] = useState(!!auto)
   const [busy, setBusy] = useState(false)
   const found = useMemo(
-    () => (run ? matchBikes(latestOnly(BIKES.filter((b) => b.type === type)), rider, 20) : []),
+    () => (run ? sameFrameOnce(matchBikes(latestOnly(BIKES.filter((b) => b.type === type)), rider, 400)).slice(0, 20) : []),
     [run, type, rider],
   )
   return (
     <section className="group finder">
       <h3>{t('finder.title')}</h3>
       <p className="muted small">{t('finder.sub')} {t('finder.labels')}</p>
+      <p className="calib-note" role="note">{t('sizes.calib')}</p>
       <div className="chips" role="group">
         {TYPES.map((k) => (
           <button key={k} className={`chip ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => setType(k)}>
@@ -134,12 +151,13 @@ export function BikeFinder({
         <p className="muted">{t('finder.none', { type: t(`bike.type.${type}` as Key) })}</p>
       ) : (
         <ol className="found">
-          {found.map(({ bike, size }) => (
+          {found.map(({ bike, size, same }) => (
             <li key={`${bike.brand}${bike.model}${bike.year}`}>
               <div>
                 <strong>{bike.brand} {bike.model}</strong> <small>{bike.year}</small>
                 <br />
-                <small>{t('finder.size', { s: size.label })} · {t('finder.geo', { stack: u.len(size.stack), reach: u.len(size.reach) })} · {t('finder.stem', { n: u.len(size.stemLength) })}</small>
+                {same.length > 0 && <><small className="muted">{t('finder.same', { names: same.join(t('fc.join')) })}</small><br /></>}
+                <small>{t('finder.size', { s: sizeLabel(size.label) })} · {t('finder.geo', { stack: u.len(size.stack), reach: u.len(size.reach) })} · {t('finder.stem', { n: u.len(size.stemLength) })}</small>
               </div>
               <button
                 className="chip"

@@ -47,6 +47,8 @@ export interface SaddlePosition {
   railOutOfRange: boolean
   seatpostOwn: boolean
   seatpostSuggested: number | null
+  /** rail figure once the suggested post is fitted (null when none is suggested) */
+  railWithSuggested: number | null
 }
 
 /**
@@ -65,6 +67,8 @@ export function saddlePosition(height: number, targetSta: number, frameSta: numb
   const post = ownPost ?? best
   const rail = setback - post
   const out = Math.abs(rail) > RAIL_RANGE
+  // suggest another post only when it actually brings the rail within range
+  const swap = ownPost !== undefined && out && best !== ownPost && Math.abs(setback - best) <= RAIL_RANGE ? best : null
   return {
     point: target,
     setback,
@@ -72,6 +76,7 @@ export function saddlePosition(height: number, targetSta: number, frameSta: numb
     railOffset: rail,
     railOutOfRange: out,
     seatpostOwn: ownPost !== undefined,
-    seatpostSuggested: ownPost !== undefined && out && best !== ownPost ? best : null,
+    seatpostSuggested: swap,
+    railWithSuggested: swap === null ? null : setback - swap,
   }
 }

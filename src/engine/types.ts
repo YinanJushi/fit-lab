@@ -78,6 +78,7 @@ export type WarningCode =
   | 'drop_capped'
   | 'saddle_change_large'
   | 'rail_out_of_range'
+  | 'rail_out_no_post'
   | 'inseam_ratio'
   | 'adapt_upright'
   | 'hip_angle_limited'
@@ -112,6 +113,8 @@ export interface FitResult {
   seatpostOwn: boolean
   /** own post only: a post that brings the rail back in range, when theirs cannot */
   seatpostSuggested: number | null
+  /** rail figure once the suggested post is fitted */
+  railWithSuggested: number | null
   /** the crank the saddle height was worked out for */
   crankUsed: number
   /** true when the rider gave their crank length; false = REFERENCE_CRANK assumed */

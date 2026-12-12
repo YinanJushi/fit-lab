@@ -21,11 +21,13 @@ export function Report({ input, result: r, bikeName, size, cockpit, children }: 
   const lenSigned = (n: number) => (n < 0 ? '−' : '') + u.len(Math.abs(Math.round(n)))
   const rail = Math.round(r.railOffset)
   const keep = t('r.keepOrChange')
+  const railText = (n: number) => (n === 0 ? t('r.rail.mid') : t(n > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(n)) }))
   const saddle: [string, string, string?][] = [
     [t('r.saddleHeight'), u.len(r.saddleHeight)],
     [t('r.saddleHamley'), u.len(r.saddleHeightHamley)],
-    [t('r.rail'), rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(rail)) }),
-      t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })],
+    [t('r.rail'), railText(r.railWithSuggested !== null ? Math.round(r.railWithSuggested) : rail),
+      r.railWithSuggested !== null ? t('r.rail.swapped', { n: u.len(r.seatpostSuggested!), now: railText(rail) })
+        : t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })],
     [t('r.seatpost'), !r.seatpostOwn ? t('r.seatpost.pick', { n: u.len(r.seatpostSetback) })
       : r.seatpostSuggested !== null ? t('r.seatpost.swap', { n: u.len(r.seatpostSuggested) }) : t('r.seatpost.keep', { n: u.len(r.seatpostSetback) })],
     [t('r.setback.check'), t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
@@ -41,7 +43,8 @@ export function Report({ input, result: r, bikeName, size, cockpit, children }: 
     [t('r.crank.yours'), r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],
     [t('r.crank.ref'), u.len(r.crankLength)],
     [t('r.torso'), `${Math.round(r.torsoAngle * 10) / 10}°`],
-    [t('r.drop'), u.len(shown ? Math.round(r.geometry.saddle.y - r.geometry.stemClamp.y) : r.drop)],
+    // same convention and point as the pro report: as set up, minus = bar below the saddle
+    [t('r.drop'), cockpit === 'hidden' ? keep : lenSigned(r.geometry.stemClamp.y - r.geometry.saddle.y) + (cockpit === 'limit' ? ` (${t('pro.tag.limit')})` : '')],
   ]
   const pro = proReport(input, r).rows.map((p) => {
     const hid = cockpit === 'hidden' && PRO_COCKPIT.includes(p.key)

@@ -192,3 +192,18 @@ export function toInput(f: Form): FitInput | null {
 
 export const fieldLabel = (k: FieldKey): Key => `f.${k}`
 export const fieldHow = (k: FieldKey): Key => `f.${k}.how` as Key
+
+/**
+ * A saved form names a bike and size and carries that size's geometry. Data updates or old saves
+ * can leave the two out of step (the page says 54 but works with 56): the database wins when the
+ * size still exists, and the bike name is dropped (the frame figures kept) when it no longer does.
+ */
+export function syncSavedBike(f: Form, find: (b: Form['bike']) => { sizes: { label: string; stack: number; reach: number; hta: number; sta: number }[] } | undefined, mine: string): Form {
+  const b = f.bike
+  if (!b.model || !b.size || b.brand === mine) return f
+  const size = find(b)?.sizes.find((s) => s.label === b.size)
+  if (!size) return { ...f, bike: { ...b, brand: '', model: '', year: undefined, size: '' } }
+  const same = (['stack', 'reach', 'hta', 'sta'] as const).every((k) => num(f.v[k]) === size[k])
+  if (same) return f
+  return { ...f, v: { ...f.v, stack: String(size.stack), reach: String(size.reach), hta: String(size.hta), sta: String(size.sta) } }
+}

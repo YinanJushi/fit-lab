@@ -73,4 +73,20 @@ describe('moving a pro fit report onto another bike', () => {
     expect(short.saddleChanged).toBe(true)
     expect(same.saddleChanged).toBe(false)
   })
+
+  it('leaves the saddle height alone when the old crank is unknown', () => {
+    const rep = { ...reportOf(input), crank: undefined }
+    const t = transferFit(rep, frameB, { crank: 170 })
+    expect(t.crankShift).toBe(0)
+    expect(t.saddleHeight).toBe(Math.round(rep.saddleHeight))
+  })
+
+  it('suggests a seatpost only when it brings the rails in range, and gives the rail for it', () => {
+    const rep = reportOf(input)
+    const t = transferFit({ ...rep, saddleSetback: rep.saddleSetback + 150 }, frameB, { seatpostSetback: 20 })
+    expect(t.railOutOfRange).toBe(true)
+    expect(t.seatpostSuggested).toBeNull()
+    const near = transferFit({ ...rep, saddleSetback: rep.saddleSetback + 25 }, frameB, { seatpostSetback: 25 })
+    if (near.seatpostSuggested !== null) expect(Math.abs(near.railWithSuggested!)).toBeLessThanOrEqual(15)
+  })
 })

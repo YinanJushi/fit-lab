@@ -7,8 +7,10 @@ import {
   DEFAULT_BAR_REACH,
   INSEAM_RATIO_RANGE,
   MISMATCH_ERROR,
+  RAIL_RANGE,
   REFERENCE_CRANK,
   SADDLE_STEP_LIMIT,
+  SEATPOST_SETBACKS,
 } from './constants'
 import { classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
 import { PROFILES } from './profiles'
@@ -60,7 +62,9 @@ export function computeFit(input: FitInput): FitResult {
   const saddle = saddlePosition(height, sta, frame.sta, current?.seatpostSetback)
   const kneeFlexion = Math.round(kneeFlexionAtBottom(saddlePoint(height, sta), crankUsed, leg))
   if (saddle.railOutOfRange) {
-    warnings.push({ code: 'rail_out_of_range', params: { rail: Math.abs(Math.round(saddle.railOffset)) } })
+    // name a seatpost only when one of the common setbacks really brings the rail in range
+    const fixable = SEATPOST_SETBACKS.some((p) => Math.abs(saddle.setback - p) <= RAIL_RANGE)
+    warnings.push({ code: fixable ? 'rail_out_of_range' : 'rail_out_no_post', params: { rail: Math.abs(Math.round(saddle.railOffset)) } })
   }
 
   // 3. target hands
@@ -97,6 +101,7 @@ export function computeFit(input: FitInput): FitResult {
     railOffset: saddle.railOffset,
     seatpostOwn: saddle.seatpostOwn,
     seatpostSuggested: saddle.seatpostSuggested,
+    railWithSuggested: saddle.railWithSuggested,
     crankUsed,
     crankGiven: crankNow !== undefined,
     stemLength: sol.stemLength,

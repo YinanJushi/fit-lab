@@ -1,4 +1,4 @@
-import { DEFAULT_BAR_REACH, HOOD_FORWARD, HOOD_UP, REFERENCE_CRANK, SADDLE_LENGTHS } from './constants'
+import { DEFAULT_BAR_REACH, HOOD_FORWARD, HOOD_UP, SADDLE_LENGTHS } from './constants'
 import { solveCockpit, stemClampPoint } from './cockpit'
 import { saddlePosition } from './saddle'
 import type { FrameGeometry, Point } from './types'
@@ -39,6 +39,8 @@ export interface TransferResult {
   seatpostSetback: number
   seatpostOwn: boolean
   seatpostSuggested: number | null
+  /** rail figure once the suggested post is fitted */
+  railWithSuggested: number | null
   railOutOfRange: boolean
   stemLength: number
   stemAngle: number
@@ -57,8 +59,9 @@ export interface TransferResult {
 export const TRANSFER_MATCH = 5
 
 export function transferFit(rep: ReportPosition, frame: FrameGeometry, parts: NewParts = {}): TransferResult {
-  // saddle height: keep the pedal-to-saddle distance at the bottom of the stroke
-  const crankShift = (rep.crank ?? REFERENCE_CRANK) - (parts.crank ?? rep.crank ?? REFERENCE_CRANK)
+  // saddle height: keep the pedal-to-saddle distance at the bottom of the stroke. Only when both
+  // cranks are known: with the old one unknown, both bikes are taken to have the same crank.
+  const crankShift = rep.crank !== undefined && parts.crank !== undefined ? rep.crank - parts.crank : 0
   const height = rep.saddleHeight + crankShift
   // the report gives the nose of the saddle it was measured with; the saddle height runs to the
   // saddle's centre. The centre (where the sit bones are) stays put, so a saddle of another length
@@ -90,6 +93,7 @@ export function transferFit(rep: ReportPosition, frame: FrameGeometry, parts: Ne
     seatpostSetback: saddle.seatpostSetback,
     seatpostOwn: saddle.seatpostOwn,
     seatpostSuggested: saddle.seatpostSuggested,
+    railWithSuggested: saddle.railWithSuggested,
     railOutOfRange: saddle.railOutOfRange,
     stemLength: sol.stemLength,
     stemAngle: sol.stemAngle,

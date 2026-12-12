@@ -1,4 +1,5 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from 'react'
+import { sizeLabel } from './sizeLabel'
 import { computeFit } from '../engine/fit'
 import { recommendTires, type BikeKind } from '../engine/tires'
 import type { FitInput, FitResult, WarningCode } from '../engine/types'
@@ -28,6 +29,7 @@ const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 const LEN_PARAMS: Partial<Record<WarningCode, string[]>> = {
   saddle_change_large: ['change'],
   rail_out_of_range: ['rail'],
+  rail_out_no_post: ['rail'],
   flexibility_limited: ['drop'],
   drop_capped: ['drop'],
 }
@@ -94,6 +96,9 @@ export function Result({
 
   const setback = Math.round(r.saddleSetback)
   const rail = Math.round(r.railOffset)
+  /** after a suggested seatpost swap, the rail figure for the new post is the one to set */
+  const railShown = r.railWithSuggested !== null ? Math.round(r.railWithSuggested) : rail
+  const railText = (n: number) => (n === 0 ? t('r.rail.mid') : t(n > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(n)) }))
   const cv = (key: string, v: number) => (key === 'stemAngle' ? fmt(v) : u.num(v))
   const cvSign = (key: string, v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + cv(key, Math.abs(v))
   const warnKey = (c: WarningCode) => `warn.${c}` as Key
@@ -113,9 +118,10 @@ export function Result({
   const cockpitHidden = hideStem || ownLimit
   /** pro-report lines: an owner told to keep their cockpit sees none; a shopper sees them marked */
   const proCockpit: CockpitView = ownLimit ? 'hidden' : hideStem ? 'limit' : 'shown'
-  /** saddle top to bar centre as set up (the target when the cockpit is withheld), so it is
-   *  exactly BAR_TOP more than the pro report's drop to the bar top */
-  const dropNow = cockpitHidden ? r.drop : Math.round(r.geometry.saddle.y - r.geometry.stemClamp.y)
+  /** bar centre height minus saddle top, as set up (minus = bar lower, the pro-report convention),
+   *  so it is always exactly BAR_TOP below the pro report's drop to the bar top. Withheld with the
+   *  cockpit for an owner at the limits. */
+  const dropNow = ownLimit ? null : Math.round(r.geometry.stemClamp.y - r.geometry.saddle.y)
   const numbers = useMemo(() => numbersOf(r, cockpitHidden), [r, cockpitHidden])
   const COCKPIT_CMP = ['stemLength', 'stemAngle', 'spacers']
   const fc = r.frameChange
@@ -134,7 +140,7 @@ export function Result({
     if (!best || best.label === size) return { none: true as const }
     const f = bike.sizes.find((s) => s.label === best.label)!
     const alt = computeFit({ ...input, frame: { stack: f.stack, reach: f.reach, hta: f.hta, sta: f.sta } })
-    return { none: false as const, size: best.label, stem: alt.stemLength, stack: f.stack, reach: f.reach, edge: alt.frameMismatch !== null }
+    return { none: false as const, size: sizeLabel(best.label), stem: alt.stemLength, stack: f.stack, reach: f.reach, edge: alt.frameMismatch !== null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [misfit, bike, size, input])
   // saddle range: the two formulas, widened by a 1 cm inseam error (LeMond slope 0.883 -> ~9 mm)
@@ -177,7 +183,7 @@ export function Result({
               <span className="warn-icon" aria-hidden="true">!</span>
               <p>
                 {t('warn.frame_edge')}{parts ? ' ' + t('warn.frame_edge.parts', { parts }) : ''}
-                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) })}
+                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) }) + ' ' + t('sizes.calib')}
               </p>
             </div>
           )}
@@ -194,7 +200,7 @@ export function Result({
                 {t('warn.frame_change', { parts, advice: sizeTip && !sizeTip.none ? '' : t(advice) })}
                 {sizeTip && bike && (sizeTip.none
                   ? ' ' + t('warn.size_none', { model: `${bike.brand} ${bike.model}` })
-                  : ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) }) + (sizeTip.edge ? ' ' + t('warn.size_edge') : ''))}
+                  : ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) }) + (sizeTip.edge ? ' ' + t('warn.size_edge') : '') + ' ' + t('sizes.calib'))}
               </p>
             </div>
           )}
@@ -264,9 +270,11 @@ export function Result({
         <Row part="A" k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
         <Row
           part="1" k={t('r.rail')}
-          v={rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(rail)) })}
+          v={railText(railShown)}
         />
-        <p className="coords-note">{t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })}</p>
+        <p className="coords-note">{r.railWithSuggested !== null
+          ? t('r.rail.swapped', { n: u.len(r.seatpostSuggested!), now: railText(rail) })
+          : t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })}</p>
         <Row
           part="2" k={t('r.seatpost')}
           v={!r.seatpostOwn ? t('r.seatpost.pick', { n: u.len(r.seatpostSetback) })
@@ -297,7 +305,7 @@ export function Result({
         <Row part="12" k={t('r.crank.ref')} v={u.len(r.crankLength)} />
         <p className="coords-note">{t(owner ? 'r.crank.d' : 'r.crank.shop')}</p>
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
-        <Row part="E" k={t('r.drop')} v={u.len(dropNow)} />
+        <Row part="E" k={t('r.drop')} v={dropNow === null ? t('r.keep') : (dropNow < 0 ? '−' : '') + u.len(Math.abs(dropNow)) + (hideStem ? ` (${t('pro.tag.limit')})` : '')} />
       </Group>
 
       <ProReport input={input} result={r} cockpit={proCockpit} />

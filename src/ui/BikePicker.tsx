@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { sizeLabel } from './sizeLabel'
 import { BIKE_TYPES, brandsFor, DATA_UPDATED, findBike, modelsFor, searchBikes } from '../data/bikes'
 import { useT } from '../i18n'
 import { useUnits } from './units'
@@ -129,7 +130,7 @@ export function BikePicker({ form, set }: { form: Form; set: (p: Partial<Form>) 
                 {bike.sizes.map((s) => (
                   <button key={s.label} className={`chip ${size === s.label ? 'on' : ''}`} aria-pressed={size === s.label}
                     onClick={() => pickSize(s.label)}>
-                    {s.label}
+                    {sizeLabel(s.label)}
                   </button>
                 ))}
               </div>
