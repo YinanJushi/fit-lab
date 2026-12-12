@@ -61,4 +61,16 @@ describe('moving a pro fit report onto another bike', () => {
     const hs = handPosition(frameB, short, 70), h0 = handPosition(frameB, same, 80)
     expect(Math.abs(hs.x - h0.x)).toBeLessThanOrEqual(10)
   })
+
+  it('keeps the saddle centre when the new saddle is shorter, and moves the nose figure', () => {
+    const rep = { ...reportOf(input), saddleLength: 275 }
+    const same = transferFit(rep, frameB, { seatpostSetback: 20, saddleLength: 275 })
+    const short = transferFit(rep, frameB, { seatpostSetback: 20, saddleLength: 245 })
+    // the sit-bone area (saddle centre) and so the rails stay where they were
+    expect(short.railOffset).toBeCloseTo(same.railOffset, 6)
+    // the shorter nose ends 15 mm further back
+    expect(same.saddleSetback - short.saddleSetback).toBe(15)
+    expect(short.saddleChanged).toBe(true)
+    expect(same.saddleChanged).toBe(false)
+  })
 })

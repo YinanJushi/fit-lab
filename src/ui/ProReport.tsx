@@ -15,8 +15,11 @@ const SIGNED: ProKey[] = ['saddleSetback', 'handlebarDrop', 'gripDrop']
  * The measurements of a pro fit report (Retül and similar), each with a small drawing made from
  * this fit's own points, so a fitter's report and this page can be read side by side.
  */
-/** `cockpitShown` false: the cockpit is at its limits, so its lines are shown as reference only. */
-export function ProReport({ input, result, cockpitShown }: { input: FitInput; result: FitResult; cockpitShown: boolean }) {
+/** How the cockpit-dependent lines are shown: `limit` marks them reference only (a shopper whose
+ *  frame is off); `hidden` withholds them (an owner at the limits, told to keep what they have). */
+export type CockpitView = 'shown' | 'limit' | 'hidden'
+
+export function ProReport({ input, result, cockpit }: { input: FitInput; result: FitResult; cockpit: CockpitView }) {
   const t = useT()
   const u = useUnits()
   const rep = useMemo(() => proReport(input, result), [input, result])
@@ -24,7 +27,9 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
   const order = [...FIRST, ...rep.rows.map((r) => r.key).filter((k) => !FIRST.includes(k))]
   const rows = order.map((k) => rep.rows.find((r) => r.key === k)!).filter((_, i) => all || i < FIRST.length)
 
+  const withheld = (row: ProRow) => cockpit === 'hidden' && COCKPIT.includes(row.key)
   const show = (row: ProRow): string => {
+    if (withheld(row)) return t('pro.hidden')
     if (row.value === null) return '—'
     if (Array.isArray(row.value)) return t('pro.pair', { s: u.len(row.value[0]), r: u.len(row.value[1]) })
     if (row.unit === 'deg') return `${row.value}°`
@@ -37,7 +42,8 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
       <h3>{t('pro.title')}</h3>
       <p className="pro-model" role="note">{t('pro.model')}</p>
       <p className="coords-note">{t('pro.sub')}</p>
-      {!cockpitShown && <p className="pro-limit" role="note">{t('pro.limit')}</p>}
+      {cockpit === 'limit' && <p className="pro-limit" role="note">{t('pro.limit')}</p>}
+      {cockpit === 'hidden' && <p className="pro-limit" role="note">{t('pro.withheld')}</p>}
       <ul className="pro-rows">
         {rows.map((row) => (
           <li key={row.key} className="pro-row">
@@ -46,7 +52,7 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
               <div className="pro-head">
                 <span className="pro-name">{t(`pro.${row.key}` as Key)}<small>{t(`pro.${row.key}.en` as Key)}</small></span>
                 <span className="pro-val">
-                  {Array.isArray(row.value) ? (
+                  {Array.isArray(row.value) && !withheld(row) ? (
                     <>
                       <span>{t('pro.stack', { n: u.len(row.value[0]) })}</span>
                       <span>{t('pro.reach', { n: u.len(row.value[1]) })}</span>
@@ -55,8 +61,8 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
                 </span>
               </div>
               <p className="pro-def">
-                {!cockpitShown && COCKPIT.includes(row.key) && <em className="pro-tag limit">{t('pro.tag.limit')}</em>}
-                {row.status !== 'calc' && <em className={`pro-tag ${row.status}`}>{t(`pro.tag.${row.status}` as Key)}</em>}
+                {cockpit === 'limit' && COCKPIT.includes(row.key) && <em className="pro-tag limit">{t('pro.tag.limit')}</em>}
+                {row.status !== 'calc' && !withheld(row) && <em className={`pro-tag ${row.status}`}>{t(`pro.tag.${row.status}` as Key)}</em>}
                 {t(`pro.${row.key}.d` as Key)}
               </p>
             </div>

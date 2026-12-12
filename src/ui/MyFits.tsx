@@ -6,10 +6,10 @@ import { useHistory, type FitNumbers, type HistoryEntry } from './history'
 import { CheckRow } from './CheckRow'
 import { useUnits } from './units'
 
-const FIELDS: { k: keyof FitNumbers; label: Key; deg?: boolean }[] = [
+const FIELDS: { k: Exclude<keyof FitNumbers, 'cockpitHidden'>; label: Key; deg?: boolean; cockpit?: boolean }[] = [
   { k: 'saddleHeight', label: 'r.saddleHeight' },
-  { k: 'stemLength', label: 'r.stem' },
-  { k: 'spacers', label: 'r.spacers' },
+  { k: 'stemLength', label: 'r.stem', cockpit: true },
+  { k: 'spacers', label: 'r.spacers', cockpit: true },
   { k: 'barWidth', label: 'r.barWidth' },
   { k: 'crankLength', label: 'r.crank' },
   { k: 'torsoAngle', label: 'r.torso', deg: true },
@@ -45,7 +45,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                   <strong>{e.kind === 'fit' ? t('hist.fit') : t('hist.check')}</strong>
                   <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
                   {e.kind === 'fit' ? (
-                    <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')} {u.len(e.numbers.stemLength)}</small>
+                    <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')} {e.numbers.cockpitHidden ? t('r.keep') : u.len(e.numbers.stemLength)}</small>
                   ) : (
                     <small>{t('hist.checkSummary', { ok, n: e.checks.length })}</small>
                   )}
@@ -67,9 +67,9 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                     {FIELDS.map((f) => (
                       <tr key={f.k}>
                         <th scope="row">{t(f.label)}</th>
-                        <td>{val(f, e.numbers[f.k])}</td>
-                        {current && <td>{val(f, current[f.k])}</td>}
-                        {current && <td className="d">{diff(f, e.numbers[f.k], current[f.k]) ?? '='}</td>}
+                        <td>{f.cockpit && e.numbers.cockpitHidden ? t('r.keep') : val(f, e.numbers[f.k])}</td>
+                        {current && <td>{f.cockpit && current.cockpitHidden ? t('r.keep') : val(f, current[f.k])}</td>}
+                        {current && <td className="d">{f.cockpit && (e.numbers.cockpitHidden || current.cockpitHidden) ? '' : diff(f, e.numbers[f.k], current[f.k]) ?? '='}</td>}
                       </tr>
                     ))}
                   </tbody>

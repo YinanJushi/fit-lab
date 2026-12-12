@@ -76,7 +76,7 @@ function riderMats() {
   }
 }
 
-function buildScene(input: FitInput, result: FitResult) {
+function buildScene(input: FitInput, result: FitResult, stemShown: boolean) {
   const { frame, body } = input
   const g = result.geometry
   const group = new THREE.Group()
@@ -240,7 +240,7 @@ function buildScene(input: FitInput, result: FitResult) {
       at: dimension(group, P(0, 0), P(g.saddle.x, g.saddle.y), side, rm.dimLine, rm.dimFill),
     },
     // no stem figure when the frame does not fit (the result page says to change size instead)
-    ...(!result.reachable ? [] : [{
+    ...(!result.reachable || !stemShown ? [] : [{
       key: 'r.stem' as const,
       value: result.stemLength,
       at: dimension(group, P(g.headTop.x, g.headTop.y), P(clamp.x, clamp.y), new THREE.Vector3(0, 0.2, 0), rm.dimLine, rm.dimFill),
@@ -260,9 +260,12 @@ export default function Rider3D({
   result,
   hero = false,
   onFail,
+  stemShown = true,
 }: {
   input: FitInput
   result: FitResult
+  /** false when the result page withholds the cockpit figures */
+  stemShown?: boolean
   /** welcome-page use: slow turntable, no buttons */
   hero?: boolean
   onFail?: () => void
@@ -298,7 +301,7 @@ export default function Rider3D({
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.05
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = THREE.PCFShadowMap
     el.prepend(renderer.domElement)
 
     const scene = new THREE.Scene()
@@ -320,7 +323,7 @@ export default function Rider3D({
 
     let built: ReturnType<typeof buildScene>
     try {
-      built = buildScene(input, result)
+      built = buildScene(input, result, stemShown)
     } catch (e) {
       // never take the whole page down with the 3D view
       console.error(e)
@@ -408,7 +411,7 @@ export default function Rider3D({
       renderer.dispose()
       renderer.domElement.remove()
     }
-  }, [input, result, hero])
+  }, [input, result, hero, stemShown])
 
   const toggle = () => {
     playing.current = !playing.current

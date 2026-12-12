@@ -4,13 +4,14 @@ import { proReport } from '../engine/report'
 import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { ResultDiagram } from './Diagrams'
+import type { CockpitView } from './ProReport'
 import { useHistory } from './history'
 import { useUnits } from './units'
 
 const PRO_COCKPIT = ['handlebarReach', 'handlebarDrop', 'gripReach', 'gripDrop', 'bbToGrip', 'barStackReach']
 
-export function Report({ input, result: r, bikeName, size, cockpitShown, children }: { input: FitInput; result: FitResult; bikeName: string; size?: string; cockpitShown: boolean; children?: React.ReactNode }) {
-  const shown = cockpitShown
+export function Report({ input, result: r, bikeName, size, cockpit, children }: { input: FitInput; result: FitResult; bikeName: string; size?: string; cockpit: CockpitView; children?: React.ReactNode }) {
+  const shown = cockpit === 'shown'
   const t = useT()
   const u = useUnits()
   const { list } = useHistory()
@@ -30,7 +31,7 @@ export function Report({ input, result: r, bikeName, size, cockpitShown, childre
     [t('r.setback.check'), t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
     [t('r.kops'), `${r.kopsSta}°`],
   ]
-  const cockpit: [string, string, string?][] = [
+  const cockpitRows: [string, string, string?][] = [
     [t('r.stem'), shown ? u.len(r.stemLength) : keep],
     [t('r.stemAngle'), shown ? `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°` : keep],
     [t('r.spacers'), shown ? u.len(r.spacers) : keep, shown ? undefined : t('r.keep.d')],
@@ -40,13 +41,14 @@ export function Report({ input, result: r, bikeName, size, cockpitShown, childre
     [t('r.crank.yours'), r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],
     [t('r.crank.ref'), u.len(r.crankLength)],
     [t('r.torso'), `${Math.round(r.torsoAngle * 10) / 10}°`],
-    [t('r.drop'), u.len(r.drop)],
+    [t('r.drop'), u.len(shown ? Math.round(r.geometry.saddle.y - r.geometry.stemClamp.y) : r.drop)],
   ]
   const pro = proReport(input, r).rows.map((p) => {
-    const v = p.value === null ? '—'
+    const hid = cockpit === 'hidden' && PRO_COCKPIT.includes(p.key)
+    const v = hid ? t('pro.hidden') : p.value === null ? '—'
       : Array.isArray(p.value) ? <><span className="rep-line">{t('pro.stack', { n: u.len(p.value[0]) })}</span><span className="rep-line">{t('pro.reach', { n: u.len(p.value[1]) })}</span></>
       : p.unit === 'deg' ? `${p.value}°` : lenSigned(p.value)
-    return { key: p.key, name: t(`pro.${p.key}` as Key), en: t(`pro.${p.key}.en` as Key), v, tag: [!shown && PRO_COCKPIT.includes(p.key) ? t('pro.tag.limit') : '', p.status === 'calc' ? '' : t(`pro.tag.${p.status}` as Key)].filter(Boolean).join(' · ') }
+    return { key: p.key, name: t(`pro.${p.key}` as Key), en: t(`pro.${p.key}.en` as Key), v, tag: hid ? '' : [cockpit === 'limit' && PRO_COCKPIT.includes(p.key) ? t('pro.tag.limit') : '', p.status === 'calc' ? '' : t(`pro.tag.${p.status}` as Key)].filter(Boolean).join(' · ') }
   })
   const half = Math.ceil(pro.length / 2)
   const table = (rows: [string, string, string?][]) => (
@@ -69,14 +71,14 @@ export function Report({ input, result: r, bikeName, size, cockpitShown, childre
           <div><dt>{t('rep.bike')}</dt><dd>{bikeName || t('cmp2.yours')}{size ? ` ${size}` : ''}</dd></div>
         </dl>
       </header>
-      <ResultDiagram input={input} result={r} />
+      <ResultDiagram input={input} result={r} stemShown={shown} />
       {children && <section className="rep-warnings">{children}</section>}
       <div className="report-cols">
         <section>
           <h4>{t('result.saddle')}</h4>
           {table(saddle)}
           <h4>{t('result.cockpit')}</h4>
-          {table(cockpit)}
+          {table(cockpitRows)}
         </section>
         <section>
           <h4>{t('result.other')}</h4>
@@ -111,7 +113,7 @@ export function Report({ input, result: r, bikeName, size, cockpitShown, childre
       </div>
       <section className="rep-pro">
         <h4>{t('pro.title')}</h4>
-        <p className="rep-model">{t('pro.model')} {t('pro.sub')}{!shown && <strong> {t('pro.limit')}</strong>}</p>
+        <p className="rep-model">{t('pro.model')} {t('pro.sub')}{cockpit !== 'shown' && <strong> {t(cockpit === 'limit' ? 'pro.limit' : 'pro.withheld')}</strong>}</p>
         <div className="rep-pro-cols">
           {[pro.slice(0, half), pro.slice(half)].map((col, i) => (
             <table key={i}>

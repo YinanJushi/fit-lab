@@ -160,12 +160,14 @@ export function BikeFinder({
 
 /** Copy / print / report buttons. */
 export function ShareBar({
-  input, result, bike, size,
+  input, result, bike, size, cockpitShown = true,
 }: {
   input: FitInput
   result: FitResult
   bike?: Bike
   size?: string
+  /** false when the result page withholds the cockpit figures */
+  cockpitShown?: boolean
 }) {
   const t = useT()
   const u = useUnits()
@@ -178,8 +180,9 @@ export function ShareBar({
       ...(bike ? [t('share.line.bike', { bike: name, size: size ?? '-' })] : []),
       t('share.line.goal', { goal: t(`goal.${input.goal}` as Key) }),
       `${t('r.saddleHeight')}: ${u.len(result.saddleHeight)}`,
-      `${t('r.stem')}: ${u.len(result.stemLength)} / ${result.stemAngle}°`,
-      `${t('r.spacers')}: ${u.len(result.spacers)}`,
+      ...(cockpitShown
+        ? [`${t('r.stem')}: ${u.len(result.stemLength)} / ${result.stemAngle > 0 ? '+' : ''}${result.stemAngle}°`, `${t('r.spacers')}: ${u.len(result.spacers)}`]
+        : [`${t('r.stem')} / ${t('r.spacers')}: ${t('r.keepOrChange')}`]),
       `${t('r.barWidth')}: ${u.len(result.barWidth)}`,
       `${t('r.rail')}: ${t(result.railOffset >= 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(Math.round(result.railOffset))) })} (${t(result.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(result.seatpostSetback) })})`,
       t('share.line.note'),

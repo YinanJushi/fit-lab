@@ -89,6 +89,8 @@ export interface Form {
   saddle?: SaddleType
   /** pro-report path: numbers from a measured fit, mm (strings as typed) */
   report?: Partial<Record<ReportKey, string>>
+  /** saddle the pro report was measured with (its setback runs to that saddle's nose) */
+  reportSaddle?: SaddleType
   customBikes: CustomBike[]
   adapt: AdaptForm
 }

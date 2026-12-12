@@ -100,9 +100,12 @@ export function ResultDiagram({
   compact = false,
   thumb = false,
   pedalDeg = -70,
+  stemShown = true,
 }: {
   input: FitInput
   result: FitResult
+  /** false when the result page withholds the cockpit figures */
+  stemShown?: boolean
   /** hero use: no legend, line-draw animation */
   compact?: boolean
   /** small static illustration (photo-check slots): no legend, dimensions or animation */
@@ -177,7 +180,7 @@ export function ResultDiagram({
         </g>
         <circle className="target" cx={g.targetHands.x} cy={-g.targetHands.y} r={26} />
         <circle className="hands" cx={g.hands.x} cy={-g.hands.y} r={20} />
-        {!compact && !thumb && <Dimensions result={result} />}
+        {!compact && !thumb && <Dimensions result={result} stemShown={stemShown} />}
         {thumb && <line className="crank" x1={0} y1={0} x2={pedal.x} y2={-pedal.y} />}
       </svg>
       {!compact && !thumb && (
@@ -214,7 +217,7 @@ export function PostureIcon({ goal }: { goal: Goal }) {
 }
 
 /** Red dimension lines, as on a fitter's drawing: saddle height along the seat tube, and the stem. */
-function Dimensions({ result }: { result: FitResult }) {
+function Dimensions({ result, stemShown }: { result: FitResult; stemShown: boolean }) {
   const t = useT()
   const u = useUnits()
   const g = result.geometry
@@ -244,7 +247,7 @@ function Dimensions({ result }: { result: FitResult }) {
       <polygon className="arrow" points={arrow(b, ux, uy)} />
       <text className="dimtext" x={mid.x} y={-mid.y} textAnchor="end">{u.len(result.saddleHeight)}</text>
       <text className="dimsub" x={mid.x} y={-mid.y + 40} textAnchor="end">{t('r.saddleHeight')}</text>
-      {result.reachable && <text className="dimtext" x={stemMid.x} y={-stemMid.y} textAnchor="middle">{u.len(result.stemLength)}</text>}
+      {result.reachable && stemShown && <text className="dimtext" x={stemMid.x} y={-stemMid.y} textAnchor="middle">{u.len(result.stemLength)}</text>}
     </g>
   )
 }

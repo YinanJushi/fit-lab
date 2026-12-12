@@ -18,6 +18,8 @@ export interface ReportPosition {
   /** parts on the bike the report was measured on, when known */
   crank?: number
   handlebarReach?: number
+  /** length of the saddle the report was measured with (the setback runs to its nose) */
+  saddleLength?: number
 }
 
 export interface NewParts {
@@ -29,8 +31,10 @@ export interface NewParts {
 
 export interface TransferResult {
   saddleHeight: number
-  /** horizontal saddle setback to the nose, as in the report (minus = behind the BB) */
+  /** horizontal saddle setback to the nose of the NEW saddle (minus = behind the BB) */
   saddleSetback: number
+  /** the new saddle is a different length, so its nose figure differs from the report's */
+  saddleChanged: boolean
   railOffset: number
   seatpostSetback: number
   seatpostOwn: boolean
@@ -56,9 +60,13 @@ export function transferFit(rep: ReportPosition, frame: FrameGeometry, parts: Ne
   // saddle height: keep the pedal-to-saddle distance at the bottom of the stroke
   const crankShift = (rep.crank ?? REFERENCE_CRANK) - (parts.crank ?? rep.crank ?? REFERENCE_CRANK)
   const height = rep.saddleHeight + crankShift
-  // the report gives the nose; the saddle height runs to the saddle's centre
-  const half = (parts.saddleLength ?? SADDLE_LENGTHS.regular) / 2
-  const centreX = rep.saddleSetback - half
+  // the report gives the nose of the saddle it was measured with; the saddle height runs to the
+  // saddle's centre. The centre (where the sit bones are) stays put, so a saddle of another length
+  // ends up with its nose somewhere else, and that new nose figure is what to set it to. S
+  const oldLength = rep.saddleLength ?? parts.saddleLength ?? SADDLE_LENGTHS.regular
+  const newLength = parts.saddleLength ?? oldLength
+  const centreX = rep.saddleSetback - oldLength / 2
+  const noseX = centreX + newLength / 2
   const centreY = Math.sqrt(Math.max(rep.saddleHeight ** 2 - centreX ** 2, 1))
   const sta = (Math.atan2(centreY, -centreX) * 180) / Math.PI
   const saddle = saddlePosition(height, sta, frame.sta, parts.seatpostSetback)
@@ -76,7 +84,8 @@ export function transferFit(rep: ReportPosition, frame: FrameGeometry, parts: Ne
 
   return {
     saddleHeight: Math.round(height),
-    saddleSetback: Math.round(rep.saddleSetback),
+    saddleSetback: Math.round(noseX),
+    saddleChanged: newLength !== oldLength,
     railOffset: saddle.railOffset,
     seatpostSetback: saddle.seatpostSetback,
     seatpostOwn: saddle.seatpostOwn,

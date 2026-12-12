@@ -16,13 +16,15 @@ export interface FitNumbers {
   barWidth: number
   crankLength: number
   torsoAngle: number
+  /** the cockpit figures were withheld (cockpit at its limits): show "keep what you have" */
+  cockpitHidden?: boolean
 }
 
 export type HistoryEntry =
   | { kind: 'fit'; id: string; date: string; goal: Goal; bike: string; form: Form; numbers: FitNumbers }
   | { kind: 'check'; id: string; date: string; goal: Goal; bike: string; checks: Check[] }
 
-export const numbersOf = (r: FitResult): FitNumbers => ({
+export const numbersOf = (r: FitResult, cockpitHidden = false): FitNumbers => ({
   saddleHeight: r.saddleHeight,
   stemLength: r.stemLength,
   stemAngle: r.stemAngle,
@@ -30,6 +32,7 @@ export const numbersOf = (r: FitResult): FitNumbers => ({
   barWidth: r.barWidth,
   crankLength: r.crankLength,
   torsoAngle: r.torsoAngle,
+  ...(cockpitHidden ? { cockpitHidden: true } : {}),
 })
 
 function read(): HistoryEntry[] {

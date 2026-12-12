@@ -17,7 +17,7 @@ import { MyFits } from './MyFits'
 import { Report } from './Report'
 import { clearAll } from './storage'
 import { Symptoms } from './Symptoms'
-import { ProReport } from './ProReport'
+import { ProReport, type CockpitView } from './ProReport'
 
 const Rider3D = lazy(() => import('./Rider3D'))
 const PhotoCheck = lazy(() => import('./PhotoCheck'))
@@ -102,7 +102,6 @@ export function Result({
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const { add } = useHistory()
   const bikeName = bike ? `${bike.brand} ${bike.model}` : ''
-  const numbers = useMemo(() => numbersOf(r), [r])
   useEffect(() => setSavedAt(null), [r])
   const misfit = r.frameMismatch !== null
   /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown.
@@ -112,6 +111,13 @@ export function Result({
    *  reason to buy parts, so the cockpit figures are withheld and they keep what they have. */
   const ownLimit = owner && (misfit || Math.abs(r.stemAngle) >= 17)
   const cockpitHidden = hideStem || ownLimit
+  /** pro-report lines: an owner told to keep their cockpit sees none; a shopper sees them marked */
+  const proCockpit: CockpitView = ownLimit ? 'hidden' : hideStem ? 'limit' : 'shown'
+  /** saddle top to bar centre as set up (the target when the cockpit is withheld), so it is
+   *  exactly BAR_TOP more than the pro report's drop to the bar top */
+  const dropNow = cockpitHidden ? r.drop : Math.round(r.geometry.saddle.y - r.geometry.stemClamp.y)
+  const numbers = useMemo(() => numbersOf(r, cockpitHidden), [r, cockpitHidden])
+  const COCKPIT_CMP = ['stemLength', 'stemAngle', 'spacers']
   const fc = r.frameChange
   const parts = [
     Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
@@ -221,10 +227,10 @@ export function Result({
         </button>
       </div>
       {view === '2d' ? (
-        <ResultDiagram input={input} result={r} />
+        <ResultDiagram input={input} result={r} stemShown={!cockpitHidden} />
       ) : (
         <Suspense fallback={<p className="muted">{t('3d.loading')}</p>}>
-          <Rider3D input={input} result={r} onFail={() => setView('2d')} />
+          <Rider3D input={input} result={r} stemShown={!cockpitHidden} onFail={() => setView('2d')} />
         </Suspense>
       )}
 
@@ -291,10 +297,10 @@ export function Result({
         <Row part="12" k={t('r.crank.ref')} v={u.len(r.crankLength)} />
         <p className="coords-note">{t(owner ? 'r.crank.d' : 'r.crank.shop')}</p>
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
-        <Row part="E" k={t('r.drop')} v={u.len(r.drop)} />
+        <Row part="E" k={t('r.drop')} v={u.len(dropNow)} />
       </Group>
 
-      <ProReport input={input} result={r} cockpitShown={!cockpitHidden} />
+      <ProReport input={input} result={r} cockpit={proCockpit} />
 
       <Group title={t('result.tires')}>
         <div className="tire-card">
@@ -311,8 +317,14 @@ export function Result({
             <div className="row cmp" key={c.key}>
               <span className="k">{t(CMP_LABEL[c.key])}</span>
               <span className="v">
-                {cv(c.key, c.current)} → <strong>{cv(c.key, c.recommended)}</strong>
-                <em className={c.delta === 0 ? 'zero' : ''}>{cvSign(c.key, c.delta)}</em>
+                {cockpitHidden && COCKPIT_CMP.includes(c.key) ? (
+                  <>{cv(c.key, c.current)} → <strong>{t('r.keep')}</strong></>
+                ) : (
+                  <>
+                    {cv(c.key, c.current)} → <strong>{cv(c.key, c.recommended)}</strong>
+                    <em className={c.delta === 0 ? 'zero' : ''}>{cvSign(c.key, c.delta)}</em>
+                  </>
+                )}
               </span>
             </div>
           ))}
@@ -325,7 +337,7 @@ export function Result({
         <button className="primary" onClick={saveFit} disabled={savedAt !== null}>{savedAt ? t('hist.saved') : t('hist.save')}</button>
         <button className="secondary" onClick={() => window.print()}>{t('rep.pdf')}</button>
       </div>
-      <ShareBar input={input} result={r} bike={bike} size={size} />
+      <ShareBar input={input} result={r} bike={bike} size={size} cockpitShown={!cockpitHidden} />
       <MyFits current={numbers} onOpen={onOpen} />
       <Sources />
       {!owner && <Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} />}
@@ -349,7 +361,7 @@ export function Result({
         ))}
       </ul>
       </div>
-      <Report input={input} result={r} bikeName={bikeName} size={size} cockpitShown={!cockpitHidden}>{warningsEl}</Report>
+      <Report input={input} result={r} bikeName={bikeName} size={size} cockpit={proCockpit}>{warningsEl}</Report>
     </div>
     </LitContext.Provider>
   )
