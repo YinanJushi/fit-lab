@@ -44,6 +44,19 @@ Before this check the model was tuned to one saved example whose arm was short (
 
 Size letters are each brand's own (a Sunpeed Invincible XL, 546/390, is a Giant TCR M, 545/383), so the finder shows stack and reach next to every size.
 
+## Pro fit report terms
+
+The result page also lists its numbers in the terms a pro fit report uses (Retül and similar): saddle height and setback, saddle-to-bar and saddle-to-hood reach and drop, BB-to-hood reach, bar stack/reach, frame stack/reach, bar reach and grip width (`report.ts`). They add no new formula: each is a distance between points the fit already works out (BB, saddle top, bar centre at the stem, hand on the hoods), with the reports' conventions (X forward, Y up from the BB; horizontal distances from the saddle go to its nose; minus = behind the BB or below the saddle).
+
+| Item | Grade | Basis |
+|---|---|---|
+| Saddle nose = saddle centre + half the saddle length | S | Classic road saddles ~270–280 mm, short-nose ~240–250 mm (common products). Marked "estimate" unless the rider picks a saddle type |
+| Bar reach 80 mm when not given | S | Typical compact road bars 75–85 mm (`DEFAULT_BAR_REACH`); now asked on the bike step |
+| Saddle angle: start level, slight nose-down with low-back pain | B | Salai M et al. 1999, *Br J Sports Med* (see post-ride feedback above). Shown as a reference, not calculated |
+| Hood angle | — | Preference only; the page explains how it is measured and gives no number |
+
+The bar-centre point is the stem clamp; reports measure to the bar top, about one bar radius (~16 mm) higher, so a report's handlebar drop can read ~1–2 cm less than this page's.
+
 ## Modelling simplifications (stated, not tuned)
 
 - For the leg (saddle height, KOPS, knee angles) the hip is taken at the saddle contact point. For the upper body the torso starts at the hip joint, placed above the saddle by standing trochanter height (0.530 H, Drillis & Contini) minus the rider's inseam, about 11–12 cm for an average rider. Without it every rider's bars came out 5–15 cm too low and almost everyone hit the flexibility limit.

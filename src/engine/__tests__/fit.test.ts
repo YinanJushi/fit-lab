@@ -312,3 +312,33 @@ describe("rider's own crank and seatpost", () => {
     expect(c170.comparison.find((c) => c.key === 'crankLength')).toBeUndefined()
   })
 })
+
+describe('pro fit report terms', () => {
+  it('reads every line off the fit points, and the lines agree with each other', async () => {
+    const { proReport } = await import('../report')
+    const input: FitInput = { ...base, current: { saddleLength: 245, barReach: 75 } }
+    const r = computeFit(input)
+    const rep = proReport(input, r)
+    const v = (k: string) => rep.rows.find((x) => x.key === k)!.value as number
+    const pair = (k: string) => rep.rows.find((x) => x.key === k)!.value as [number, number]
+    expect(rep.saddleGiven).toBe(true)
+    expect(rep.barGiven).toBe(true)
+    // nose sits half a saddle ahead of the saddle point
+    expect(Math.abs(v('saddleSetback') - (r.geometry.saddle.x + 122.5))).toBeLessThanOrEqual(0.5)
+    // saddle-to-bar reach + setback = bar reach from the BB
+    expect(Math.abs(v('handlebarReach') + v('saddleSetback') - pair('barStackReach')[1])).toBeLessThanOrEqual(1)
+    // the hands sit bar reach + hood offset ahead of the bar
+    expect(Math.abs(v('bbToGrip') - pair('barStackReach')[1] - 75 - 25)).toBeLessThanOrEqual(1)
+    expect(v('barReach')).toBe(75)
+    expect(pair('frameStackReach')).toEqual([frame.stack, frame.reach])
+    // a bar below the saddle reads negative, as in the reports
+    expect(v('handlebarDrop')).toBeLessThan(0)
+  })
+
+  it('marks the nose-based lines as estimates when the saddle is not given', async () => {
+    const { proReport } = await import('../report')
+    const rep = proReport(base, computeFit(base))
+    expect(rep.rows.find((x) => x.key === 'gripReach')!.status).toBe('estimated')
+    expect(rep.rows.find((x) => x.key === 'saddleAngle')!.status).toBe('reference')
+  })
+})

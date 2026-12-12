@@ -857,3 +857,21 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 .row-part .parts-svg { max-width: 360px; margin: 0 auto; }
 .parts-list li.lit, .parts-measures li.lit { color: var(--accent); font-weight: 600; }
 @media (min-width: 900px) { .parts-sticky { position: sticky; top: 12px; } }
+
+/* pro fit report terms */
+.pro-rows { list-style: none; padding: 0; margin: 8px 0 4px; display: grid; gap: 4px 20px; }
+@media (min-width: 1100px) { .pro-rows { grid-template-columns: 1fr 1fr; } }
+.pro-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pro-icon { width: 96px; height: auto; display: block; }
+.pro-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.pro-name { font-weight: 600; }
+.pro-name small { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.pro-val { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.pro-def { margin: 4px 0 0; font-size: 0.85rem; color: var(--muted); line-height: 1.45; }
+.pro-tag { font-style: normal; font-size: 0.72rem; font-weight: 600; padding: 1px 6px; border-radius: 4px; margin-right: 6px; border: 1px solid var(--accent); color: var(--accent); }
+.pro-tag.reference { border-color: var(--ghost); color: var(--muted); }
+.pro-more { margin: 6px 0; }
+@media print { .pro-row { break-inside: avoid; } }
+.pro-text { min-width: 0; }
+.pro-name { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 520px) { .pro-row { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; } .pro-icon { width: 76px; } }

@@ -1,3 +1,4 @@
+import { proReport } from '../engine/report'
 // Printable fit sheet (browser "Save as PDF"). Laid out like a workshop drawing: a title block,
 // the side drawing with dimensions, the numbers, and the latest photo check. Hidden on screen.
 import type { FitInput, FitResult } from '../engine/types'
@@ -5,6 +6,8 @@ import { useT, type Key } from '../i18n'
 import { ResultDiagram } from './Diagrams'
 import { useHistory } from './history'
 import { useUnits } from './units'
+
+const PRO_COCKPIT = ['handlebarReach', 'handlebarDrop', 'gripReach', 'gripDrop', 'bbToGrip', 'barStackReach']
 
 export function Report({ input, result: r, bikeName, size, owner = true }: { input: FitInput; result: FitResult; bikeName: string; size?: string; owner?: boolean }) {
   const shown = r.reachable || owner
@@ -20,14 +23,18 @@ export function Report({ input, result: r, bikeName, size, owner = true }: { inp
     ['r.setback.check', t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
     ['r.stem', !shown ? t('r.changeSize') : `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
     ['r.spacers', !shown ? '—' : u.len(r.spacers)],
-    ['r.coords.saddle', t('r.coords.val', { x: u.num(r.coords.saddle.x), y: u.len(r.coords.saddle.y) })],
-    ['r.coords.hands', t('r.coords.val', { x: u.num(r.coords.hands.x), y: u.len(r.coords.hands.y) })],
-    ['r.coords.bar', shown ? t('r.coords.val', { x: u.num(r.coords.bar.x), y: u.len(r.coords.bar.y) }) : '—'],
     ['r.barWidth', u.len(r.barWidth)],
     ['r.crank.yours', r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],
     ['r.crank.ref', u.len(r.crankLength)],
     ['r.torso', `${Math.round(r.torsoAngle * 10) / 10}°`],
     ['r.drop', u.len(r.drop)],
+    // pro-report terms, so a fitter can read the sheet in the words of their own report
+    ...proReport(input, r).rows
+      .filter((p) => p.value !== null && !['saddleHeight', 'gripWidth', 'effSta', 'saddleAngle'].includes(p.key))
+      .map<[Key, string]>((p) => [`pro.${p.key}` as Key,
+        !shown && PRO_COCKPIT.includes(p.key) ? '—'
+        : Array.isArray(p.value) ? t('pro.pair', { s: u.len(p.value[0]), r: u.len(p.value[1]) })
+        : (p.value! < 0 ? '−' : '') + u.len(Math.abs(p.value!)) + (p.status === 'estimated' ? ` (${t('pro.tag.estimated')})` : '')]),
   ]
   return (
     <article className="report" aria-hidden="true">

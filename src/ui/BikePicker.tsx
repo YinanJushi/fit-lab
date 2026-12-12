@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { BIKE_TYPES, brandsFor, DATA_UPDATED, findBike, modelsFor, searchBikes } from '../data/bikes'
 import { useT } from '../i18n'
 import { useUnits } from './units'
-import { complete, CRANK_PICKS, FRAME_FIELDS, num, POST_PICKS, type CustomBike, type Form } from './form'
+import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, num, POST_PICKS, type CustomBike, type Form, type SaddleType } from './form'
 
 export const MINE = '__mine__'
 
@@ -206,6 +206,8 @@ export function PartsNow({ form, set }: { form: Form; set: (p: Partial<Form>) =>
   const crank = form.crank ?? ''
   const post = form.post ?? ''
   const crankPick = CRANK_PICKS.some((c) => String(c) === crank)
+  const saddle = form.saddle ?? ''
+  const bar = form.cur.barReach ?? ''
   return (
     <section className="parts-now">
       <h3>{t('now.title')}</h3>
@@ -237,6 +239,31 @@ export function PartsNow({ form, set }: { form: Form; set: (p: Partial<Form>) =>
           </button>
         </div>
         <small className="muted">{t('now.post.how')}</small>
+      </div>
+      <div className="now-row">
+        <span className="lbl">{t('now.saddle')}</span>
+        <div className="chips" role="group" aria-label={t('now.saddle')}>
+          {(['regular', 'short', ''] as SaddleType[]).map((k) => (
+            <button key={k || 'unknown'} className={`chip ${saddle === k ? 'on' : ''}`} aria-pressed={saddle === k} onClick={() => set({ saddle: k })}>
+              {t(k === 'regular' ? 'now.saddle.regular' : k === 'short' ? 'now.saddle.short' : 'now.post.unknown')}
+            </button>
+          ))}
+        </div>
+        <small className="muted">{t('now.saddle.how')}</small>
+      </div>
+      <div className="now-row">
+        <span className="lbl">{t('now.bar')}</span>
+        <div className="chips" role="group" aria-label={t('now.bar')}>
+          {BAR_REACH_PICKS.map((b) => (
+            <button key={b} className={`chip ${bar === String(b) ? 'on' : ''}`} aria-pressed={bar === String(b)}
+              onClick={() => set({ cur: { ...form.cur, barReach: bar === String(b) ? '' : String(b) } })}>
+              {u.len(b)}
+            </button>
+          ))}
+          <input className="chip-input" type="number" inputMode="decimal" placeholder={t('now.other')} aria-label={t('now.bar')}
+            value={BAR_REACH_PICKS.some((b) => String(b) === bar) ? '' : bar} onChange={(e) => set({ cur: { ...form.cur, barReach: e.target.value } })} />
+        </div>
+        <small className="muted">{t('now.bar.how', { n: u.len(80) })}</small>
       </div>
     </section>
   )

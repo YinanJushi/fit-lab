@@ -1,4 +1,5 @@
 import type { Adaptations, FitInput, Flexibility, Goal } from '../engine/types'
+import { SADDLE_LENGTHS } from '../engine/constants'
 import type { BikeType } from '../data/bikes'
 import type { Units } from './units'
 import type { Key } from '../i18n'
@@ -23,10 +24,12 @@ export const RANGES: Record<FieldKey, [number, number]> = {
 
 export const BODY_FIELDS: FieldKey[] = ['height', 'inseam', 'torso', 'arm', 'shoulderWidth']
 export const FRAME_FIELDS: FieldKey[] = ['stack', 'reach', 'hta', 'sta']
-export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers', 'barReach']
+export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers']
 /** Quick picks for the parts on the bike now; any other value can be typed. */
 export const CRANK_PICKS = [165, 170, 172.5, 175]
 export const POST_PICKS = [0, 15, 20, 25]
+export const BAR_REACH_PICKS = [70, 75, 80, 85]
+export type SaddleType = '' | 'regular' | 'short'
 export const isAngle = (k: FieldKey) => k === 'hta' || k === 'sta'
 
 export interface CustomBike {
@@ -79,6 +82,8 @@ export interface Form {
   crank?: string
   /** seatpost setback on the bike now, mm ('' = not known) */
   post?: string
+  /** saddle on the bike now ('' = not known, a regular one is assumed) */
+  saddle?: SaddleType
   customBikes: CustomBike[]
   adapt: AdaptForm
 }
@@ -97,6 +102,7 @@ export const EMPTY_FORM: Form = {
   owns: null,
   crank: '',
   post: '',
+  saddle: '',
   customBikes: [],
   adapt: EMPTY_ADAPT,
 }
@@ -159,11 +165,13 @@ export function toInput(f: Form): FitInput | null {
   const c = (k: CurKey) => num(f.cur[k] ?? '') ?? undefined
   const current = {
     saddleHeight: c('saddleHeight'), stemLength: c('stemLength'), stemAngle: c('stemAngle'),
-    spacers: c('spacers'), barReach: c('barReach'),
+    spacers: c('spacers'),
+    barReach: ownsBike(f) === false ? undefined : c('barReach'),
     // older saved forms kept the crank with the optional set-up
     // parts on the bike only count when it is the rider's own bike
     crankLength: ownsBike(f) === false ? undefined : num(f.crank ?? '') ?? c('crankLength'),
     seatpostSetback: ownsBike(f) === false ? undefined : num(f.post ?? '') ?? undefined,
+    saddleLength: ownsBike(f) === false || !f.saddle ? undefined : SADDLE_LENGTHS[f.saddle],
   }
   const any = Object.values(current).some((x) => x !== undefined)
   return {

@@ -17,6 +17,7 @@ import { MyFits } from './MyFits'
 import { Report } from './Report'
 import { clearAll } from './storage'
 import { Symptoms } from './Symptoms'
+import { ProReport } from './ProReport'
 
 const Rider3D = lazy(() => import('./Rider3D'))
 const PhotoCheck = lazy(() => import('./PhotoCheck'))
@@ -286,12 +287,7 @@ export function Result({
         <Row part="E" k={t('r.drop')} v={u.len(r.drop)} />
       </Group>
 
-      <Group title={t('result.coords')}>
-        <Row k={t('r.coords.saddle')} v={t('r.coords.val', { x: u.num(r.coords.saddle.x), y: u.len(r.coords.saddle.y) })} />
-        <Row k={t('r.coords.hands')} v={t('r.coords.val', { x: u.num(r.coords.hands.x), y: u.len(r.coords.hands.y) })} />
-        {!hideStem && <Row k={t('r.coords.bar')} v={t('r.coords.val', { x: u.num(r.coords.bar.x), y: u.len(r.coords.bar.y) })} />}
-        <p className="coords-note">{t('r.coords.note')}</p>
-      </Group>
+      <ProReport input={input} result={r} cockpitShown={!hideStem} />
 
       <Group title={t('result.tires')}>
         <div className="tire-card">

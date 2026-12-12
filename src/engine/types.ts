@@ -34,6 +34,8 @@ export interface CurrentSetup {
   saddleHeight?: number
   /** setback of the seatpost on the bike now, so the rail figure is for that post */
   seatpostSetback?: number
+  /** saddle length, to place its nose for the pro-report measurements */
+  saddleLength?: number
 }
 
 /**
