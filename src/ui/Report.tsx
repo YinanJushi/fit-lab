@@ -16,14 +16,16 @@ export function Report({ input, result: r, bikeName, size, owner = true }: { inp
   const date = new Date().toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric' })
   const rows: [Key, string][] = [
     ['r.saddleHeight', u.len(r.saddleHeight)],
-    ['r.setback', t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
+    ['r.rail', (() => { const v = Math.round(r.railOffset); return v === 0 ? t('r.rail.mid') : t(v > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(v)) }) })() + ' · ' + t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })],
+    ['r.setback.check', t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
     ['r.stem', !shown ? t('r.changeSize') : `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
     ['r.spacers', !shown ? '—' : u.len(r.spacers)],
     ['r.coords.saddle', t('r.coords.val', { x: u.num(r.coords.saddle.x), y: u.len(r.coords.saddle.y) })],
     ['r.coords.hands', t('r.coords.val', { x: u.num(r.coords.hands.x), y: u.len(r.coords.hands.y) })],
     ['r.coords.bar', shown ? t('r.coords.val', { x: u.num(r.coords.bar.x), y: u.len(r.coords.bar.y) }) : '—'],
     ['r.barWidth', u.len(r.barWidth)],
-    ['r.crank', u.len(r.crankLength)],
+    ['r.crank.yours', r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],
+    ['r.crank.ref', u.len(r.crankLength)],
     ['r.torso', `${Math.round(r.torsoAngle * 10) / 10}°`],
     ['r.drop', u.len(r.drop)],
   ]

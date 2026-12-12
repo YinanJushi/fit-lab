@@ -181,7 +181,7 @@ export function ShareBar({
       `${t('r.stem')}: ${u.len(result.stemLength)} / ${result.stemAngle}°`,
       `${t('r.spacers')}: ${u.len(result.spacers)}`,
       `${t('r.barWidth')}: ${u.len(result.barWidth)}`,
-      `${t('r.crank')}: ${u.len(result.crankLength)}`,
+      `${t('r.rail')}: ${t(result.railOffset >= 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(Math.round(result.railOffset))) })} (${t(result.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(result.seatpostSetback) })})`,
       t('share.line.note'),
     ].join('\n')
   const copy = async () => {

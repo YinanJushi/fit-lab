@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { Flexibility, Goal } from './engine/types'
 import { analyticsOn, trackEvent } from './analytics'
 import { LangContext, makeT, type Key } from './i18n'
-import { BikePicker, SaveBike } from './ui/BikePicker'
+import { BikePicker, PartsNow, SaveBike } from './ui/BikePicker'
 import { AdaptPanel } from './ui/Extras'
 import { LenInput, makeUnits, UnitsContext, useUnits } from './ui/units'
 import type { Bike, BikeSize } from './data/bikes'
@@ -258,6 +258,7 @@ export default function App() {
                 visual={<FrameDiagram active={focus ?? 'stack'} />}
               />
               <SaveBike form={form} set={set} />
+              <PartsNow form={form} set={set} />
               <details className="optional">
                 <summary>{t('cur.title')}<small>{t('cur.opt')}</small></summary>
                 {CUR_FIELDS.map((k) => (

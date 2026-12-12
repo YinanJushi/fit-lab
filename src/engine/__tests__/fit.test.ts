@@ -279,3 +279,36 @@ describe('second review fixes', () => {
     expect(rows.find((r) => r.label === '44')!.verdict).not.toBe('good')
   })
 })
+
+describe("rider's own crank and seatpost", () => {
+  it('works the rail figure out for the post on the bike', () => {
+    const picked = computeFit(base)
+    for (const post of [0, 15, 20, 25]) {
+      const own = computeFit({ ...base, current: { seatpostSetback: post } })
+      expect(own.seatpostOwn).toBe(true)
+      expect(own.seatpostSetback).toBe(post)
+      // the saddle ends up in the same place whatever the post: post + rail = setback
+      expect(own.seatpostSetback + own.railOffset).toBeCloseTo(picked.saddleSetback, 6)
+    }
+    expect(picked.seatpostOwn).toBe(false)
+  })
+
+  it('suggests another post only when the rider’s post leaves the rail out of range', () => {
+    const r = computeFit({ ...base, current: { seatpostSetback: 0 } })
+    if (Math.abs(r.railOffset) > 15) expect(r.seatpostSuggested).not.toBeNull()
+    else expect(r.seatpostSuggested).toBeNull()
+  })
+
+  it('uses the entered crank for saddle height, and says when it assumed one', () => {
+    const none = computeFit(base)
+    const c170 = computeFit({ ...base, current: { crankLength: 170 } })
+    expect(none.crankGiven).toBe(false)
+    expect(none.crankUsed).toBe(172.5)
+    expect(c170.crankGiven).toBe(true)
+    expect(c170.crankUsed).toBe(170)
+    // shorter crank -> pedal at the bottom is higher -> saddle 2.5 mm higher (LeMond)
+    expect(Math.abs(c170.saddleHeight - none.saddleHeight - 2.5)).toBeLessThanOrEqual(0.5)
+    // the crank is never offered as a current -> recommended change
+    expect(c170.comparison.find((c) => c.key === 'crankLength')).toBeUndefined()
+  })
+})

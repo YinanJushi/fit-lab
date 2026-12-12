@@ -7,6 +7,7 @@ import {
   DEFAULT_BAR_REACH,
   INSEAM_RATIO_RANGE,
   MISMATCH_ERROR,
+  REFERENCE_CRANK,
   SADDLE_STEP_LIMIT,
 } from './constants'
 import { classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
@@ -54,9 +55,9 @@ export function computeFit(input: FitInput): FitResult {
 
   // 2. saddle fore/aft from KOPS
   const leg = legOf(body)
-  const crankUsed = crankNow ?? 172.5
+  const crankUsed = crankNow ?? REFERENCE_CRANK
   const sta = kopsSta(height, crankUsed, leg)
-  const saddle = saddlePosition(height, sta, frame.sta)
+  const saddle = saddlePosition(height, sta, frame.sta, current?.seatpostSetback)
   const kneeFlexion = Math.round(kneeFlexionAtBottom(saddlePoint(height, sta), crankUsed, leg))
   if (saddle.railOutOfRange) {
     warnings.push({ code: 'rail_out_of_range', params: { rail: Math.abs(Math.round(saddle.railOffset)) } })
@@ -94,6 +95,10 @@ export function computeFit(input: FitInput): FitResult {
     saddleSetback: saddle.setback,
     seatpostSetback: saddle.seatpostSetback,
     railOffset: saddle.railOffset,
+    seatpostOwn: saddle.seatpostOwn,
+    seatpostSuggested: saddle.seatpostSuggested,
+    crankUsed,
+    crankGiven: crankNow !== undefined,
     stemLength: sol.stemLength,
     stemAngle: sol.stemAngle,
     spacers: sol.spacers,
@@ -135,7 +140,6 @@ export function computeFit(input: FitInput): FitResult {
       ['stemLength', current.stemLength, result.stemLength],
       ['stemAngle', current.stemAngle, result.stemAngle],
       ['spacers', current.spacers, result.spacers],
-      ['crankLength', current.crankLength, result.crankLength],
     ]
     result.comparison = rows
       .filter((r): r is [string, number, number] => r[1] !== undefined)

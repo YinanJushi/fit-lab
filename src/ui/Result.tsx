@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from 'react'
 import { computeFit } from '../engine/fit'
 import { recommendTires, type BikeKind } from '../engine/tires'
 import type { FitInput, FitResult, WarningCode } from '../engine/types'
 import { useT, type Key } from '../i18n'
-import { PartsDiagram, ResultDiagram } from './Diagrams'
+import { PartsDiagram, PartsSvg, ResultDiagram, type PartId } from './Diagrams'
 import { BikeFinder, ShareBar, SizeTable } from './Extras'
 import { evaluateSizes } from '../engine/sizes'
 import { LEMOND_FACTOR } from '../engine/constants'
@@ -97,6 +97,7 @@ export function Result({
   const cvSign = (key: string, v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + cv(key, Math.abs(v))
   const warnKey = (c: WarningCode) => `warn.${c}` as Key
   const [checking, setChecking] = useState(false)
+  const [lit, setLit] = useState<PartId | undefined>()
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const { add } = useHistory()
   const bikeName = bike ? `${bike.brand} ${bike.model}` : ''
@@ -136,6 +137,7 @@ export function Result({
   }
 
   return (
+    <LitContext.Provider value={{ lit, setLit }}>
     <div className="result">
       <div className="result-main">
       <section className="hero-card" aria-label={t('result.title')}>
@@ -232,7 +234,7 @@ export function Result({
         </Suspense>
       )}
 
-      <PartsDiagram />
+      <div className="parts-sticky"><PartsDiagram active={lit} /></div>
       </div>
 
       <div className="result-side">
@@ -245,32 +247,43 @@ export function Result({
       )}
       {!owner && bike && <SizeTable bike={bike} rider={rider} />}
       <Group title={t('result.saddle')}>
-        <Row k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
-        <Row k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
-        <Row k={t('r.kops')} v={`${r.kopsSta}°`} />
+        <Row part="A" k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
+        <Row part="A" k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
         <Row
-          k={t('r.setback')}
-          v={t(setback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(setback)) })}
-        />
-        <Row k={t('r.seatpost')} v={u.len(r.seatpostSetback)} />
-        <Row
-          k={t('r.rail')}
+          part="1" k={t('r.rail')}
           v={rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(rail)) })}
         />
+        <p className="coords-note">{t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })}</p>
+        <Row
+          part="2" k={t('r.seatpost')}
+          v={!r.seatpostOwn ? t('r.seatpost.pick', { n: u.len(r.seatpostSetback) })
+            : r.seatpostSuggested !== null ? t('r.seatpost.swap', { n: u.len(r.seatpostSuggested) })
+            : t('r.seatpost.keep', { n: u.len(r.seatpostSetback) })}
+        />
+        <Row
+          part="D" k={t('r.setback.check')}
+          v={t(setback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(setback)) })}
+        />
+        <p className="coords-note">{t('r.setback.how')}</p>
+        <Row part="3" k={t('r.kops')} v={`${r.kopsSta}°`} />
       </Group>
 
       <Group title={t('result.cockpit')}>
-        <Row k={t('r.stem')} v={hideStem ? t('r.changeSize') : u.len(r.stemLength) + (misfit ? ` (${t('r.atLimit')})` : '')} />
-        <Row k={t('r.stemAngle')} v={hideStem ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
-        <Row k={t('r.spacers')} v={hideStem ? '—' : u.len(r.spacers)} />
+        <Row part="9" k={t('r.stem')} v={hideStem ? t('r.changeSize') : u.len(r.stemLength) + (misfit ? ` (${t('r.atLimit')})` : '')} />
+        <Row part="9" k={t('r.stemAngle')} v={hideStem ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
+        <Row part="8" k={t('r.spacers')} v={hideStem ? '—' : u.len(r.spacers)} />
       </Group>
 
       <Group title={t('result.other')}>
-        <Row k={t('r.barWidth')} v={u.len(r.barWidth)} />
+        <Row part="10" k={t('r.barWidth')} v={u.len(r.barWidth)} />
         <p className="coords-note">{t('r.barWidth.d')}</p>
-        <Row k={t('r.crank')} v={u.len(r.crankLength)} />
+        {owner && (
+          <Row part="12" k={t('r.crank.yours')} v={r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })} />
+        )}
+        <Row part="12" k={t('r.crank.ref')} v={u.len(r.crankLength)} />
+        <p className="coords-note">{t(owner ? 'r.crank.d' : 'r.crank.shop')}</p>
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
-        <Row k={t('r.drop')} v={u.len(r.drop)} />
+        <Row part="E" k={t('r.drop')} v={u.len(r.drop)} />
       </Group>
 
       <Group title={t('result.coords')}>
@@ -335,6 +348,7 @@ export function Result({
       </div>
       <Report input={input} result={r} bikeName={bikeName} size={size} owner={owner} />
     </div>
+    </LitContext.Provider>
   )
 }
 
@@ -359,9 +373,9 @@ export function Shop({ rider, kind, onPick }: { rider: Omit<FitInput, 'frame'>; 
           <p className="muted">{t('shop.sub')}</p>
         </section>
         <Group title={t('shop.body')}>
-          <Row k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
-          <Row k={t('r.barWidth')} v={u.len(r.barWidth)} />
-          <Row k={t('r.crank')} v={u.len(r.crankLength)} />
+          <Row part="A" k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
+          <Row part="10" k={t('r.barWidth')} v={u.len(r.barWidth)} />
+          <Row part="12" k={t('r.crank.ref')} v={u.len(r.crankLength)} />
           <p className="coords-note">{t('shop.body.d')}</p>
         </Group>
         <PartsDiagram />
@@ -384,11 +398,32 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-function Row({ k, v }: { k: string; v: string }) {
+const LitContext = createContext<{ lit?: PartId; setLit: (p: PartId | undefined) => void }>({ setLit: () => {} })
+
+/** A result line; with `part`, hovering lights that part on the diagram and the ⓘ opens a small copy here. */
+function Row({ k, v, part }: { k: string; v: string; part?: PartId }) {
+  const t = useT()
+  const { setLit } = useContext(LitContext)
+  const [open, setOpen] = useState(false)
+  if (!part) {
+    return (
+      <div className="row">
+        <span className="k">{k}</span>
+        <span className="v">{v}</span>
+      </div>
+    )
+  }
   return (
-    <div className="row">
-      <span className="k">{k}</span>
-      <span className="v">{v}</span>
-    </div>
+    <>
+      <div className="row has-part" onMouseEnter={() => setLit(part)} onMouseLeave={() => setLit(undefined)}>
+        <span className="k">
+          {k}
+          <button className="part-info no-print" aria-expanded={open} aria-label={t('parts.where', { k })}
+            onClick={() => setOpen((o) => !o)} onFocus={() => setLit(part)} onBlur={() => setLit(undefined)}>i</button>
+        </span>
+        <span className="v">{v}</span>
+      </div>
+      {open && <div className="row-part"><PartsSvg active={part} label={t('parts.where', { k })} /></div>}
+    </>
   )
 }

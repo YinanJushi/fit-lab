@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { BIKE_TYPES, brandsFor, DATA_UPDATED, findBike, modelsFor, searchBikes } from '../data/bikes'
 import { useT } from '../i18n'
 import { useUnits } from './units'
-import { complete, FRAME_FIELDS, num, type CustomBike, type Form } from './form'
+import { complete, CRANK_PICKS, FRAME_FIELDS, num, POST_PICKS, type CustomBike, type Form } from './form'
 
 export const MINE = '__mine__'
 
@@ -195,6 +195,49 @@ export function SaveBike({ form, set }: { form: Form; set: (p: Partial<Form>) =>
       </div>
       {msg === 'done' && <p className="ok">{t('bike.save.done')}</p>}
       {msg === 'need' && <p className="msg-warn">{t('bike.save.need')}</p>}
+    </section>
+  )
+}
+
+/** Crank and seatpost on the bike now: saddle height and the rail figure are worked out for them. */
+export function PartsNow({ form, set }: { form: Form; set: (p: Partial<Form>) => void }) {
+  const t = useT()
+  const u = useUnits()
+  const crank = form.crank ?? ''
+  const post = form.post ?? ''
+  const crankPick = CRANK_PICKS.some((c) => String(c) === crank)
+  return (
+    <section className="parts-now">
+      <h3>{t('now.title')}</h3>
+      <div className="now-row">
+        <span className="lbl">{t('now.crank')}</span>
+        <div className="chips" role="group" aria-label={t('now.crank')}>
+          {CRANK_PICKS.map((c) => (
+            <button key={c} className={`chip ${crank === String(c) ? 'on' : ''}`} aria-pressed={crank === String(c)}
+              onClick={() => set({ crank: crank === String(c) ? '' : String(c) })}>
+              {c}
+            </button>
+          ))}
+          <input className="chip-input" type="number" inputMode="decimal" placeholder={t('now.other')}
+            aria-label={t('now.crank')} value={crankPick ? '' : crank} onChange={(e) => set({ crank: e.target.value })} />
+        </div>
+        <small className="muted">{t('now.crank.how', { n: u.len(172.5) })}</small>
+      </div>
+      <div className="now-row">
+        <span className="lbl">{t('now.post')}</span>
+        <div className="chips" role="group" aria-label={t('now.post')}>
+          {POST_PICKS.map((p) => (
+            <button key={p} className={`chip ${post === String(p) ? 'on' : ''}`} aria-pressed={post === String(p)}
+              onClick={() => set({ post: String(p) })}>
+              {p === 0 ? t('now.post.zero') : u.len(p)}
+            </button>
+          ))}
+          <button className={`chip ${post === '' ? 'on' : ''}`} aria-pressed={post === ''} onClick={() => set({ post: '' })}>
+            {t('now.post.unknown')}
+          </button>
+        </div>
+        <small className="muted">{t('now.post.how')}</small>
+      </div>
     </section>
   )
 }

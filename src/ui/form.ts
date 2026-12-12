@@ -23,7 +23,10 @@ export const RANGES: Record<FieldKey, [number, number]> = {
 
 export const BODY_FIELDS: FieldKey[] = ['height', 'inseam', 'torso', 'arm', 'shoulderWidth']
 export const FRAME_FIELDS: FieldKey[] = ['stack', 'reach', 'hta', 'sta']
-export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers', 'barReach', 'crankLength']
+export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers', 'barReach']
+/** Quick picks for the parts on the bike now; any other value can be typed. */
+export const CRANK_PICKS = [165, 170, 172.5, 175]
+export const POST_PICKS = [0, 15, 20, 25]
 export const isAngle = (k: FieldKey) => k === 'hta' || k === 'sta'
 
 export interface CustomBike {
@@ -72,6 +75,10 @@ export interface Form {
   bike: { type: BikeType; brand: string; model: string; size: string; year?: number }
   /** true: adjust the bike they ride; false: help them choose one; null: not answered yet */
   owns?: boolean | null
+  /** crank on the bike now, mm ('' = not given) */
+  crank?: string
+  /** seatpost setback on the bike now, mm ('' = not known) */
+  post?: string
   customBikes: CustomBike[]
   adapt: AdaptForm
 }
@@ -88,6 +95,8 @@ export const EMPTY_FORM: Form = {
   goal: null,
   bike: { type: 'road', brand: '', model: '', size: '' },
   owns: null,
+  crank: '',
+  post: '',
   customBikes: [],
   adapt: EMPTY_ADAPT,
 }
@@ -147,10 +156,14 @@ export function toInput(f: Form): FitInput | null {
   const vals = [g('height'), g('inseam'), g('torso'), g('arm'), g('shoulderWidth'), g('stack'), g('reach'), g('hta'), g('sta')]
   if (!complete(f, [...BODY_FIELDS, ...FRAME_FIELDS]) || f.flex === null || f.goal === null) return null
   const [height, inseam, torso, arm, shoulderWidth, stack, reach, hta, sta] = vals as number[]
-  const c = (k: CurKey) => num(f.cur[k]) ?? undefined
+  const c = (k: CurKey) => num(f.cur[k] ?? '') ?? undefined
   const current = {
     saddleHeight: c('saddleHeight'), stemLength: c('stemLength'), stemAngle: c('stemAngle'),
-    spacers: c('spacers'), barReach: c('barReach'), crankLength: c('crankLength'),
+    spacers: c('spacers'), barReach: c('barReach'),
+    // older saved forms kept the crank with the optional set-up
+    // parts on the bike only count when it is the rider's own bike
+    crankLength: ownsBike(f) === false ? undefined : num(f.crank ?? '') ?? c('crankLength'),
+    seatpostSetback: ownsBike(f) === false ? undefined : num(f.post ?? '') ?? undefined,
   }
   const any = Object.values(current).some((x) => x !== undefined)
   return {

@@ -267,67 +267,89 @@ const PARTS: { n: number; key: Key; x: number; y: number; to: [number, number]; 
   { n: 14, key: 'parts.bb', x: 228, y: 360, to: [254, 336], adjust: false },
   { n: 15, key: 'parts.stays', x: 178, y: 345, to: [185, 318], adjust: false },
 ]
-const MEASURES: { l: 'A' | 'B' | 'C' | 'D' | 'E'; x: number; y: number }[] = [
-  { l: 'A', x: 258, y: 213 }, { l: 'B', x: 370, y: 261 }, { l: 'C', x: 320, y: 137 }, { l: 'D', x: 228, y: 85 }, { l: 'E', x: 519, y: 122 },
+type Letter = 'A' | 'B' | 'C' | 'D' | 'E'
+const MEASURES: { l: Letter; x: number; y: number; line: [number, number, number, number] }[] = [
+  { l: 'A', x: 258, y: 213, line: [273, 326, 208, 106] },
+  { l: 'B', x: 370, y: 261, line: [383, 330, 383, 151] },
+  { l: 'C', x: 320, y: 137, line: [260, 151, 383, 151] },
+  { l: 'D', x: 228, y: 85, line: [195, 96, 260, 96] },
+  { l: 'E', x: 519, y: 122, line: [500, 110, 500, 134] },
 ]
+/** A numbered part ('1'…'15') or a lettered measurement ('A'…'E'). */
+export type PartId = string
 
-export function PartsDiagram() {
+/** The side view alone; `active` lights one part or measurement and fades the rest. */
+export function PartsSvg({ active, label }: { active?: PartId; label: string }) {
+  const on = (id: string) => active === id
+  const dim = active ? 0.35 : 1
+  return (
+    <svg className="parts-svg" viewBox="20 70 560 345" role="img" aria-label={label}>
+      <g fill="none" stroke="var(--ghost)">
+        <circle cx="129" cy="308" r="107" strokeWidth="3" /><circle cx="449" cy="308" r="107" strokeWidth="3" />
+        <circle cx="129" cy="308" r="96" strokeWidth="1" /><circle cx="449" cy="308" r="96" strokeWidth="1" />
+        <circle cx="260" cy="330" r="28" strokeWidth="1.5" />
+      </g>
+      <g fill="none" stroke="var(--muted)" strokeWidth="5" strokeLinecap="round" opacity={active ? 0.6 : 1}>
+        <line x1="260" y1="330" x2="212" y2="167" /><line x1="212" y1="167" x2="383" y2="158" />
+        <line x1="260" y1="330" x2="397" y2="197" /><line x1="383" y1="151" x2="397" y2="197" />
+        <line x1="210" y1="176" x2="129" y2="308" /><line x1="260" y1="330" x2="129" y2="308" />
+        <path d="M397 197 Q 418 250 449 308" strokeWidth="4" />
+      </g>
+      <g fill="none" stroke="var(--accent)" strokeLinecap="round" opacity={active ? 0.75 : 1}>
+        <line x1="212" y1="167" x2="197" y2="114" strokeWidth={on('2') ? 7 : 4} />
+        <path d="M170 108 Q 200 104 226 109" strokeWidth={on('1') ? 9 : 6} />
+        <line x1="383" y1="151" x2="380" y2="141" strokeWidth={on('8') ? 12 : 9} />
+        <line x1="380" y1="138" x2="408" y2="134" strokeWidth={on('9') ? 8 : 5} />
+        <path d="M408 134 L 432 131 Q 444 131 443 146 Q 442 168 426 172" strokeWidth={on('10') || on('11') ? 7 : 4} />
+        <line x1="260" y1="330" x2="288" y2="378" strokeWidth={on('12') ? 8 : 5} />
+        <line x1="280" y1="380" x2="298" y2="380" strokeWidth={on('13') ? 9 : 6} />
+      </g>
+      <g fill="none" stroke="var(--ink)" strokeWidth="0.6" strokeDasharray="2 3" opacity={0.6 * dim}>
+        <line x1="260" y1="330" x2="260" y2="92" /><line x1="260" y1="330" x2="390" y2="330" />
+        <line x1="478" y1="110" x2="508" y2="110" /><line x1="478" y1="134" x2="508" y2="134" />
+      </g>
+      {MEASURES.map((m) => (
+        <line key={m.l} x1={m.line[0]} y1={m.line[1]} x2={m.line[2]} y2={m.line[3]}
+          stroke={on(m.l) ? 'var(--accent)' : 'var(--ink)'} strokeWidth={on(m.l) ? 2.5 : 1.2} strokeDasharray="5 4"
+          opacity={!active || on(m.l) ? 1 : dim} />
+      ))}
+      {PARTS.map((p) => {
+        const lit = on(String(p.n))
+        return (
+          <g key={p.n} opacity={!active || lit ? 1 : dim}>
+            <line x1={p.x} y1={p.y} x2={p.to[0]} y2={p.to[1]} stroke={lit ? 'var(--accent)' : 'var(--ghost)'} strokeWidth={lit ? 1.5 : 0.8} strokeDasharray="2 2" />
+            <circle cx={p.x} cy={p.y} r={lit ? 11 : 9} fill={lit ? 'var(--accent)' : 'var(--bg)'} stroke={p.adjust || lit ? 'var(--accent)' : 'var(--ghost)'} strokeWidth="1.2" />
+            <text x={p.x} y={p.y} fontSize="10" fontWeight={lit ? 700 : 400} textAnchor="middle" dominantBaseline="central" fill={lit ? 'var(--bg)' : 'var(--ink)'}>{p.n}</text>
+          </g>
+        )
+      })}
+      {MEASURES.map((m) => {
+        const lit = on(m.l)
+        return (
+          <g key={m.l} opacity={!active || lit ? 1 : dim}>
+            <rect x={m.x - 9} y={m.y - 8.5} width="18" height="17" rx="4" fill={lit ? 'var(--accent)' : 'var(--ink)'} />
+            <text x={m.x} y={m.y} fontSize="11" fontWeight="700" textAnchor="middle" dominantBaseline="central" fill="var(--bg)">{m.l}</text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+export function PartsDiagram({ active }: { active?: PartId }) {
   const t = useT()
   return (
     <section className="group parts">
       <h3>{t('parts.title')}</h3>
-      <svg className="parts-svg" viewBox="20 70 560 345" role="img" aria-label={t('parts.title')}>
-        <g fill="none" stroke="var(--ghost)">
-          <circle cx="129" cy="308" r="107" strokeWidth="3" /><circle cx="449" cy="308" r="107" strokeWidth="3" />
-          <circle cx="129" cy="308" r="96" strokeWidth="1" /><circle cx="449" cy="308" r="96" strokeWidth="1" />
-          <circle cx="260" cy="330" r="28" strokeWidth="1.5" />
-        </g>
-        <g fill="none" stroke="var(--muted)" strokeWidth="5" strokeLinecap="round">
-          <line x1="260" y1="330" x2="212" y2="167" /><line x1="212" y1="167" x2="383" y2="158" />
-          <line x1="260" y1="330" x2="397" y2="197" /><line x1="383" y1="151" x2="397" y2="197" />
-          <line x1="210" y1="176" x2="129" y2="308" /><line x1="260" y1="330" x2="129" y2="308" />
-          <path d="M397 197 Q 418 250 449 308" strokeWidth="4" />
-        </g>
-        <g fill="none" stroke="var(--accent)" strokeLinecap="round">
-          <line x1="212" y1="167" x2="197" y2="114" strokeWidth="4" />
-          <path d="M170 108 Q 200 104 226 109" strokeWidth="6" />
-          <line x1="383" y1="151" x2="380" y2="141" strokeWidth="9" />
-          <line x1="380" y1="138" x2="408" y2="134" strokeWidth="5" />
-          <path d="M408 134 L 432 131 Q 444 131 443 146 Q 442 168 426 172" strokeWidth="4" />
-          <line x1="260" y1="330" x2="288" y2="378" strokeWidth="5" />
-          <line x1="280" y1="380" x2="298" y2="380" strokeWidth="6" />
-        </g>
-        <g fill="none" stroke="var(--ink)" strokeWidth="1.2" strokeDasharray="5 4">
-          <line x1="273" y1="326" x2="208" y2="106" /><line x1="383" y1="330" x2="383" y2="151" />
-          <line x1="260" y1="151" x2="383" y2="151" /><line x1="195" y1="96" x2="260" y2="96" />
-          <line x1="500" y1="110" x2="500" y2="134" />
-        </g>
-        <g fill="none" stroke="var(--ink)" strokeWidth="0.6" strokeDasharray="2 3" opacity="0.6">
-          <line x1="260" y1="330" x2="260" y2="92" /><line x1="260" y1="330" x2="390" y2="330" />
-          <line x1="478" y1="110" x2="508" y2="110" /><line x1="478" y1="134" x2="508" y2="134" />
-        </g>
-        {PARTS.map((p) => (
-          <g key={p.n}>
-            <line x1={p.x} y1={p.y} x2={p.to[0]} y2={p.to[1]} stroke="var(--ghost)" strokeWidth="0.8" strokeDasharray="2 2" />
-            <circle cx={p.x} cy={p.y} r="9" fill="var(--bg)" stroke={p.adjust ? 'var(--accent)' : 'var(--ghost)'} strokeWidth="1.2" />
-            <text x={p.x} y={p.y} fontSize="10" textAnchor="middle" dominantBaseline="central" fill="var(--ink)">{p.n}</text>
-          </g>
-        ))}
-        {MEASURES.map((m) => (
-          <g key={m.l}>
-            <rect x={m.x - 9} y={m.y - 8.5} width="18" height="17" rx="4" fill="var(--ink)" />
-            <text x={m.x} y={m.y} fontSize="11" fontWeight="700" textAnchor="middle" dominantBaseline="central" fill="var(--bg)">{m.l}</text>
-          </g>
-        ))}
-      </svg>
+      <PartsSvg active={active} label={t('parts.title')} />
       <ol className="parts-list">
         {PARTS.map((p) => (
-          <li key={p.n} className={p.adjust ? 'adj' : ''}><b>{p.n}</b> {t(p.key)}</li>
+          <li key={p.n} className={`${p.adjust ? 'adj' : ''} ${active === String(p.n) ? 'lit' : ''}`}><b>{p.n}</b> {t(p.key)}</li>
         ))}
       </ol>
       <p className="parts-legend"><span className="adj-dot" /> {t('parts.adjust')}　<span className="frame-dot" /> {t('parts.frame')}</p>
       <ul className="parts-measures">
-        {MEASURES.map((m) => <li key={m.l}><b>{m.l}</b> {t(`parts.${m.l}` as Key)}</li>)}
+        {MEASURES.map((m) => <li key={m.l} className={active === m.l ? 'lit' : ''}><b>{m.l}</b> {t(`parts.${m.l}` as Key)}</li>)}
       </ul>
       <p className="coords-note">{t('parts.width')}</p>
     </section>

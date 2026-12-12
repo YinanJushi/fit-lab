@@ -32,6 +32,8 @@ export interface CurrentSetup {
   barReach?: number
   crankLength?: number
   saddleHeight?: number
+  /** setback of the seatpost on the bike now, so the rail figure is for that post */
+  seatpostSetback?: number
 }
 
 /**
@@ -104,6 +106,14 @@ export interface FitResult {
   saddleSetback: number // total rearward shift vs. frame seat-tube line (negative = forward)
   seatpostSetback: number // 0 / 20 / 25
   railOffset: number // rearward from rail centre (negative = forward)
+  /** true when seatpostSetback is the rider's own post, not one picked for them */
+  seatpostOwn: boolean
+  /** own post only: a post that brings the rail back in range, when theirs cannot */
+  seatpostSuggested: number | null
+  /** the crank the saddle height was worked out for */
+  crankUsed: number
+  /** true when the rider gave their crank length; false = REFERENCE_CRANK assumed */
+  crankGiven: boolean
   stemLength: number
   stemAngle: number
   spacers: number

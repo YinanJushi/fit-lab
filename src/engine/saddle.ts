@@ -45,9 +45,15 @@ export interface SaddlePosition {
   seatpostSetback: number
   railOffset: number
   railOutOfRange: boolean
+  seatpostOwn: boolean
+  seatpostSuggested: number | null
 }
 
-export function saddlePosition(height: number, targetSta: number, frameSta: number): SaddlePosition {
+/**
+ * Where the saddle goes on its rails. With the rider's own post the rail figure is for that post
+ * (setback = post + rail); without it, the post that leaves the least rail adjustment is picked.
+ */
+export function saddlePosition(height: number, targetSta: number, frameSta: number, ownPost?: number): SaddlePosition {
   const target = saddlePoint(height, targetSta)
   const onFrame = saddlePoint(height, frameSta)
   const setback = onFrame.x - target.x // moving back = more negative x
@@ -56,12 +62,16 @@ export function saddlePosition(height: number, targetSta: number, frameSta: numb
   for (const post of SEATPOST_SETBACKS) {
     if (Math.abs(setback - post) < Math.abs(setback - best)) best = post
   }
-  const rail = setback - best
+  const post = ownPost ?? best
+  const rail = setback - post
+  const out = Math.abs(rail) > RAIL_RANGE
   return {
     point: target,
     setback,
-    seatpostSetback: best,
+    seatpostSetback: post,
     railOffset: rail,
-    railOutOfRange: Math.abs(rail) > RAIL_RANGE,
+    railOutOfRange: out,
+    seatpostOwn: ownPost !== undefined,
+    seatpostSuggested: ownPost !== undefined && out && best !== ownPost ? best : null,
   }
 }
