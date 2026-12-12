@@ -108,6 +108,10 @@ export function Result({
   /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown.
    *  An owner always gets the closest set-up their own bike allows. */
   const hideStem = misfit && !r.reachable && !owner
+  /** An owner's result that needs the cockpit at its limits is more likely a model error than a
+   *  reason to buy parts, so the cockpit figures are withheld and they keep what they have. */
+  const ownLimit = owner && (misfit || Math.abs(r.stemAngle) >= 17)
+  const cockpitHidden = hideStem || ownLimit
   const fc = r.frameChange
   const parts = [
     Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
@@ -160,10 +164,10 @@ export function Result({
               <p>{t(warnKey(w.code), lenParams(w, u))}</p>
             </div>
           ))}
-          {misfit && owner && r.reachable && (
+          {ownLimit && r.reachable && (
             <div className="warning" role="note">
               <span className="warn-icon" aria-hidden="true">!</span>
-              <p>{t('warn.own_edge', { parts: parts || t('fc.none') })}</p>
+              <p>{t('warn.own_keep', { parts: parts || t('fc.none') })}</p>
             </div>
           )}
           {owner && !r.reachable && (
@@ -270,9 +274,10 @@ export function Result({
       </Group>
 
       <Group title={t('result.cockpit')}>
-        <Row part="9" k={t('r.stem')} v={hideStem ? t('r.changeSize') : u.len(r.stemLength) + (misfit ? ` (${t('r.atLimit')})` : '')} />
-        <Row part="9" k={t('r.stemAngle')} v={hideStem ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
-        <Row part="8" k={t('r.spacers')} v={hideStem ? '—' : u.len(r.spacers)} />
+        <Row part="9" k={t('r.stem')} v={ownLimit ? t('r.keep') : hideStem ? t('r.changeSize') : u.len(r.stemLength) + (misfit ? ` (${t('r.atLimit')})` : '')} />
+        <Row part="9" k={t('r.stemAngle')} v={ownLimit ? t('r.keep') : hideStem ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
+        <Row part="8" k={t('r.spacers')} v={ownLimit ? t('r.keep') : hideStem ? '—' : u.len(r.spacers)} />
+        {ownLimit && <p className="coords-note">{t('r.keep.d')}</p>}
       </Group>
 
       <Group title={t('result.other')}>
@@ -287,7 +292,7 @@ export function Result({
         <Row part="E" k={t('r.drop')} v={u.len(r.drop)} />
       </Group>
 
-      <ProReport input={input} result={r} cockpitShown={!hideStem} />
+      <ProReport input={input} result={r} cockpitShown={!cockpitHidden} />
 
       <Group title={t('result.tires')}>
         <div className="tire-card">
@@ -342,7 +347,7 @@ export function Result({
         ))}
       </ul>
       </div>
-      <Report input={input} result={r} bikeName={bikeName} size={size} owner={owner} />
+      <Report input={input} result={r} bikeName={bikeName} size={size} cockpitShown={!cockpitHidden} />
     </div>
     </LitContext.Provider>
   )

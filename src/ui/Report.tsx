@@ -9,8 +9,8 @@ import { useUnits } from './units'
 
 const PRO_COCKPIT = ['handlebarReach', 'handlebarDrop', 'gripReach', 'gripDrop', 'bbToGrip', 'barStackReach']
 
-export function Report({ input, result: r, bikeName, size, owner = true }: { input: FitInput; result: FitResult; bikeName: string; size?: string; owner?: boolean }) {
-  const shown = r.reachable || owner
+export function Report({ input, result: r, bikeName, size, cockpitShown }: { input: FitInput; result: FitResult; bikeName: string; size?: string; cockpitShown: boolean }) {
+  const shown = cockpitShown
   const t = useT()
   const u = useUnits()
   const { list } = useHistory()
@@ -21,7 +21,7 @@ export function Report({ input, result: r, bikeName, size, owner = true }: { inp
     ['r.saddleHeight', u.len(r.saddleHeight)],
     ['r.rail', (() => { const v = Math.round(r.railOffset); return v === 0 ? t('r.rail.mid') : t(v > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(v)) }) })() + ' · ' + t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })],
     ['r.setback.check', t(r.saddleSetback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(Math.round(r.saddleSetback))) })],
-    ['r.stem', !shown ? t('r.changeSize') : `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
+    ['r.stem', !shown ? t('r.keepOrChange') : `${u.len(r.stemLength)}, ${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`],
     ['r.spacers', !shown ? '—' : u.len(r.spacers)],
     ['r.barWidth', u.len(r.barWidth)],
     ['r.crank.yours', r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })],

@@ -331,8 +331,10 @@ describe('pro fit report terms', () => {
     expect(Math.abs(v('bbToGrip') - pair('barStackReach')[1] - 75 - 25)).toBeLessThanOrEqual(1)
     expect(v('barReach')).toBe(75)
     expect(pair('frameStackReach')).toEqual([frame.stack, frame.reach])
-    // a bar below the saddle reads negative, as in the reports
-    expect(v('handlebarDrop')).toBeLessThan(0)
+    // drop runs to the bar top (centre + 16 mm), minus = bar below the saddle, as in the reports
+    expect(Math.abs(v('handlebarDrop') - (r.geometry.stemClamp.y + 16 - r.geometry.saddle.y))).toBeLessThanOrEqual(0.5)
+    // hood lines stay estimates even with everything given: the hand position on the hoods is modelled
+    for (const k of ['gripReach', 'gripDrop', 'bbToGrip']) expect(rep.rows.find((x) => x.key === k)!.status).toBe('estimated')
   })
 
   it('marks the nose-based lines as estimates when the saddle is not given', async () => {

@@ -55,7 +55,15 @@ The result page also lists its numbers in the terms a pro fit report uses (Retü
 | Saddle angle: start level, slight nose-down with low-back pain | B | Salai M et al. 1999, *Br J Sports Med* (see post-ride feedback above). Shown as a reference, not calculated |
 | Hood angle | — | Preference only; the page explains how it is measured and gives no number |
 
-The bar-centre point is the stem clamp; reports measure to the bar top, about one bar radius (~16 mm) higher, so a report's handlebar drop can read ~1–2 cm less than this page's.
+Handlebar drop is measured to the bar top, as the reports do: bar centre at the stem + 16 mm (half a 31.8 mm clamp, `BAR_TOP`, S). The hand position on the hoods (`HOOD_FORWARD` 25 mm ahead of where the hoods attach, `HOOD_UP` 30 mm) is modelled, so grip reach, grip drop and BB-to-grip reach are always marked as estimates. Bar reach ends at the hood clamp and the hand rests on the lever body ahead of it, so the two are not double-counted, but the 25 mm has not been checked against real reports yet.
+
+### Known issue: awaiting calibration data
+
+Not tuned further until there is a calibration set (pro fit reports plus makers' stock stem, angle and spacer per size), because each fix to one example has moved others:
+
+- With flexibility 0–2 the race goal lands at the top of its torso band (44.5–45°, ~5 cm drop) because the flexibility drop cap binds first, so race comes out close to endurance. Race stems run short (80–100 mm for 175 cm on a 56 where makers fit 100–120) and the size finder leans to the smallest sizes for race.
+- Comfort on race frames often finds no size within range for 165–175 cm riders.
+- Until then, an owner whose result needs the cockpit at its limits is told to keep their stem and spacers; only saddle, crank and bar-width figures are shown.
 
 ## Modelling simplifications (stated, not tuned)
 

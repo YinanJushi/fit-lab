@@ -1,4 +1,4 @@
-import { DEFAULT_BAR_REACH, SADDLE_LENGTHS } from './constants'
+import { BAR_TOP, DEFAULT_BAR_REACH, SADDLE_LENGTHS } from './constants'
 import type { FitInput, FitResult, Point } from './types'
 
 /**
@@ -49,18 +49,22 @@ export function proReport(input: FitInput, r: FitResult): { rows: ProRow[]; pts:
   const bb = { x: 0, y: 0 }
   const headTop = g.headTop
   const est = saddleGiven ? 'calc' : 'estimated'
+  // where the hand sits on the hoods is modelled (HOOD_FORWARD / HOOD_UP), so hood lines are always estimates
+  const hood = 'estimated'
+  const barTop = { x: bar.x, y: bar.y + BAR_TOP }
   const rows: ProRow[] = [
     { key: 'saddleHeight', value: r.saddleHeight, unit: 'mm', status: 'calc', from: bb, to: saddle, dir: 'd' },
     { key: 'saddleSetback', value: nose.x, unit: 'mm', status: est, from: bb, to: nose, dir: 'h' },
     { key: 'effSta', value: r.kopsSta, unit: 'deg', status: 'calc', from: bb, to: saddle, dir: 'angle' },
     { key: 'saddleAngle', value: 0, unit: 'deg', status: 'reference', dir: 'angle' },
     { key: 'handlebarReach', value: bar.x - nose.x, unit: 'mm', status: est, from: nose, to: bar, dir: 'h' },
-    { key: 'handlebarDrop', value: bar.y - saddle.y, unit: 'mm', status: 'calc', from: saddle, to: bar, dir: 'v' },
-    { key: 'gripReach', value: hands.x - nose.x, unit: 'mm', status: est, from: nose, to: hands, dir: 'h' },
-    { key: 'gripDrop', value: hands.y - saddle.y, unit: 'mm', status: barGiven ? 'calc' : 'estimated', from: saddle, to: hands, dir: 'v' },
+    // to the bar top, as the reports measure it
+    { key: 'handlebarDrop', value: barTop.y - saddle.y, unit: 'mm', status: 'calc', from: saddle, to: barTop, dir: 'v' },
+    { key: 'gripReach', value: hands.x - nose.x, unit: 'mm', status: hood, from: nose, to: hands, dir: 'h' },
+    { key: 'gripDrop', value: hands.y - saddle.y, unit: 'mm', status: hood, from: saddle, to: hands, dir: 'v' },
     { key: 'barReach', value: barReach, unit: 'mm', status: barGiven ? 'calc' : 'estimated', from: bar, to: { x: bar.x + barReach, y: bar.y }, dir: 'h' },
     { key: 'gripWidth', value: r.barWidth, unit: 'mm', status: 'calc', dir: 'h' },
-    { key: 'bbToGrip', value: hands.x, unit: 'mm', status: barGiven ? 'calc' : 'estimated', from: bb, to: hands, dir: 'h' },
+    { key: 'bbToGrip', value: hands.x, unit: 'mm', status: hood, from: bb, to: hands, dir: 'h' },
     { key: 'barStackReach', value: [bar.y, bar.x], unit: 'mm', status: 'calc', from: bb, to: bar, dir: 'box' },
     { key: 'frameStackReach', value: [input.frame.stack, input.frame.reach], unit: 'mm', status: 'calc', from: bb, to: headTop, dir: 'box' },
     { key: 'gripAngle', value: null, unit: 'deg', status: 'reference', dir: 'angle' },

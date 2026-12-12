@@ -35,6 +35,7 @@ export function ProReport({ input, result, cockpitShown }: { input: FitInput; re
   return (
     <section className="group pro-report">
       <h3>{t('pro.title')}</h3>
+      <p className="pro-model" role="note">{t('pro.model')}</p>
       <p className="coords-note">{t('pro.sub')}</p>
       <ul className="pro-rows">
         {rows.map((row) => (

@@ -875,3 +875,4 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 .pro-text { min-width: 0; }
 .pro-name { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .pro-row { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; } .pro-icon { width: 76px; } }
+.pro-model { margin: 6px 0 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 0.88rem; }

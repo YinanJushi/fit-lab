@@ -64,6 +64,8 @@ export const DEFAULT_BAR_REACH = 80
 /** Saddle length (mm) for placing the nose, which pro fit reports measure reach and setback to.
  *  S (common products: classic road saddles ~270–280 mm, short-nose saddles ~240–250 mm). */
 export const SADDLE_LENGTHS = { regular: 275, short: 245 } as const
+/** Bar centre to bar top: half a 31.8 mm clamp diameter. Pro reports measure drop to the bar top. S */
+export const BAR_TOP = 16
 /** Where a hand on the hoods sits relative to the bar's reach point: forward along the lever
  *  body and up on top of it (mm). S (fitters report riders sit ~25 mm ahead of the bar on the
  *  hoods and that hood placement alone moves reach ~20 mm; cross-checked against the 100–110 mm
