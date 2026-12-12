@@ -200,7 +200,7 @@ export function SaveBike({ form, set }: { form: Form; set: (p: Partial<Form>) =>
 }
 
 /** Crank and seatpost on the bike now: saddle height and the rail figure are worked out for them. */
-export function PartsNow({ form, set }: { form: Form; set: (p: Partial<Form>) => void }) {
+export function PartsNow({ form, set, title }: { form: Form; set: (p: Partial<Form>) => void; title?: string }) {
   const t = useT()
   const u = useUnits()
   const crank = form.crank ?? ''
@@ -210,7 +210,7 @@ export function PartsNow({ form, set }: { form: Form; set: (p: Partial<Form>) =>
   const bar = form.cur.barReach ?? ''
   return (
     <section className="parts-now">
-      <h3>{t('now.title')}</h3>
+      <h3>{title ?? t('now.title')}</h3>
       <div className="now-row">
         <span className="lbl">{t('now.crank')}</span>
         <div className="chips" role="group" aria-label={t('now.crank')}>

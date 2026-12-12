@@ -57,6 +57,10 @@ The result page also lists its numbers in the terms a pro fit report uses (Retü
 
 Handlebar drop is measured to the bar top, as the reports do: bar centre at the stem + 16 mm (half a 31.8 mm clamp, `BAR_TOP`, S). The hand position on the hoods (`HOOD_FORWARD` 25 mm ahead of where the hoods attach, `HOOD_UP` 30 mm) is modelled, so grip reach, grip drop and BB-to-grip reach are always marked as estimates. Bar reach ends at the hood clamp and the hand rests on the lever body ahead of it, so the two are not double-counted, but the 25 mm has not been checked against real reports yet.
 
+### Moving a pro fit report to another bike
+
+`transfer.ts` takes four numbers from a measured fit (saddle height, saddle setback to the nose, handlebar stack and reach to the bar centre) and the new frame, and keeps the saddle and bar centre in the same place relative to the BB. It uses no body model, only geometry already in the app: the saddle sits on the line from the BB at the report's angle (nose → centre by half the saddle length, S), the seatpost and rail split is the same as elsewhere, and the stem, angle and spacers come from the same cockpit solver aimed at the report's bar centre (1 mm tie tolerance instead of the usual comfort preferences). Two corrections, both plain geometry: a different crank changes saddle height by the crank difference (as in the LeMond saddle formula), and a bar with different reach moves the bar centre by the difference so the hoods stay put. A round-trip test turns a fit into report numbers and moves them back onto the same frame, landing within 3 mm.
+
 ### Known issue: awaiting calibration data
 
 Not tuned further until there is a calibration set (pro fit reports plus makers' stock stem, angle and spacer per size), because each fix to one example has moved others:

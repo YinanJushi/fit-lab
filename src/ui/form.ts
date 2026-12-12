@@ -30,6 +30,9 @@ export const CRANK_PICKS = [165, 170, 172.5, 175]
 export const POST_PICKS = [0, 15, 20, 25]
 export const BAR_REACH_PICKS = [70, 75, 80, 85]
 export type SaddleType = '' | 'regular' | 'short'
+export type ReportKey = 'saddleHeight' | 'saddleSetback' | 'barStack' | 'barReach' | 'crank' | 'handlebarReach'
+export const REPORT_FIELDS: ReportKey[] = ['saddleHeight', 'saddleSetback', 'barStack', 'barReach']
+export const REPORT_OPTIONAL: ReportKey[] = ['crank', 'handlebarReach']
 export const isAngle = (k: FieldKey) => k === 'hta' || k === 'sta'
 
 export interface CustomBike {
@@ -84,6 +87,8 @@ export interface Form {
   post?: string
   /** saddle on the bike now ('' = not known, a regular one is assumed) */
   saddle?: SaddleType
+  /** pro-report path: numbers from a measured fit, mm (strings as typed) */
+  report?: Partial<Record<ReportKey, string>>
   customBikes: CustomBike[]
   adapt: AdaptForm
 }

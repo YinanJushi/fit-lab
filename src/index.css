@@ -876,3 +876,12 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 .pro-name { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 520px) { .pro-row { grid-template-columns: 76px minmax(0, 1fr); gap: 10px; } .pro-icon { width: 76px; } }
 .pro-model { margin: 6px 0 8px; padding: 8px 10px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 0.88rem; }
+
+/* pro-report transfer */
+.transfer .group { margin-top: 18px; }
+.tr-en { display: block; font-weight: 400; color: var(--muted); font-size: 0.78rem; }
+.transfer .field small.muted { display: block; grid-column: 1 / -1; margin-top: 2px; }
+.tr-frame { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; margin-top: 10px; }
+@media (max-width: 520px) { .tr-frame { grid-template-columns: 1fr; } }
+.tr-match { margin: 10px 0; font-weight: 600; color: var(--ink); }
+.tr-result .parts-svg { max-width: 360px; margin: 6px auto; }

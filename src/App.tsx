@@ -16,6 +16,7 @@ import {
 import { Result, Shop } from './ui/Result'
 import { MyFits } from './ui/MyFits'
 import { QuickPhoto } from './ui/QuickPhoto'
+import { Transfer } from './ui/Transfer'
 import type { PoseMeasurements } from './engine/bodyFromPose'
 
 const CameraMeasure = lazy(() => import('./ui/CameraMeasure'))
@@ -51,6 +52,9 @@ export default function App() {
   const [camOpen, setCamOpen] = useState(false)
   /** photo-first path: skips the body and frame steps */
   const [quick, setQuick] = useState(false)
+  /** pro-report path: move a measured fit onto another bike, no body measurements */
+  const [transfer, setTransfer] = useState(false)
+  const side = quick || transfer
   const t = useMemo(() => makeT(form.lang), [form.lang])
   const units = useMemo(() => makeUnits(form.units, t(form.units === 'in' ? 'unit.in' : 'unit.mm')), [form.units, t])
 
@@ -61,7 +65,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = form.lang === 'zh' ? 'zh-CN' : 'en'
     window.scrollTo(0, 0)
-  }, [form.lang, form.step, quick])
+  }, [form.lang, form.step, quick, transfer])
 
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
   const go = (step: number) => set({ step })
@@ -111,7 +115,7 @@ export default function App() {
           </span>
         </header>
 
-        {step > 0 && !quick && (
+        {step > 0 && !side && (
           <nav className="progress" aria-label={t('step.of', { n: step, total: STEPS.length })}>
             <div className="bar"><div style={{ width: `${(step / STEPS.length) * 100}%` }} /></div>
             <p>
@@ -121,7 +125,8 @@ export default function App() {
           </nav>
         )}
 
-        <main className="screen" key={quick ? 'quick' : step}>
+        <main className="screen" key={quick ? 'quick' : transfer ? 'transfer' : step}>
+          {transfer && <Transfer form={form} set={set} />}
           {quick && (
             <QuickPhoto
               height={form.v.height}
@@ -134,7 +139,7 @@ export default function App() {
               sample={DEMO}
             />
           )}
-          {!quick && step === 0 && (
+          {!side && step === 0 && (
             <section className="intro">
               <div className="hero">
                 <p className="kicker">{t('hero.kicker')}</p>
@@ -156,6 +161,10 @@ export default function App() {
                 <strong>{t('quick.cta')}</strong>
                 <span>{t('quick.cta.d')}</span>
               </button>
+              <button className="quick-cta" onClick={() => setTransfer(true)}>
+                <strong>{t('tr.cta')}</strong>
+                <span>{t('tr.cta.d')}</span>
+              </button>
               <h2 className="how-title">{t('how.title')}</h2>
               <ol className="how">
                 {[1, 2, 3].map((n) => (
@@ -170,7 +179,7 @@ export default function App() {
             </section>
           )}
 
-          {!quick && step === 1 && (
+          {!side && step === 1 && (
             <FieldsStep
               form={form} set={set} keys={BODY_FIELDS} focus={focus} setFocus={setFocus}
               visual={<BodyDiagram active={focus ?? 'height'} />} tip
@@ -185,7 +194,7 @@ export default function App() {
             />
           )}
 
-          {!quick && step === 2 && (
+          {!side && step === 2 && (
             <section>
               <h2>{t('flex.title')}</h2>
               <p className="muted">{t('flex.how')}</p>
@@ -201,7 +210,7 @@ export default function App() {
             </section>
           )}
 
-          {!quick && step === 3 && (
+          {!side && step === 3 && (
             <section>
               <h2>{t('goal.title')}</h2>
               <div className="choices">
@@ -218,7 +227,7 @@ export default function App() {
             </section>
           )}
 
-          {!quick && step === 4 && (
+          {!side && step === 4 && (
             <section className="owns-step">
               <h2>{t('owns.title')}</h2>
               <div className="choices owns">
@@ -236,7 +245,7 @@ export default function App() {
               </div>
             </section>
           )}
-          {!quick && step === 4 && owns === false && (
+          {!side && step === 4 && owns === false && (
             <section className="picker">
               <p className="muted">{t('owns.type')}</p>
               <div className="chips" role="group">
@@ -249,7 +258,7 @@ export default function App() {
               </div>
             </section>
           )}
-          {!quick && step === 4 && owns === true && (
+          {!side && step === 4 && owns === true && (
             <div className="frame-step">
               <BikePicker form={form} set={set} />
               <div className="frame-fields">
@@ -280,10 +289,10 @@ export default function App() {
             </div>
           )}
 
-          {!quick && step === 5 && owns === false && !input && (rider ? (
+          {!side && step === 5 && owns === false && !input && (rider ? (
             <Shop rider={rider} kind={form.bike.type} onPick={pickBike} />
           ) : <p>{t('err.empty')}</p>)}
-          {!quick && step === 5 && (owns !== false || input) && (input ? (
+          {!side && step === 5 && (owns !== false || input) && (input ? (
             <Result
               owner={owns !== false}
               onUnpick={owns === false ? unpickBike : undefined}
@@ -300,12 +309,12 @@ export default function App() {
         </main>
 
         <div className="bottom">
-        {quick && (
+        {side && (
           <div className="actions">
-            <button className="secondary" onClick={() => setQuick(false)}>{t('back')}</button>
+            <button className="secondary" onClick={() => { setQuick(false); setTransfer(false) }}>{t('back')}</button>
           </div>
         )}
-        {step > 0 && !quick && (
+        {step > 0 && !side && (
           <div className="actions">
             <button className="secondary" onClick={() => go(step - 1)}>{t('back')}</button>
             {step < STEPS.length ? (
