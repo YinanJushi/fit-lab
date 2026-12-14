@@ -69,19 +69,22 @@ export function computeFit(input: FitInput): FitResult {
 
   // 3. target hands
   const pose = riderPose(body, goal, saddle.point, crankUsed, adapt)
-  if (pose.dropCapped) warnings.push({ code: 'drop_capped', params: { torsoAngle: pose.torsoAngle, drop: pose.drop } })
-  if (pose.flexibilityLimited) {
+  // a comfortable bike the rider already has sets the hands; the body model only draws the rider
+  const hands = input.handsTarget ?? pose.hands
+  const fromBody = input.handsTarget === undefined
+  if (fromBody && pose.dropCapped) warnings.push({ code: 'drop_capped', params: { torsoAngle: pose.torsoAngle, drop: pose.drop } })
+  if (fromBody && pose.flexibilityLimited) {
     warnings.push({ code: 'flexibility_limited', params: { torsoAngle: pose.torsoAngle, drop: pose.drop } })
   }
 
   // 4. cockpit solve
   const barReach = current?.barReach ?? DEFAULT_BAR_REACH
-  const sol = solveCockpit(pose.hands, frame, barReach, undefined, PROFILES[goal])
+  const sol = solveCockpit(hands, frame, barReach, undefined, PROFILES[goal])
   const frameMismatch = classifyMismatch(sol)
   // the frame warning is built in the UI from frameChange, which says which way stack and reach are off
 
-  if (pose.hipLimited) warnings.push({ code: 'hip_angle_limited', params: { torsoAngle: pose.torsoAngle } })
-  if (pose.adaptRaised) warnings.push({ code: 'adapt_upright', params: { torsoAngle: pose.torsoAngle } })
+  if (fromBody && pose.hipLimited) warnings.push({ code: 'hip_angle_limited', params: { torsoAngle: pose.torsoAngle } })
+  if (fromBody && pose.adaptRaised) warnings.push({ code: 'adapt_upright', params: { torsoAngle: pose.torsoAngle } })
 
   // 5. other
   notes.push('crank_reference_only')
@@ -111,10 +114,10 @@ export function computeFit(input: FitInput): FitResult {
     crankLength,
     frameMismatch,
     cockpitError: Math.round(sol.error * 10) / 10,
-    frameChange: frameChangeFor(pose.hands, frame, barReach, PROFILES[goal]),
+    frameChange: frameChangeFor(hands, frame, barReach, PROFILES[goal]),
     coords: {
       saddle: { x: Math.round(saddle.point.x), y: Math.round(saddle.point.y) },
-      hands: { x: Math.round(pose.hands.x), y: Math.round(pose.hands.y) },
+      hands: { x: Math.round(hands.x), y: Math.round(hands.y) },
       // bar centre at the stem clamp of the recommended cockpit: the point fitters copy between bikes
       bar: (() => { const c = stemClampPoint(frame, sol); return { x: Math.round(c.x), y: Math.round(c.y) } })(),
     },
@@ -132,7 +135,7 @@ export function computeFit(input: FitInput): FitResult {
       saddle: saddle.point,
       hip: pose.hip,
       shoulder: pose.shoulder,
-      targetHands: pose.hands,
+      targetHands: hands,
       hands: handPosition(frame, sol, barReach),
       stemClamp: stemClampPoint(frame, sol),
       headTop: headTop(frame),

@@ -6,6 +6,7 @@ import type { FitInput, FitResult, WarningCode } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { PartsDiagram, PartsSvg, ResultDiagram, type PartId } from './Diagrams'
 import { BikeFinder, ShareBar, SizeTable } from './Extras'
+import { ReferenceBike } from './ReferenceBike'
 import { evaluateSizes } from '../engine/sizes'
 import { LEMOND_FACTOR } from '../engine/constants'
 import { useUnits } from './units'
@@ -71,8 +72,10 @@ function CountUp({ value, digits }: { value: number; digits: number }) {
 }
 
 export function Result({
-  input, kind, maxTire, bike, size, onPick, form, onOpen, owner = true, onUnpick,
+  input, kind, maxTire, bike, size, onPick, form, set, onOpen, owner = true, onUnpick,
 }: {
+  /** shoppers: edit the reference bike */
+  set?: (p: Partial<Form>) => void
   /** true: they ride this bike, so only say how to set it up; false: they are choosing one */
   owner?: boolean
   /** shopping only: go back to the list of bikes */
@@ -185,7 +188,7 @@ export function Result({
               <span className="warn-icon" aria-hidden="true">!</span>
               <p>
                 {t('warn.frame_edge')}{parts ? ' ' + t('warn.frame_edge.parts', { parts }) : ''}
-                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) }) + ' ' + t('sizes.calib')}
+                {sizeTip && bike && !sizeTip.none && ' ' + t('warn.size_tip', { model: `${bike.brand} ${bike.model}`, size: sizeTip.size, stem: u.len(sizeTip.stem), stack: u.len(sizeTip.stack), reach: u.len(sizeTip.reach) }) + ' ' + t(input.handsTarget ? 'sizes.fromRef' : 'sizes.calib')}
               </p>
             </div>
           )}
@@ -274,6 +277,24 @@ export function Result({
           {onUnpick && <button className="secondary" onClick={onUnpick}>{t('shop.back')}</button>}
         </section>
       )}
+      {!owner && bike && (
+        <section className="group shop-list">
+          <h3>{t('shop.list')}</h3>
+          <p className="muted small">{t('shop.list.d')}</p>
+          <div className="rows">
+            <div className="row"><span className="k">{t('bike.size')}</span><span className="v">{sizeLabel(size ?? '')}</span></div>
+            <div className="row"><span className="k">{t('r.saddleHeight')}</span><span className="v">{u.len(r.saddleHeight)}</span></div>
+            <div className="row"><span className="k">{t('r.stem')}</span><span className="v">{cockpitHidden ? t('shop.list.nofit') : u.len(r.stemLength)}</span></div>
+            {!cockpitHidden && <div className="row"><span className="k">{t('r.stemAngle')}</span><span className="v">{r.stemAngle > 0 ? '+' : ''}{r.stemAngle}°</span></div>}
+            {!cockpitHidden && <div className="row"><span className="k">{t('r.spacers')}</span><span className="v">{u.len(r.spacers)}</span></div>}
+            <div className="row"><span className="k">{t('r.barWidth')}</span><span className="v">{u.len(r.barWidth)}</span></div>
+            <div className="row"><span className="k">{t('r.crank.ref')}</span><span className="v">{u.len(r.crankLength)}</span></div>
+          </div>
+          <p className="coords-note">{t(input.handsTarget ? 'shop.list.ref' : 'shop.list.model')}</p>
+          {bike.source && <p className="muted small"><a href={bike.source} target="_blank" rel="noreferrer">{t('sizes.maker')}</a></p>}
+        </section>
+      )}
+      {!owner && bike && set && <ReferenceBike form={form} set={set} />}
       {!owner && bike && <SizeTable bike={bike} rider={rider} />}
       <Group title={t('result.saddle')}>
         <Row part="A" k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
@@ -389,7 +410,7 @@ export function Result({
 const REFERENCE_FRAME = { stack: 560, reach: 385, hta: 73, sta: 73.5 }
 
 /** No bike yet: the frame-free numbers first, then the bikes and sizes that fit. */
-export function Shop({ rider, kind, onPick }: { rider: Omit<FitInput, 'frame'>; kind: BikeKind; onPick: (bike: Bike, size: BikeSize) => void }) {
+export function Shop({ rider, kind, onPick, form, set }: { rider: Omit<FitInput, 'frame'>; kind: BikeKind; onPick: (bike: Bike, size: BikeSize) => void; form: Form; set: (p: Partial<Form>) => void }) {
   const t = useT()
   const u = useUnits()
   const r = useMemo(() => computeFit({ ...rider, frame: REFERENCE_FRAME }), [rider])
@@ -414,6 +435,7 @@ export function Shop({ rider, kind, onPick }: { rider: Omit<FitInput, 'frame'>; 
         <PartsDiagram />
       </div>
       <div className="result-side">
+        <ReferenceBike form={form} set={set} />
         <BikeFinder rider={rider} kind={kind} onPick={onPick} auto />
         <Symptoms />
         <Sources />

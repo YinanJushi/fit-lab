@@ -1,5 +1,6 @@
-import type { Adaptations, FitInput, Flexibility, Goal } from '../engine/types'
+import type { Adaptations, FitInput, Flexibility, Goal, Point } from '../engine/types'
 import { SADDLE_LENGTHS } from '../engine/constants'
+import { referenceHands } from '../engine/sizes'
 import type { BikeType } from '../data/bikes'
 import type { Units } from './units'
 import type { Key } from '../i18n'
@@ -43,6 +44,39 @@ export interface CustomBike {
   reach: number
   hta: number
   sta: number
+}
+
+/** A bike the shopper already rides comfortably, used to size the new one (strings as typed). */
+export interface RefForm {
+  on: boolean
+  type: BikeType
+  brand: string
+  model: string
+  year?: number
+  size: string
+  stack: string
+  reach: string
+  hta: string
+  sta: string
+  stem: string
+  angle: string
+  spacers: string
+}
+
+export const EMPTY_REF: RefForm = {
+  on: false, type: 'road', brand: '', model: '', size: '', stack: '', reach: '', hta: '', sta: '', stem: '', angle: '', spacers: '',
+}
+
+/** Hands on the reference bike, or null when it is off or not filled in. Shoppers only. */
+export function refHands(f: Form): Point | null {
+  const r = f.ref
+  if (!r?.on || ownsBike(f) !== false) return null
+  const v = [r.stack, r.reach, r.hta, r.sta, r.stem, r.angle, r.spacers].map(num)
+  if (v.some((x) => x === null)) return null
+  const [stack, reach, hta, sta, stemLength, stemAngle, spacers] = v as number[]
+  if (stack <= 0 || reach <= 0 || hta <= 0 || hta >= 90 || sta <= 0 || sta >= 90 || stemLength <= 0 || spacers < 0) return null
+  // shoppers' input leaves the bar at its default reach, so the same bar is assumed on both bikes
+  return referenceHands({ stack, reach, hta, sta }, { stemLength, stemAngle, spacers })
 }
 
 export interface AdaptForm {
@@ -93,6 +127,8 @@ export interface Form {
   reportSaddle?: SaddleType
   customBikes: CustomBike[]
   adapt: AdaptForm
+  /** shoppers: a bike they already find comfortable */
+  ref?: RefForm
 }
 
 const blank = <K extends string>(keys: K[]) => Object.fromEntries(keys.map((k) => [k, ''])) as Record<K, string>
@@ -161,6 +197,7 @@ export function toRider(f: Form): Omit<FitInput, 'frame'> | null {
     body: { height: g('height')!, inseam: g('inseam')!, torso: g('torso')!, arm: g('arm')!, shoulderWidth: g('shoulderWidth')!, flexibility: f.flex },
     goal: f.goal,
     adapt: adaptFrom(f.adapt ?? EMPTY_ADAPT),
+    handsTarget: refHands(f) ?? undefined,
   }
 }
 
@@ -187,6 +224,7 @@ export function toInput(f: Form): FitInput | null {
     frame: { stack, reach, hta, sta },
     current: any ? current : undefined,
     adapt: adaptFrom(f.adapt ?? EMPTY_ADAPT),
+    handsTarget: refHands(f) ?? undefined,
   }
 }
 

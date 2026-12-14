@@ -291,7 +291,7 @@ export default function App() {
           )}
 
           {!side && step === 5 && owns === false && !input && (rider ? (
-            <Shop rider={rider} kind={form.bike.type} onPick={pickBike} />
+            <Shop rider={rider} kind={form.bike.type} onPick={pickBike} form={form} set={set} />
           ) : <p>{t('err.empty')}</p>)}
           {!side && step === 5 && (owns !== false || input) && (input ? (
             <Result
@@ -304,6 +304,7 @@ export default function App() {
               size={form.bike.size}
               onPick={pickBike}
               form={form}
+              set={set}
               onOpen={(f) => setForm({ ...f, lang: form.lang, units: form.units, step: 5 })}
             />
           ) : <p>{t('err.empty')}</p>)}

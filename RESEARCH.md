@@ -42,6 +42,12 @@ Before this check the model was tuned to one saved example whose arm was short (
 
 `calibration.test.ts` checks the ranking against Giant's height charts: for Defy (endurance) and TCR (race), flexibility 1 and 2, a rider at the middle of each size's height range is sent to that size or a neighbour. Race shoulder angle 87.5° (inside the 80–100° band) was chosen with this check and puts TCR stems within 10 mm of stock; with 90° the race goal sent riders one or two sizes up.
 
+### Sizing from a bike the rider already finds comfortable
+
+`referenceHands` (sizes.ts) puts the hands where they are on the shopper's comfortable bike (that frame's stack, reach and head angle with its stem, stem angle and spacers, same cockpit maths as everywhere else), and `handsTarget` makes the size table, the bike finder and the result solve for that point instead of the body model's. The rider's body is then only used to draw them and for saddle height, bar width and crank. Grade **B**: matching a new frame to a known position through stack and reach, then making up the difference with stem and spacers, is the standard way to move a fit between frames ([Lennard Zinn, "Using stack and reach to address bike fit issues"](https://lennardzinn.substack.com/p/using-stack-and-reach-to-address); [BikeRadar, sizing guide](https://www.bikeradar.com/advice/buyers-guides/how-to-measure-a-bike-frame-our-complete-guide-to-sizing-a-bike); [Cyclingnews bike fit guide](https://www.cyclingnews.com/features/bike-fit-guide/)). Same bar on both bikes is assumed. Not modelled: headset top caps of different heights (up to ~3 cm of effective stack, per the sources above), and bar shape.
+
+Two sizes are called equal (`close`) when the second scores within one 10 mm stem step of the best (`CLOSE_SCORE`, S) and needs an everyday cockpit (stem within ±6°). The rider is then told the smaller frame is the safe pick when flexibility is limited, the same tie rule the ranking already uses.
+
 Size letters are each brand's own (a Sunpeed Invincible XL, 546/390, is a Giant TCR M, 545/383), so the finder shows stack and reach next to every size.
 
 ## Pro fit report terms

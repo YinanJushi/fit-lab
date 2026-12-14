@@ -63,6 +63,12 @@ export interface FitInput {
   frame: FrameGeometry
   current?: CurrentSetup
   adapt?: Adaptations
+  /**
+   * Hand position on the hoods (BB origin) copied from a bike the rider already finds comfortable.
+   * When given, the cockpit is solved for it instead of the body model's target: a position the rider
+   * has actually ridden beats an estimate from body proportions (see referenceHands).
+   */
+  handsTarget?: Point
 }
 
 export interface CockpitParams {

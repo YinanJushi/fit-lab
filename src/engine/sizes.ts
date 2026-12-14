@@ -2,10 +2,10 @@
 // position does not depend on the frame, so it is computed once and only the cockpit
 // solver runs per size.
 import { DEFAULT_BAR_REACH, MISMATCH_ERROR, PREFERRED_MAX_ANGLE } from './constants'
-import { classifyMismatch, cockpitPenalty, solveCockpit } from './cockpit'
+import { classifyMismatch, cockpitPenalty, handPosition, solveCockpit } from './cockpit'
 import { computeFit } from './fit'
 import { PROFILES } from './profiles'
-import type { FitInput, FrameGeometry, FrameMismatch, Point } from './types'
+import type { CockpitParams, FitInput, FrameGeometry, FrameMismatch, Point } from './types'
 
 export type SizeVerdict = 'best' | 'good' | 'stretch' | 'too_small' | 'too_large'
 
@@ -23,12 +23,24 @@ export interface SizeRow {
   spacers: number
   verdict: SizeVerdict
   mismatch: FrameMismatch
+  /** a usable size that scores within CLOSE_SCORE of the best one: either would do */
+  close?: boolean
 }
 
 export type LabelledFrame = FrameGeometry & { label: string }
 export type RiderInput = Omit<FitInput, 'frame'>
 
-/** Hands the rider wants, from the same maths computeFit uses. */
+/**
+ * Where the hands are on a bike the rider already rides comfortably: that frame with its stem,
+ * stem angle and spacers. Copying this point to a new frame is how fitters size a bike for a rider
+ * with a known good position (Retül / Guru "fit coordinates"; see RESEARCH.md); it needs no body model.
+ */
+export function referenceHands(frame: FrameGeometry, cockpit: CockpitParams, barReach = DEFAULT_BAR_REACH): Point {
+  const h = handPosition(frame, cockpit, barReach)
+  return { x: Math.round(h.x), y: Math.round(h.y) }
+}
+
+/** Hands the rider wants, from the same maths computeFit uses (a reference bike's, when given). */
 export function targetHands(rider: RiderInput, anyFrame: FrameGeometry): Point {
   return computeFit({ ...rider, frame: anyFrame }).geometry.targetHands
 }
@@ -81,7 +93,13 @@ const better = (a: SizeRow, b: SizeRow) => {
 }
 const usable = (r: SizeRow) => r.verdict === 'good' || r.verdict === 'stretch'
 
-/** Rate each size; the lowest-score usable one is marked `best`. Order follows the input. */
+/**
+ * A usable size within this score of the best is called equally good: one 10 mm stem step. Sizes
+ * this close differ by less than a stem swap, so the choice is the rider's (flexibility, taste). S
+ */
+export const CLOSE_SCORE = 10
+
+/** Rate each size; the lowest-score usable one is marked `best`, near-equal others `close`. Order follows the input. */
 export function evaluateSizes(frames: LabelledFrame[], rider: RiderInput): SizeRow[] {
   if (frames.length === 0) return []
   const target = targetHands(rider, frames[0])
@@ -90,6 +108,10 @@ export function evaluateSizes(frames: LabelledFrame[], rider: RiderInput): SizeR
   if (ok.length > 0) {
     const best = ok.reduce((a, b) => (better(b, a) ? b : a))
     best.verdict = 'best'
+    // only a size that works with an everyday cockpit (no steep stem) counts as an equal choice
+    for (const r of ok) {
+      if (r !== best && r.verdict === 'good' && Math.abs(r.stemAngle) <= PREFERRED_MAX_ANGLE && score(r) - score(best) < CLOSE_SCORE) r.close = true
+    }
   }
   return rows
 }

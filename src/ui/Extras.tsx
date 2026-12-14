@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { sizeLabel } from './sizeLabel'
 import { BIKES, type Bike, type BikeSize, type BikeType } from '../data/bikes'
-import { evaluateSizes, matchBikes, type RiderInput, type SizeVerdict } from '../engine/sizes'
+import { evaluateSizes, matchBikes, type RiderInput, type SizeRow, type SizeVerdict } from '../engine/sizes'
 import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { type AdaptForm } from './form'
@@ -59,20 +59,35 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
   const t = useT()
   const u = useUnits()
   const rows = useMemo(() => evaluateSizes(bike.sizes, rider), [bike, rider])
+  const fromRef = rider.handsTarget !== undefined
+  const best = rows.find((r) => r.verdict === 'best')
+  const close = rows.filter((r) => r.close)
+  /** stem, angle and spacers this size needs, for the picks only */
+  const cockpit = (r: SizeRow) => t('sizes.cockpit', { stem: u.len(r.stemLength), angle: `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`, spacers: u.len(r.spacers) })
   return (
     <section className="group sizes">
       <h3>{t('sizes.title')}</h3>
       <p className="muted small">{t('sizes.sub', { bike: `${bike.brand} ${bike.model}` })}</p>
-      <p className="calib-note" role="note">{t('sizes.calib')}</p>
+      <p className="calib-note" role="note">{t(fromRef ? 'sizes.fromRef' : 'sizes.calib')}</p>
       <div className="rows">
         {rows.map((r) => (
           <div className={`row size-row v-${r.verdict}`} key={r.label}>
-            <span className="k"><strong>{sizeLabel(r.label)}</strong> <small>{t('sizes.col.stack')} {u.len(r.stack)} · {t('sizes.col.reach')} {u.len(r.reach)}</small></span>
-            <span className={`pill ${r.verdict}`}>{t(VERDICT_KEY[r.verdict])}</span>
+            <span className="k">
+              <strong>{sizeLabel(r.label)}</strong> <small>{t('sizes.col.stack')} {u.len(r.stack)} · {t('sizes.col.reach')} {u.len(r.reach)}</small>
+              {(r.verdict === 'best' || r.close) && <><br /><small>{cockpit(r)}</small></>}
+            </span>
+            <span className={`pill ${r.close ? 'best' : r.verdict}`}>{t(r.close ? 'sizes.close' : r.verdict === 'best' && fromRef ? 'sizes.bestRef' : VERDICT_KEY[r.verdict])}</span>
           </div>
         ))}
       </div>
+      {best && close.length > 0 && (
+        <p className="tip" role="note">
+          {t('sizes.between', { a: sizeLabel(best.label), b: close.map((c) => sizeLabel(c.label)).join(t('fc.join')) })}{' '}
+          {t('sizes.between.how', { small: sizeLabel([best, ...close].reduce((a, b) => (b.stack < a.stack ? b : a)).label) })}
+        </p>
+      )}
       <p className="muted small">{t('sizes.tip')}</p>
+      {bike.source && <p className="muted small"><a href={bike.source} target="_blank" rel="noreferrer">{t('sizes.maker')}</a></p>}
     </section>
   )
 }
@@ -127,7 +142,7 @@ export function BikeFinder({
     <section className="group finder">
       <h3>{t('finder.title')}</h3>
       <p className="muted small">{t('finder.sub')} {t('finder.labels')}</p>
-      <p className="calib-note" role="note">{t('sizes.calib')}</p>
+      <p className="calib-note" role="note">{t(rider.handsTarget ? 'sizes.fromRef' : 'sizes.calib')}</p>
       <div className="chips" role="group">
         {TYPES.map((k) => (
           <button key={k} className={`chip ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => setType(k)}>
