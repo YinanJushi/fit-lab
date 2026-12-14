@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Check } from '../engine/photoCheck'
 import type { FitResult, Goal } from '../engine/types'
+import type { NextStep } from '../engine/owner'
+import type { Symptom } from '../engine/symptoms'
 import type { Form } from './form'
 
 const KEY = 'fitlab.history.v1'
@@ -24,6 +26,8 @@ export type HistoryEntry =
   | { kind: 'fit'; id: string; date: string; goal: Goal; bike: string; form: Form; numbers: FitNumbers }
   | { kind: 'check'; id: string; date: string; goal: Goal; bike: string; checks: Check[] }
   | { kind: 'ride'; id: string; date: string; goal: Goal; bike: string; checks: Check[]; ride: RideSummary }
+  /** an adjustment made for what the rider felt, to pick up from next time */
+  | { kind: 'adjust'; id: string; date: string; goal: Goal; bike: string; symptoms: Symptom[]; step: NextStep | null }
 
 /** What a riding video measured besides the checks; compared only between videos. */
 export interface RideSummary {
@@ -70,6 +74,7 @@ type NewEntry =
   | Omit<Extract<HistoryEntry, { kind: 'fit' }>, 'id' | 'date'>
   | Omit<Extract<HistoryEntry, { kind: 'check' }>, 'id' | 'date'>
   | Omit<Extract<HistoryEntry, { kind: 'ride' }>, 'id' | 'date'>
+  | Omit<Extract<HistoryEntry, { kind: 'adjust' }>, 'id' | 'date'>
 
 /** Newest first. Re-renders when any component changes the list. */
 export function useHistory() {

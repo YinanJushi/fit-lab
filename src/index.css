@@ -910,3 +910,14 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 @media print { .refbike { display: none; } }
 .flip-note ul { margin: 4px 0; padding-left: 1.2em; }
 .flip-note li { margin: 2px 0; }
+.owner-check .own-row { border-left: 3px solid var(--line, #ddd); padding: 6px 0 6px 10px; margin: 8px 0; }
+.owner-check .own-row.keep { border-color: #2e8b57; }
+.owner-check .own-row.change { border-color: var(--accent, #ee5a1e); }
+.owner-check .own-row.limit { border-color: #b8860b; }
+.owner-check .own-row p { margin: 4px 0 0; }
+.own-verdict { margin-left: 8px; font-size: .8rem; padding: 1px 8px; border-radius: 99px; background: var(--chip, #eee); }
+.own-row.keep .own-verdict { background: #e3f4ea; color: #1f6b42; }
+.own-row.change .own-verdict { background: #fde9df; color: #a33d10; }
+.sym-step { border-left: 3px solid var(--accent, #ee5a1e); padding: 6px 0 6px 10px; margin: 10px 0; }
+.sym-step p { margin: 4px 0; }
+.cur-now .how { display: block; }

@@ -271,11 +271,13 @@ export default function App() {
               />
               <SaveBike form={form} set={set} />
               <PartsNow form={form} set={set} />
-              <details className="optional">
-                <summary>{t('cur.title')}<small>{t('cur.opt')}</small></summary>
+              <section className="group cur-now">
+                <h3>{t('cur.title')}</h3>
+                <p className="muted small">{t('cur.why')}</p>
                 {CUR_FIELDS.map((k) => (
                   <label className="field" key={k}>
                     <span className="lbl">{t(`cur.${k}` as Key)}</span>
+                    <span className="how">{t(`cur.${k}.how` as Key)}</span>
                     <span className="inp">
                       {k === 'stemAngle' ? (
                         <input type="number" inputMode="decimal" value={form.cur[k]}
@@ -287,7 +289,8 @@ export default function App() {
                     </span>
                   </label>
                 ))}
-              </details>
+                {CUR_FIELDS.some((k) => form.cur[k].trim() === '') && <p className="tip">{t('cur.missing')}</p>}
+              </section>
               </div>
             </div>
           )}

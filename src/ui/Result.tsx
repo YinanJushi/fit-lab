@@ -7,6 +7,8 @@ import { useT, type Key } from '../i18n'
 import { PartsDiagram, PartsSvg, ResultDiagram, type PartId } from './Diagrams'
 import { BikeFinder, ShareBar, SizeTable } from './Extras'
 import { ReferenceBike } from './ReferenceBike'
+import { OwnerCheck } from './OwnerCheck'
+import { currentCockpit } from '../engine/owner'
 import { evaluateSizes } from '../engine/sizes'
 import { LEMOND_FACTOR } from '../engine/constants'
 import { useUnits } from './units'
@@ -129,6 +131,10 @@ export function Result({
   const dropNow = ownLimit ? null : Math.round(r.geometry.stemClamp.y - r.geometry.saddle.y)
   const numbers = useMemo(() => numbersOf(r, cockpitHidden), [r, cockpitHidden])
   const COCKPIT_CMP = ['stemLength', 'stemAngle', 'spacers']
+  /** rows the keep-or-change check already covers are not repeated as model figures */
+  const cmpRows = r.comparison.filter((c) => !(owner && (
+    (c.key === 'saddleHeight' && input.current?.saddleHeight !== undefined)
+    || (COCKPIT_CMP.includes(c.key) && currentCockpit(input) !== null && !input.handsTarget))))
   const fc = r.frameChange
   const parts = [
     Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
@@ -158,9 +164,11 @@ export function Result({
     setSavedAt(Date.now())
   }
 
-  const warningsEl = (r.warnings.length > 0 || misfit || ownLimit) && (
+  /** the keep-or-change section already says how far, and by which step, to move the saddle */
+  const warnings = r.warnings.filter((w) => !(owner && w.code === 'saddle_change_large'))
+  const warningsEl = (warnings.length > 0 || misfit || ownLimit) && (
         <section className="warnings" aria-label={t('warn.title')}>
-          {[...r.warnings].sort((a, b) => Number(b.code.startsWith('frame_')) - Number(a.code.startsWith('frame_'))).map((w) => (
+          {[...warnings].sort((a, b) => Number(b.code.startsWith('frame_')) - Number(a.code.startsWith('frame_'))).map((w) => (
             <div key={w.code} className={`warning ${w.code.startsWith('frame_') ? 'severe' : ''}`} role="note">
               <span className="warn-icon" aria-hidden="true">!</span>
               <p>{t(warnKey(w.code), lenParams(w, u))}</p>
@@ -294,6 +302,7 @@ export function Result({
           {bike.source && <p className="muted small"><a href={bike.source} target="_blank" rel="noreferrer">{t('sizes.maker')}</a></p>}
         </section>
       )}
+      {owner && <OwnerCheck input={input} />}
       {!owner && bike && set && <ReferenceBike form={form} set={set} />}
       {!owner && bike && <SizeTable bike={bike} rider={rider} />}
       <Group title={t('result.saddle')}>
@@ -350,9 +359,9 @@ export function Result({
         </div>
       </Group>
 
-      {r.comparison.length > 0 && (
+      {cmpRows.length > 0 && (
         <Group title={t('cmp.title')}>
-          {r.comparison.map((c) => (
+          {cmpRows.map((c) => (
             <div className="row cmp" key={c.key}>
               <span className="k">{t(CMP_LABEL[c.key])}</span>
               <span className="v">
@@ -370,7 +379,7 @@ export function Result({
         </Group>
       )}
 
-      <Symptoms />
+      <Symptoms input={owner ? input : undefined} bike={bikeName ? `${bikeName}${size ? ` ${size}` : ''}` : ''} />
 
       <div className="save-row no-print">
         <button className="primary" onClick={saveFit} disabled={savedAt !== null}>{savedAt ? t('hist.saved') : t('hist.save')}</button>

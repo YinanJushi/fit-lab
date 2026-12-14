@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useT, type Key } from '../i18n'
 import type { Form } from './form'
 import { useHistory, type FitNumbers, type HistoryEntry } from './history'
+import { stepText } from './Symptoms'
 import { CheckRow } from './CheckRow'
 import { useUnits } from './units'
 
@@ -35,7 +36,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
       <p className="muted small">{t('hist.sub')}</p>
       <ol className="timeline">
         {list.map((e: HistoryEntry) => {
-          const ok = e.kind !== 'fit' ? e.checks.filter((c) => c.status === 'ok').length : 0
+          const ok = e.kind === 'check' || e.kind === 'ride' ? e.checks.filter((c) => c.status === 'ok').length : 0
           // the ride video before this one, for the change between them
           const prevRide = e.kind === 'ride' ? list.slice(list.indexOf(e) + 1).find((x) => x.kind === 'ride') : undefined
           const expanded = open === e.id
@@ -44,10 +45,12 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
               <div className="tl-head">
                 <span className="tl-dot" aria-hidden="true" />
                 <div className="tl-text">
-                  <strong>{t(e.kind === 'fit' ? 'hist.fit' : e.kind === 'ride' ? 'hist.ride' : 'hist.check')}</strong>
+                  <strong>{t(e.kind === 'fit' ? 'hist.fit' : e.kind === 'ride' ? 'hist.ride' : e.kind === 'adjust' ? 'hist.adjust' : 'hist.check')}</strong>
                   <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
                   {e.kind === 'fit' ? (
                     <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')} {e.numbers.cockpitHidden ? t('r.keep') : u.len(e.numbers.stemLength)}</small>
+                  ) : e.kind === 'adjust' ? (
+                    <small>{e.symptoms.map((s) => t(`sym.${s}` as Key)).join(t('fc.join'))}{e.step ? ` → ${stepText(e.step, t, u)}` : ''}</small>
                   ) : e.kind === 'ride' ? (
                     <small>{t('hist.rideSummary', { knee: Math.round(e.checks.find((c) => c.key === 'knee')?.value ?? 0), rpm: e.ride.cadence })}</small>
                   ) : (
@@ -55,9 +58,11 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                   )}
                 </div>
                 <span className="tl-btns">
-                  <button className="chip" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}>
-                    {expanded ? t('hist.hide') : t('hist.details')}
-                  </button>
+                  {e.kind !== 'adjust' && (
+                    <button className="chip" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}>
+                      {expanded ? t('hist.hide') : t('hist.details')}
+                    </button>
+                  )}
                   {e.kind === 'fit' && onOpen && <button className="chip" onClick={() => onOpen(e.form)}>{t('hist.open')}</button>}
                   <button className="chip" aria-label={t('hist.delete')} onClick={() => remove(e.id)}>✕</button>
                 </span>

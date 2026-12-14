@@ -116,6 +116,19 @@ The size ranking is re-run with inseam ±10 mm, torso and arm ±20 mm and flexib
 
 No study ties the riding goal to weekly hours, racing or experience (searched December 2026). Practitioner guides agree only that beginners should start more upright and go lower as flexibility allows ([Anders Torger, DIY bike fit](https://www.torger.se/anders/bikefit/): "better to be more relaxed than more aggressive"; [Pedalyze, road bike fit angles](https://pedalyze.bike/en/guides/road-bike-fit-angles): a low position is earned through hamstring and hip flexibility). Grade **B**. So the goal step only carries that advice; no questionnaire suggests a goal.
 
+## Riders adjusting their own bike (`owner.ts`)
+
+The set-up a rider already rides is the starting point; the body model only says whether it is clearly off.
+
+| Item | Rule | Grade |
+|---|---|---|
+| Saddle: keep or change | Keep when the current height is within the result's saddle range (LeMond to Hamley, widened by a 1 cm inseam error, as before). Outside, the first step is at most 5 mm towards the range (`SADDLE_STEP`) | A (formulas) / B (5 mm steps, common fitter advice) |
+| Cockpit: keep or change | The fit is re-run with inseam ±10 mm, torso and arm ±20 mm and flexibility ±1 (`MEASURE_ERROR`); the hands' spread over those runs is the range (about 28 × 24 mm for a 175 cm endurance rider). Keep when the current hands are within it plus 5 mm of solver grid noise (`BAND_TOLERANCE`). Outside, the smallest change of parts (fewest swaps; a new stem counts most, angle next, spacers least; parts at the limit of what is sold count against a choice) that brings the hands to the nearest edge | S |
+| Change needs extreme parts | Keep, and adjust by feel: more likely the model or the frame than the set-up | S |
+| One step for what hurts (`nextStep`) | The first fix of each symptom in `symptoms.ts`, with numbers from the current set-up. Saddle before bars (saddle height is the only item with research consensus). Knee front: saddle +5 mm; knee back or rocking hips: −5 mm; both: no saddle change. Low back: a negative stem is flipped first, else 10 mm of spacers moved from above the stem; neck and shoulders: stem 10 mm shorter. How far the bar moves is the same stem geometry as everywhere else | B (rules) / geometry |
+
+Symptoms outrank the range: a rider in pain gets the symptom step even when the range says keep.
+
 ## Modelling simplifications (stated, not tuned)
 
 - For the leg (saddle height, KOPS, knee angles) the hip is taken at the saddle contact point. For the upper body the torso starts at the hip joint, placed above the saddle by standing trochanter height (0.530 H, Drillis & Contini) minus the rider's inseam, about 11–12 cm for an average rider. Without it every rider's bars came out 5–15 cm too low and almost everyone hit the flexibility limit.

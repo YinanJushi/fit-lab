@@ -24,6 +24,8 @@ export const KNEE_FLEXION_DYNAMIC: [number, number] = [30, 40]
 export const VIDEO_ANGLE_MARGIN = 10
 /** Largest single saddle change before advising staged adjustment. B (common fitter advice: ≤5 mm steps) */
 export const SADDLE_STEP_LIMIT = 10
+/** One saddle-height change at a time, then ride before the next. B (common fitter advice: ≤5 mm steps; see the note shown with every saddle height) */
+export const SADDLE_STEP = 5
 
 // ---- Body segment proportions (fraction of standing height) ------------------
 /** Drillis & Contini 1966, as tabulated in Winter, Biomechanics and Motor Control of Human Movement. A */
