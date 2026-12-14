@@ -14,6 +14,14 @@ export const HAMLEY_FACTOR = 1.09
 export const REFERENCE_CRANK = 172.5
 /** Static knee flexion to check at the bottom of the stroke (°). A (Holmes et al. 1994; Peveler 2008) */
 export const KNEE_FLEXION_STATIC: [number, number] = [25, 35]
+/** Knee flexion at the bottom of the stroke WHILE PEDALLING (°), as read from side-on video. Dynamic angles run larger
+ *  than static ones (pelvic rock, ankle drop), so the static band does not apply to video. B (Ferrer-Roca et al.,
+ *  ISBS 2011, 2D video, citing Price & Donne 1997: 30–40°; Bini & Hume 2019 review: 30–40° high, 33–43° low intensity) */
+export const KNEE_FLEXION_DYNAMIC: [number, number] = [30, 40]
+/** How far (°) outside a band a markerless video reading must be before it is acted on. Single-camera MediaPipe
+ *  knee angles carry errors of the order of 15° RMSE across tasks (Yue et al., JMIR Rehabil Assist Technol 2026),
+ *  largest at deep flexion; 10° near full extension is our judgement. S */
+export const VIDEO_ANGLE_MARGIN = 10
 /** Largest single saddle change before advising staged adjustment. B (common fitter advice: ≤5 mm steps) */
 export const SADDLE_STEP_LIMIT = 10
 

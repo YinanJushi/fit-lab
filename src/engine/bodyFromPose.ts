@@ -51,6 +51,7 @@ export type PoseProblem =
   | 'arms_hidden'
   | 'leaning' // shoulders clearly not level
   | 'too_small' // person fills too little of the picture to be accurate
+  | 'unsteady' // the frames of a short clip disagree: the person moved
 
 export interface PoseResult {
   measurements: PoseMeasurements | null
@@ -109,5 +110,53 @@ export function measurementsFromPose(
       shoulderWidth: round5(shoulderWidth),
     },
     problems,
+  }
+}
+
+/** Frames of a short standing clip that disagree by more than this (mm, middle half) mean movement. S */
+export const STEADY_MM = 15
+
+export interface CombinedResult extends PoseResult {
+  /** frames that gave measurements */
+  used: number
+  /** largest spread (mm, middle half of the frames) among the four measurements */
+  spread: number
+}
+
+/**
+ * Several frames of the same standing pose, combined. Each frame is measured on its own and the
+ * median is taken, which removes the frame-to-frame jitter of the landmarks; it cannot remove the
+ * fixed offset between a landmark (joint centre) and the bony point a tape measure uses.
+ * A problem counts when it shows up in at least half of the frames.
+ */
+export function combineMeasurements(frames: PoseResult[]): CombinedResult {
+  const ok = frames.map((f) => f.measurements).filter((m): m is PoseMeasurements => m !== null)
+  const problems = (['not_full_body', 'arms_hidden', 'leaning', 'too_small'] as PoseProblem[]).filter(
+    (p) => frames.filter((f) => f.problems.includes(p)).length * 2 >= frames.length,
+  )
+  if (ok.length === 0) return { measurements: null, problems: problems.length ? problems : ['not_full_body'], used: 0, spread: 0 }
+  const med = (v: number[]) => {
+    const s = [...v].sort((a, b) => a - b)
+    const m = s.length >> 1
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
+  }
+  const iqr = (v: number[]) => {
+    const s = [...v].sort((a, b) => a - b)
+    return s.length < 4 ? 0 : s[Math.floor(s.length * 0.75)] - s[Math.floor(s.length * 0.25)]
+  }
+  const arms = ok.map((m) => m.arm).filter((a) => a > 0)
+  const keys = ['inseam', 'torso', 'shoulderWidth'] as const
+  const spread = Math.max(...keys.map((k) => iqr(ok.map((m) => m[k]))), arms.length ? iqr(arms) : 0)
+  if (ok.length >= 4 && spread > STEADY_MM) problems.push('unsteady')
+  return {
+    measurements: {
+      inseam: round5(med(ok.map((m) => m.inseam))),
+      torso: round5(med(ok.map((m) => m.torso))),
+      arm: arms.length ? round5(med(arms)) : 0,
+      shoulderWidth: round5(med(ok.map((m) => m.shoulderWidth))),
+    },
+    problems: problems.filter((p) => p !== 'not_full_body'),
+    used: ok.length,
+    spread,
   }
 }

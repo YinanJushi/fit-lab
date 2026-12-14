@@ -22,6 +22,7 @@ import { ProReport, type CockpitView } from './ProReport'
 
 const Rider3D = lazy(() => import('./Rider3D'))
 const PhotoCheck = lazy(() => import('./PhotoCheck'))
+const RideVideo = lazy(() => import('./RideVideo'))
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 
@@ -103,6 +104,7 @@ export function Result({
   const cvSign = (key: string, v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + cv(key, Math.abs(v))
   const warnKey = (c: WarningCode) => `warn.${c}` as Key
   const [checking, setChecking] = useState(false)
+  const [filming, setFilming] = useState(false)
   const [lit, setLit] = useState<PartId | undefined>()
   const [savedAt, setSavedAt] = useState<number | null>(null)
   const { add } = useHistory()
@@ -245,8 +247,16 @@ export function Result({
           <h3>{t('pc.cta.title')}</h3>
           <p>{t('pc.cta.body')}</p>
         </div>
-        <button className="primary" onClick={() => setChecking(true)}>{t('pc.cta.btn')}</button>
+        <div className="pc-cta-btns">
+          <button className="primary" onClick={() => setChecking(true)}>{t('pc.cta.btn')}</button>
+          <button className="secondary" onClick={() => setFilming(true)}>{t('rv.cta.btn')}</button>
+        </div>
       </section>}
+      {filming && (
+        <Suspense fallback={null}>
+          <RideVideo input={input} result={r} bikeName={bikeName} onClose={() => setFilming(false)} />
+        </Suspense>
+      )}
       {checking && (
         <Suspense fallback={null}>
           <PhotoCheck input={input} result={r} bikeName={bikeName} onClose={() => setChecking(false)} />

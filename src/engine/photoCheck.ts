@@ -118,6 +118,7 @@ export type Advice =
   | 'saddle_back'
   | 'saddle_forward'
   | 'kops_far'
+  | 'video_unsure'
 
 export interface Check {
   key: CheckKey

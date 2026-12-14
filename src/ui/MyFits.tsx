@@ -35,17 +35,21 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
       <p className="muted small">{t('hist.sub')}</p>
       <ol className="timeline">
         {list.map((e: HistoryEntry) => {
-          const ok = e.kind === 'check' ? e.checks.filter((c) => c.status === 'ok').length : 0
+          const ok = e.kind !== 'fit' ? e.checks.filter((c) => c.status === 'ok').length : 0
+          // the ride video before this one, for the change between them
+          const prevRide = e.kind === 'ride' ? list.slice(list.indexOf(e) + 1).find((x) => x.kind === 'ride') : undefined
           const expanded = open === e.id
           return (
             <li key={e.id} className={`tl-${e.kind}`}>
               <div className="tl-head">
                 <span className="tl-dot" aria-hidden="true" />
                 <div className="tl-text">
-                  <strong>{e.kind === 'fit' ? t('hist.fit') : t('hist.check')}</strong>
+                  <strong>{t(e.kind === 'fit' ? 'hist.fit' : e.kind === 'ride' ? 'hist.ride' : 'hist.check')}</strong>
                   <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
                   {e.kind === 'fit' ? (
                     <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')} {e.numbers.cockpitHidden ? t('r.keep') : u.len(e.numbers.stemLength)}</small>
+                  ) : e.kind === 'ride' ? (
+                    <small>{t('hist.rideSummary', { knee: Math.round(e.checks.find((c) => c.key === 'knee')?.value ?? 0), rpm: e.ride.cadence })}</small>
                   ) : (
                     <small>{t('hist.checkSummary', { ok, n: e.checks.length })}</small>
                   )}
@@ -76,10 +80,48 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                 </table>
               )}
               {expanded && e.kind === 'check' && <div className="tl-checks">{e.checks.map((c) => <CheckRow key={c.key} c={c} />)}</div>}
+              {expanded && e.kind === 'ride' && <RideDetails entry={e} prev={prevRide?.kind === 'ride' ? prevRide : undefined} />}
             </li>
           )
         })}
       </ol>
     </section>
+  )
+}
+
+type RideEntry = Extract<HistoryEntry, { kind: 'ride' }>
+
+/** A saved riding video: its checks, and each angle against the video before it. Markerless
+ *  angles share most of their error between two videos filmed the same way, so the change between
+ *  them says more than either reading alone. */
+export function RideDetails({ entry, prev }: { entry: RideEntry; prev?: RideEntry }) {
+  const t = useT()
+  const rows: { label: Key; now: number; then?: number }[] = [
+    ...entry.checks.filter((c) => c.key !== 'kops').map((c) => ({ label: `pc.k.${c.key}` as Key, now: c.value, then: prev?.checks.find((p) => p.key === c.key)?.value })),
+    { label: 'rv.kneeTop', now: entry.ride.kneeTop, then: prev?.ride.kneeTop },
+    { label: 'rv.ankle', now: entry.ride.ankle, then: prev?.ride.ankle },
+    { label: 'rv.hip', now: entry.ride.hipClosed, then: prev?.ride.hipClosed },
+  ]
+  const deg = (v: number) => (Number.isFinite(v) ? `${Math.round(v)}°` : '—')
+  return (
+    <div className="tl-checks">
+      {entry.checks.map((c) => <CheckRow key={c.key} c={c} />)}
+      <table className="tl-table">
+        <thead><tr><th />{prev && <th>{t('rv.prev')}</th>}<th>{t('rv.this')}</th>{prev && <th>{t('cmp2.diff')}</th>}</tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const d = r.then !== undefined && Number.isFinite(r.then) && Number.isFinite(r.now) ? Math.round(r.now - r.then) : null
+            return (
+              <tr key={r.label}>
+                <th scope="row">{t(r.label)}</th>
+                {prev && <td>{r.then !== undefined ? deg(r.then) : '—'}</td>}
+                <td>{deg(r.now)}</td>
+                {prev && <td className="d">{d === null ? '' : d === 0 ? '=' : `${d > 0 ? '+' : '−'}${Math.abs(d)}°`}</td>}
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
   )
 }

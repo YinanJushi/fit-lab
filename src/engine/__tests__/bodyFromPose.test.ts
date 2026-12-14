@@ -76,3 +76,28 @@ describe('measurementsFromPose', () => {
     expect(r.problems).toContain('too_small')
   })
 })
+
+import { combineMeasurements, type PoseResult } from '../bodyFromPose'
+
+describe('combining the frames of a short standing clip', () => {
+  const frame = (inseam: number, problems: PoseResult['problems'] = []): PoseResult => ({
+    measurements: { inseam, torso: 520, arm: 640, shoulderWidth: 400 },
+    problems,
+  })
+  it('takes the median, so one bad frame does not move the result', () => {
+    const r = combineMeasurements([frame(800), frame(805), frame(810), frame(900), frame(805)])
+    expect(r.measurements!.inseam).toBe(805)
+    expect(r.used).toBe(5)
+  })
+  it('keeps a problem only when most frames show it', () => {
+    const r = combineMeasurements([frame(800, ['leaning']), frame(800), frame(800), frame(800)])
+    expect(r.problems).not.toContain('leaning')
+  })
+  it('flags a clip where the person moved', () => {
+    const r = combineMeasurements([frame(760), frame(790), frame(820), frame(850), frame(880)])
+    expect(r.problems).toContain('unsteady')
+  })
+  it('gives nothing when no frame could be measured', () => {
+    expect(combineMeasurements([{ measurements: null, problems: ['not_full_body'] }]).measurements).toBeNull()
+  })
+})

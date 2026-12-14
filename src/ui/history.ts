@@ -23,6 +23,16 @@ export interface FitNumbers {
 export type HistoryEntry =
   | { kind: 'fit'; id: string; date: string; goal: Goal; bike: string; form: Form; numbers: FitNumbers }
   | { kind: 'check'; id: string; date: string; goal: Goal; bike: string; checks: Check[] }
+  | { kind: 'ride'; id: string; date: string; goal: Goal; bike: string; checks: Check[]; ride: RideSummary }
+
+/** What a riding video measured besides the checks; compared only between videos. */
+export interface RideSummary {
+  cycles: number
+  cadence: number
+  kneeTop: number
+  ankle: number
+  hipClosed: number
+}
 
 export const numbersOf = (r: FitResult, cockpitHidden = false): FitNumbers => ({
   saddleHeight: r.saddleHeight,
@@ -59,6 +69,7 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 type NewEntry =
   | Omit<Extract<HistoryEntry, { kind: 'fit' }>, 'id' | 'date'>
   | Omit<Extract<HistoryEntry, { kind: 'check' }>, 'id' | 'date'>
+  | Omit<Extract<HistoryEntry, { kind: 'ride' }>, 'id' | 'date'>
 
 /** Newest first. Re-renders when any component changes the list. */
 export function useHistory() {

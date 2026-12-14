@@ -69,6 +69,24 @@ Not tuned further until there is a calibration set (pro fit reports plus makers'
 - Comfort on race frames often finds no size within range for 165–175 cm riders.
 - Until then, an owner whose result needs the cockpit at its limits is told to keep their stem and spacers; only saddle, crank and bar-width figures are shown. The cockpit figures are withheld everywhere the result appears for that owner: the 2D and 3D drawings, the current-vs-recommended table, the copied summary, saved results and the pro-report lines that depend on the stem. Shoppers whose frame is off see those pro-report lines marked "at the limit, reference only". Size picks (the size table, "bikes that fit you", the bike comparison and the size tip in the warnings) carry a note that they are still being calibrated and can be off by a size or more, and the top pick is labelled "model's pick" rather than "best fit". Where users notice the bias most: "bikes that fit you" for a 175 cm rider with the race goal fills its top places with small sizes of endurance frames (Roubaix 44/49, Scultura Endurance XXS, Cervélo C2 51). Left as is until the calibration data arrives. Models sharing one frame (same brand, identical geometry in every size) are listed once, with the others named alongside.
 
+## Video: checking the position while riding, and measuring from a short clip
+
+Markerless only (MediaPipe pose landmarks, in the browser; nothing is uploaded). Marker stickers were considered and left out.
+
+| Item | Value | Source | Grade |
+|---|---|---|---|
+| Knee flexion at the bottom of the stroke **while pedalling** | 30–40° (`KNEE_FLEXION_DYNAMIC`) | Ferrer-Roca, Roig, Galilea & García-López, "Static versus dynamic evaluation in bike fitting", ISBS 2011 (Portuguese J Sport Sci 11 Suppl 2: 227–230), 2D video, single camera square to the bike, 50 Hz, citing Price & Donne 1997; Bini & Hume, Curr Sports Med Rep 2019;18(12):490–496: 30–40° at high intensity, 33–43° at low | B |
+| Why dynamic and static bands differ | Lateral pelvic tilt adds about 5–6° of knee flexion over static goniometry (Farrell et al. 2003, cited by Ferrer-Roca 2011); static vs dynamic differences of hip 5 ± 1°, knee 8 ± 2°, ankle 9 ± 2° (Bini & Hume, cited in later work) | B |
+| Saddle change per degree of knee | Ferrer-Roca 2011 eq. 1: SH = 22.1 + 0.896·E − 0.15·KA (cm) → 1.5 mm per degree across riders. The app keeps its leg geometry (`saddleChangeForKnee`, Drillis & Contini segments), which gives about 2.2 mm per degree near the band; same order, tested in `rideVideo.test.ts` | B / S |
+| Markerless error | Single-camera MediaPipe BlazePose knee angles: about 15.5° RMSE against goniometry across tasks, larger at deep flexion (Yue, Gu & Yu, JMIR Rehabil Assist Technol 2026;13:e102399). No cycling-specific MediaPipe error figure could be read (Sport Sci Health 2023, doi 10.1007/s11332-023-01075-7, is behind a paywall) | — |
+| Acting on a reading | Only when it is at least 10° outside a band (`VIDEO_ANGLE_MARGIN`); smaller misses are shown with "within the video's error, no change yet". Our judgement from the error above | S |
+| Torso, shoulder, elbow bands | The same bands as the photo check (goal profiles; Burt 2014 for the elbow) | B |
+| Ankle, top-of-stroke knee, most closed hip | Shown for comparing videos only. Holliday & Swart 2021 (Sports Med Health Sci) give means for freely chosen positions (knee 36 ± 7°, elbow 19 ± 8°, hip 77 ± 5°, shoulder 112 ± 7°), but their landmark definitions differ from MediaPipe's, so no band is drawn | — |
+
+How a clip is read (`rideVideo.ts`): 25 frames per second over up to 16 s (first 2 s skipped); near-side joints per frame; the stroke length from the autocorrelation of the knee angle (30–150 rpm); one straightest-knee frame per stroke; medians over strokes (knee) or over all frames (upper body). The clip is refused for advice with fewer than 5 strokes, fewer than 8 frames per stroke, or the rider missing from 40 % of frames (S). Because the landmark error is largely the same in two clips filmed the same way, saved videos are compared with the one before.
+
+Standing measurement from a short clip (`combineMeasurements`): 15 frames 200 ms apart, each measured on its own, medians taken; a problem counts when at least half the frames show it, and a middle-half spread above 15 mm is reported as movement (S). This removes frame-to-frame jitter, not the fixed offset between joint centres and the bony points a tape uses, so the existing correction factors stay "to be verified".
+
 ## Modelling simplifications (stated, not tuned)
 
 - For the leg (saddle height, KOPS, knee angles) the hip is taken at the saddle contact point. For the upper body the torso starts at the hip joint, placed above the saddle by standing trochanter height (0.530 H, Drillis & Contini) minus the rider's inseam, about 11–12 cm for an average rider. Without it every rider's bars came out 5–15 cm too low and almost everyone hit the flexibility limit.

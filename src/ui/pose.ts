@@ -31,6 +31,30 @@ export function loadLandmarker(): Promise<Landmarker> {
   return landmarkerPromise
 }
 
+export type VideoLandmarker = {
+  detectForVideo: (img: HTMLCanvasElement, timestampMs: number) => { landmarks: { x: number; y: number; visibility?: number }[][] }
+  close: () => void
+}
+
+/** A separate pose model in video mode: it follows the rider from frame to frame, which steadies
+ *  the joints. One clip at a time; call close() when done so the next clip starts fresh. */
+export async function loadVideoLandmarker(): Promise<VideoLandmarker> {
+  const vision = await import('@mediapipe/tasks-vision')
+  const base = new URL(import.meta.env.BASE_URL, location.href).href
+  const fileset = await vision.FilesetResolver.forVisionTasks(`${base}mediapipe`)
+  const make = (delegate: 'GPU' | 'CPU') =>
+    vision.PoseLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: `${base}models/pose_landmarker_full.task`, delegate },
+      runningMode: 'VIDEO',
+      numPoses: 1,
+    })
+  try {
+    return (await make('GPU')) as unknown as VideoLandmarker
+  } catch {
+    return (await make('CPU')) as unknown as VideoLandmarker
+  }
+}
+
 /** Draws an image file onto a canvas, scaled so the long side is at most `max` px. */
 export function fileToCanvas(file: File, c: HTMLCanvasElement, max = 1600): Promise<void> {
   return new Promise((resolve, reject) => {
