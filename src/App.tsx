@@ -1,3 +1,4 @@
+import { checkHeight, checkProportion, type ProportionCheck } from './engine/proportions'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { Flexibility, Goal } from './engine/types'
 import { analyticsOn, trackEvent } from './analytics'
@@ -214,6 +215,7 @@ export default function App() {
           {!side && step === 3 && (
             <section>
               <h2>{t('goal.title')}</h2>
+              <p className="tip">{t('goal.tip')}</p>
               <div className="choices">
                 {GOALS.map((g) => (
                   <button key={g} className={`choice goal ${form.goal === g ? 'sel' : ''}`} aria-pressed={form.goal === g}
@@ -382,8 +384,9 @@ function FieldsStep(props: {
       {keys.map((k) => {
         const st = status(k, form.v[k])
         const [min, max] = RANGES[k]
+        const pc = proportionOf(k, form)
         return (
-          <label className={`field ${st.kind === 'range' || st.kind === 'invalid' ? 'warn' : ''}`} key={k}>
+          <label className={`field ${st.kind === 'range' || st.kind === 'invalid' || pc ? 'warn' : ''}`} key={k}>
             <span className="lbl">{t(fieldLabel(k))}</span>
             <span className="how">{t(fieldHow(k))}</span>
             <span className="inp">
@@ -408,10 +411,34 @@ function FieldsStep(props: {
               <i>{isAngle(k) ? '°' : u.label}</i>
             </span>
             {st.kind === 'invalid' && <span className="msg" id={`error-${k}`} role="alert">{t(isAngle(k) ? 'err.angle' : 'err.positive')}</span>}
-            {st.kind === 'range' && <span className="msg" id={`error-${k}`}>{t('err.range', isAngle(k) ? { min: st.min, max: st.max } : { min: u.num(st.min), max: `${u.num(st.max)} ${u.label}` })}</span>}
+            {pc && pc.kind === 'unit' && (
+              <span className="msg" id={`error-${k}`} role="alert">
+                {t(pc.unit === 'cm' ? 'err.unit.cm' : 'err.unit.in', { v: form.v[k], mm: u.len(pc.mm) })}{' '}
+                <button type="button" className="link" onClick={() => set({ v: { ...form.v, [k]: String(pc.mm) } })}>{t('err.unit.fix', { mm: u.len(pc.mm) })}</button>
+              </span>
+            )}
+            {pc && pc.kind === 'odd' && (
+              <span className="msg" id={`error-${k}`}>{t(pc.off > 0 ? 'err.odd.long' : 'err.odd.short', { lo: u.num(pc.lo), hi: `${u.num(pc.hi)} ${u.label}`, n: u.len(Math.abs(pc.off)) })}</span>
+            )}
+            {!pc && st.kind === 'range' && <span className="msg" id={`error-${k}`}>{t('err.range', isAngle(k) ? { min: st.min, max: st.max } : { min: u.num(st.min), max: `${u.num(st.max)} ${u.label}` })}</span>}
           </label>
         )
       })}
     </section>
   )
+}
+
+/** Proportion check against ANSUR II for a body field, once height is known; null when fine. */
+function proportionOf(k: FieldKey, form: Form): ProportionCheck | null {
+  const v = num(form.v[k])
+  if (v === null || v <= 0) return null
+  if (k === 'height') {
+    const c = checkHeight(v)
+    return c.kind === 'ok' ? null : c
+  }
+  if (k !== 'inseam' && k !== 'torso' && k !== 'arm' && k !== 'shoulderWidth') return null
+  const h = num(form.v.height)
+  if (h === null || checkHeight(h).kind !== 'ok' || h < 1000) return null
+  const c = checkProportion(k, v, h)
+  return c.kind === 'ok' ? null : c
 }

@@ -143,3 +143,46 @@ export function matchBikes<B extends { sizes: LabelledFrame[] }>(
   }
   return out.sort((a, b) => score(a.size) - score(b.size)).slice(0, limit)
 }
+
+/**
+ * Self-measurement error assumed per field, mm. Inseam: 1 cm, the same allowance the saddle range
+ * already uses. Torso and arm run from bony landmarks (trochanter, acromion) that untrained people
+ * find hard to locate, so twice that. Our judgement, not a measured error. S
+ */
+export const MEASURE_ERROR = { inseam: 10, torso: 20, arm: 20 } as const
+
+export type StabilityKey = keyof typeof MEASURE_ERROR | 'flexibility'
+
+export interface SizeFlip {
+  key: StabilityKey
+  /** signed change tried: mm, or flexibility steps */
+  delta: number
+  /** best size with that change, null when no size is usable */
+  size: string | null
+}
+
+/**
+ * Would the pick change within ordinary measuring error? Re-runs the ranking with each body field
+ * moved by its error either way, and flexibility one step either way, and lists every change of
+ * best size. Empty when the pick holds, or when the hands come from a reference bike (no body model).
+ */
+export function sizeFlips(frames: LabelledFrame[], rider: RiderInput): SizeFlip[] {
+  if (frames.length === 0 || rider.handsTarget !== undefined) return []
+  const bestOf = (r: RiderInput) => evaluateSizes(frames, r).find((x) => x.verdict === 'best')?.label ?? null
+  const base = bestOf(rider)
+  const out: SizeFlip[] = []
+  for (const key of Object.keys(MEASURE_ERROR) as (keyof typeof MEASURE_ERROR)[]) {
+    for (const sign of [1, -1]) {
+      const delta = sign * MEASURE_ERROR[key]
+      const size = bestOf({ ...rider, body: { ...rider.body, [key]: rider.body[key] + delta } })
+      if (size !== base) out.push({ key, delta, size })
+    }
+  }
+  for (const sign of [1, -1]) {
+    const f = rider.body.flexibility + sign
+    if (f < 0 || f > 3) continue
+    const size = bestOf({ ...rider, body: { ...rider.body, flexibility: f as 0 | 1 | 2 | 3 } })
+    if (size !== base) out.push({ key: 'flexibility', delta: sign, size })
+  }
+  return out
+}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { sizeLabel } from './sizeLabel'
 import { BIKES, type Bike, type BikeSize, type BikeType } from '../data/bikes'
-import { evaluateSizes, matchBikes, type RiderInput, type SizeRow, type SizeVerdict } from '../engine/sizes'
+import { evaluateSizes, matchBikes, sizeFlips, type RiderInput, type SizeFlip, type SizeRow, type SizeVerdict } from '../engine/sizes'
 import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { type AdaptForm } from './form'
@@ -60,6 +60,7 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
   const u = useUnits()
   const rows = useMemo(() => evaluateSizes(bike.sizes, rider), [bike, rider])
   const fromRef = rider.handsTarget !== undefined
+  const flips = useMemo(() => sizeFlips(bike.sizes, rider), [bike, rider])
   const best = rows.find((r) => r.verdict === 'best')
   const close = rows.filter((r) => r.close)
   /** stem, angle and spacers this size needs, for the picks only */
@@ -86,9 +87,27 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
           {t('sizes.between.how', { small: sizeLabel([best, ...close].reduce((a, b) => (b.stack < a.stack ? b : a)).label) })}
         </p>
       )}
+      {best && flips.length > 0 && <FlipNote flips={flips} order={bike.sizes.map((x) => x.label)} />}
       <p className="muted small">{t('sizes.tip')}</p>
       {bike.source && <p className="muted small"><a href={bike.source} target="_blank" rel="noreferrer">{t('sizes.maker')}</a></p>}
     </section>
+  )
+}
+
+/** The pick changes within ordinary measuring error: which answers it hinges on, and what it could become. */
+function FlipNote({ flips, order }: { flips: SizeFlip[]; order: string[] }) {
+  const t = useT()
+  const keys = [...new Set(flips.map((f) => f.key))]
+  const fields = keys.map((k) => t(k === 'flexibility' ? 'sizes.flip.flex' : (`f.${k}` as Key))).join(t('fc.join'))
+  const sizes = [...new Set(flips.map((f) => f.size))]
+    .sort((a, b) => (a === null ? 1 : b === null ? -1 : order.indexOf(a) - order.indexOf(b)))
+    .map((s) => (s === null ? t('sizes.flip.none') : sizeLabel(s)))
+    .join(t('fc.join'))
+  const measured = keys.some((k) => k !== 'flexibility')
+  return (
+    <p className="calib-note flip-note" role="note">
+      {t('sizes.flip', { fields, sizes })} {t(measured ? 'sizes.flip.do' : 'sizes.flip.doFlex')}
+    </p>
   )
 }
 

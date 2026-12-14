@@ -1,7 +1,7 @@
 // Sizing a new bike from a bike the rider already finds comfortable: no body model, only geometry.
 import { describe, expect, it } from 'vitest'
 import { computeFit } from '../fit'
-import { CLOSE_SCORE, evaluateSizes, referenceHands } from '../sizes'
+import { CLOSE_SCORE, evaluateSizes, referenceHands, sizeFlips } from '../sizes'
 import type { BodyData } from '../types'
 
 const body: BodyData = { height: 1750, inseam: 810, torso: 520, arm: 600, shoulderWidth: 400, flexibility: 2 }
@@ -70,5 +70,20 @@ describe('two sizes that would both do', () => {
     const pair = rows.filter((r) => r.verdict === 'best' || r.close)
     expect(pair.map((r) => r.label)).toEqual(['S', 'M'])
     for (const r of pair.filter((x) => x.close)) expect(Math.abs(r.stemAngle)).toBeLessThanOrEqual(6)
+  })
+})
+
+describe('is the size pick stable within measuring error', () => {
+  it('lists the size each likely error would give', () => {
+    const rider = { body: { ...body, torso: 505, arm: 660 }, goal: 'endurance' as const }
+    const flips = sizeFlips(DEFY, rider)
+    const base = evaluateSizes(DEFY, rider).find((r) => r.verdict === 'best')!.label
+    for (const f of flips) expect(f.size).not.toBe(base)
+    // the 1 cm inseam case seen in testing: 810 → 820 moves this rider off the base size
+    expect(flips.some((f) => f.key === 'inseam')).toBe(true)
+  })
+  it('says nothing when a reference bike sets the hands', () => {
+    const hands = referenceHands(TCR[2], { stemLength: 100, stemAngle: -6, spacers: 20 })
+    expect(sizeFlips(DEFY, { body, goal: 'endurance', handsTarget: hands })).toEqual([])
   })
 })

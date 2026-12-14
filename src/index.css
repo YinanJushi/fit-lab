@@ -908,3 +908,5 @@ button:focus-visible, input:focus-visible, summary:focus-visible, select:focus-v
 .refbike .chips + .chips { margin-top: 8px; }
 .shop-list .rows { margin: 6px 0; }
 @media print { .refbike { display: none; } }
+.flip-note ul { margin: 4px 0; padding-left: 1.2em; }
+.flip-note li { margin: 2px 0; }

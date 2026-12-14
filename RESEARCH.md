@@ -93,6 +93,29 @@ How a clip is read (`rideVideo.ts`): 25 frames per second over up to 16 s (first
 
 Standing measurement from a short clip (`combineMeasurements`): 15 frames 200 ms apart, each measured on its own, medians taken; a problem counts when at least half the frames show it, and a middle-half spread above 15 mm is reported as movement (S). This removes frame-to-frame jitter, not the fixed offset between joint centres and the bony points a tape uses, so the existing correction factors stay "to be verified".
 
+## Checking the answers
+
+### Plausible body measurements (`proportions.ts`)
+
+Each body measurement is compared with the rider's height using ANSUR II, the 2012 US Army anthropometric survey (4,082 men and 1,986 women measured by trained staff; Gordon et al. 2014, NATICK/TR-15/007; [public data, Penn State OpenLab](https://www.openlab.psu.edu/ansur2/)). Grade **A**. The band is the 0.5th–99.5th percentile of measurement ÷ stature, men and women together, computed from the public files on 14 Dec 2026:
+
+| App field | ANSUR II measure | Band (× height) |
+|---|---|---|
+| Inseam | crotch height | 0.445–0.522 |
+| Torso | acromial height − trochanterion height | 0.262–0.344 |
+| Arm | acromion–radiale + radiale–stylion + ½ hand length | 0.370–0.429 |
+| Shoulder width | biacromial breadth | 0.202–0.261 |
+
+A value outside the band asks for a re-measure and never blocks. A value that only fits when multiplied by 10 or 25.4 is shown as a likely cm or inch slip, with a one-tap fix. Book-method inseam reads slightly higher than anthropometric crotch height (the book presses up); no figure for that was found, so the band is not shifted.
+
+### Is the size pick stable? (`sizeFlips`)
+
+The size ranking is re-run with inseam ±10 mm, torso and arm ±20 mm and flexibility one step either way (`MEASURE_ERROR`, S: the inseam figure is the same 1 cm the saddle range uses; torso and arm run from bony landmarks that untrained people find hard to locate, so twice that). If any of these changes the best size, the size table says which measurement the pick hinges on and suggests measuring again or sizing from a comfortable bike. In testing a 175 cm endurance rider moved from S to M with 1 cm more inseam and to ML with 2 cm more torso, so this is common, not an edge case. Not shown when a reference bike sets the hands.
+
+### Choosing a goal
+
+No study ties the riding goal to weekly hours, racing or experience (searched December 2026). Practitioner guides agree only that beginners should start more upright and go lower as flexibility allows ([Anders Torger, DIY bike fit](https://www.torger.se/anders/bikefit/): "better to be more relaxed than more aggressive"; [Pedalyze, road bike fit angles](https://pedalyze.bike/en/guides/road-bike-fit-angles): a low position is earned through hamstring and hip flexibility). Grade **B**. So the goal step only carries that advice; no questionnaire suggests a goal.
+
 ## Modelling simplifications (stated, not tuned)
 
 - For the leg (saddle height, KOPS, knee angles) the hip is taken at the saddle contact point. For the upper body the torso starts at the hip joint, placed above the saddle by standing trochanter height (0.530 H, Drillis & Contini) minus the rider's inseam, about 11–12 cm for an average rider. Without it every rider's bars came out 5–15 cm too low and almost everyone hit the flexibility limit.
