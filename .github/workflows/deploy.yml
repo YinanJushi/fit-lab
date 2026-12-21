@@ -1,4 +1,5 @@
 # Builds the site and publishes it to GitHub Pages.
+#  - on every pull request to main: lint, tests and build only, nothing is published
 #  - on every push to main
 #  - once a month (and on demand): first refreshes the bike database from the public source,
 #    keeps the new data only if the tests still pass, commits it, then publishes.
@@ -7,6 +8,8 @@ name: Deploy to GitHub Pages
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   schedule:
     - cron: '0 3 1 * *' # 03:00 UTC on the 1st of each month
@@ -18,8 +21,9 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  # pull requests check in their own lane, so they never queue behind or cancel a deploy
+  group: ${{ github.event_name == 'pull_request' && format('check-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -34,22 +38,22 @@ jobs:
       - run: npm ci
 
       - name: Refresh bike data
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         run: node scripts/update-bikes.mjs --max-families=25 --workers=2 --delay=1000
 
       - name: Check the refreshed data
         id: refreshed
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         run: npm run test
 
       - name: Keep the old data if the refreshed data fails the tests
-        if: github.event_name != 'push' && steps.refreshed.outcome == 'failure'
+        if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && steps.refreshed.outcome == 'failure'
         run: git checkout -- src/data/bikes.json
 
       - name: Commit refreshed data
-        if: github.event_name != 'push'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           if ! git diff --quiet -- src/data/bikes.json; then
             git config user.name "github-actions[bot]"
@@ -59,14 +63,18 @@ jobs:
             git push
           fi
 
+      - run: npm run lint
       - run: npm run test
       - run: npm run build
       - uses: actions/configure-pages@v5
+        if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:
