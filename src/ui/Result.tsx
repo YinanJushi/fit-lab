@@ -347,6 +347,11 @@ export function Result({
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
         <Row part="E" k={t('r.drop')} v={dropNow === null ? t('r.keep') : (dropNow < 0 ? '−' : '') + u.len(Math.abs(dropNow)) + (hideStem ? ` (${t('pro.tag.limit')})` : '')} />
       </Group>
+      <ul className="notes">
+        {r.notes.map((n) => (
+          <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>
+        ))}
+      </ul>
 
       <ProReport input={input} result={r} cockpit={proCockpit} />
 
@@ -403,11 +408,6 @@ export function Result({
           {t('data.clear')}
         </button>
       </p>
-      <ul className="notes">
-        {r.notes.map((n) => (
-          <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>
-        ))}
-      </ul>
       </div>
       <Report input={input} result={r} bikeName={bikeName} size={size} cockpit={proCockpit}>{warningsEl}</Report>
     </div>

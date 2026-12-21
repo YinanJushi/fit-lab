@@ -2,7 +2,7 @@ import { proReport } from '../engine/report'
 // Printable fit sheet (browser "Save as PDF"). Laid out like a workshop drawing: a title block,
 // the side drawing with dimensions, the numbers, and the latest photo check. Hidden on screen.
 import type { FitInput, FitResult } from '../engine/types'
-import { useT, type Key } from '../i18n'
+import { termNote, useT, type Key } from '../i18n'
 import { ResultDiagram } from './Diagrams'
 import type { CockpitView } from './ProReport'
 import { useHistory } from './history'
@@ -51,7 +51,7 @@ export function Report({ input, result: r, bikeName, size, cockpit, children }: 
     const v = hid ? t('pro.hidden') : p.value === null ? '—'
       : Array.isArray(p.value) ? <><span className="rep-line">{t('pro.stack', { n: u.len(p.value[0]) })}</span><span className="rep-line">{t('pro.reach', { n: u.len(p.value[1]) })}</span></>
       : p.unit === 'deg' ? `${p.value}°` : lenSigned(p.value)
-    return { key: p.key, name: t(`pro.${p.key}` as Key), en: t(`pro.${p.key}.en` as Key), v, tag: hid ? '' : [cockpit === 'limit' && PRO_COCKPIT.includes(p.key) ? t('pro.tag.limit') : '', p.status === 'calc' ? '' : t(`pro.tag.${p.status}` as Key)].filter(Boolean).join(' · ') }
+    return { key: p.key, name: t(`pro.${p.key}` as Key), en: termNote(t, `pro.${p.key}.en` as Key), v, tag: hid ? '' : [cockpit === 'limit' && PRO_COCKPIT.includes(p.key) ? t('pro.tag.limit') : '', p.status === 'calc' ? '' : t(`pro.tag.${p.status}` as Key)].filter(Boolean).join(' · ') }
   })
   const half = Math.ceil(pro.length / 2)
   const table = (rows: [string, string, string?][]) => (

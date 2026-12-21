@@ -115,6 +115,8 @@ export interface Form {
   bike: { type: BikeType; brand: string; model: string; size: string; year?: number }
   /** true: adjust the bike they ride; false: help them choose one; null: not answered yet */
   owns?: boolean | null
+  /** the owner's own bike and frame, kept aside while they look at choosing one */
+  ownFrame?: { bike: Form['bike']; stack: string; reach: string; hta: string; sta: string }
   /** crank on the bike now, mm ('' = not given) */
   crank?: string
   /** seatpost setback on the bike now, mm ('' = not known) */
@@ -244,4 +246,26 @@ export function syncSavedBike(f: Form, find: (b: Form['bike']) => { sizes: { lab
   const same = (['stack', 'reach', 'hta', 'sta'] as const).every((k) => num(f.v[k]) === size[k])
   if (same) return f
   return { ...f, v: { ...f.v, stack: String(size.stack), reach: String(size.reach), hta: String(size.hta), sta: String(size.sta) } }
+}
+
+/** Switch between "adjust my bike" and "help me choose". Choosing starts from an empty frame, but the
+ *  rider's own bike is kept aside and comes back when they switch back. */
+export function setOwns(f: Form, owns: boolean): Form {
+  if (owns === (f.owns ?? null)) return f
+  if (owns) {
+    const back = f.ownFrame
+    return back
+      ? { ...f, owns: true, ownFrame: undefined, bike: back.bike, v: { ...f.v, stack: back.stack, reach: back.reach, hta: back.hta, sta: back.sta } }
+      : { ...f, owns: true }
+  }
+  const has = FRAME_FIELDS.some((k) => f.v[k] !== '') || !!f.bike.model
+  return {
+    ...f,
+    owns: false,
+    ownFrame: f.owns !== false && has
+      ? { bike: f.bike, stack: f.v.stack, reach: f.v.reach, hta: f.v.hta, sta: f.v.sta }
+      : f.ownFrame,
+    bike: { ...f.bike, brand: '', model: '', year: undefined, size: '' },
+    v: { ...f.v, stack: '', reach: '', hta: '', sta: '' },
+  }
 }

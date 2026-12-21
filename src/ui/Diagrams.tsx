@@ -92,6 +92,8 @@ export function FrameDiagram({ active }: { active?: FieldKey }) {
 }
 
 const SIDE = { minX: -790, w: 1730, minY: -1260, h: 1560 }
+/** Bottom edge of the side view (y down), fixed: the floor sits at 270. */
+const SIDE_BOTTOM = SIDE.minY + SIDE.h
 
 /** Side view of bike + rider; overlays the user's current setup when given. */
 export function ResultDiagram({
@@ -130,6 +132,8 @@ export function ResultDiagram({
   const hubR = { x: -415, y: 70 }
   const seatTop = { x: -560 * Math.cos(sta), y: 560 * Math.sin(sta) }
   const head = { x: g.shoulder.x + 55, y: g.shoulder.y + 105 }
+  // tall riders and upright positions put the head above the usual frame: grow the view upwards
+  const minY = Math.min(SIDE.minY, -(head.y + 55 + 40))
   // pedal a little past the bottom of the stroke, so the knee shows its bend
   const crank = current?.crankLength ?? 172.5
   const pedal = { x: crank * Math.cos(rad(pedalDeg)), y: crank * Math.sin(rad(pedalDeg)) }
@@ -150,7 +154,7 @@ export function ResultDiagram({
   return (
     <figure className={`result-diagram ${compact ? 'compact' : ''} ${thumb ? 'thumb' : ''}`}>
       <svg
-        viewBox={`${SIDE.minX} ${SIDE.minY} ${SIDE.w} ${SIDE.h}`}
+        viewBox={`${SIDE.minX} ${minY} ${SIDE.w} ${SIDE_BOTTOM - minY}`}
         role="img"
         aria-label={t('diagram.title')}
       >

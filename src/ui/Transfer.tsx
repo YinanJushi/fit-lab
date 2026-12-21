@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { transferFit, TRANSFER_MATCH } from '../engine/transfer'
 import { SADDLE_LENGTHS, SPACER_MAX, STEM_MAX, STEM_MIN } from '../engine/constants'
-import { useT, type Key } from '../i18n'
+import { termNote, useT, type Key } from '../i18n'
 import { BikePicker, PartsNow } from './BikePicker'
 import { FRAME_FIELDS, REPORT_FIELDS, REPORT_OPTIONAL, complete, num, type Form, type ReportKey, type SaddleType } from './form'
 import { LenInput, useUnits } from './units'
@@ -37,7 +37,7 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
 
   const field = (k: ReportKey) => (
     <label className="field" key={k}>
-      <span className="lbl">{t(`tr.${k}` as Key)}<small className="tr-en">{t(`tr.${k}.en` as Key)}</small></span>
+      <span className="lbl">{t(`tr.${k}` as Key)}<small className="tr-en">{termNote(t, `tr.${k}.en` as Key)}</small></span>
       <span className="inp">
         <LenInput value={rep[k] ?? ''} onValue={(v) => setRep(k, v)} aria-describedby={`tr-${k}`} />
         <i>{u.label}</i>

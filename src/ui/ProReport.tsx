@@ -2,7 +2,7 @@ import { BAR_TOP } from '../engine/constants'
 import { useMemo, useState } from 'react'
 import { proReport, type ProKey, type ProPoints, type ProRow } from '../engine/report'
 import type { FitInput, FitResult, Point } from '../engine/types'
-import { useT, type Key } from '../i18n'
+import { termNote, useT, type Key } from '../i18n'
 import { useUnits } from './units'
 
 /** The six most asked-for lines; the rest open on request. */
@@ -51,7 +51,7 @@ export function ProReport({ input, result, cockpit }: { input: FitInput; result:
             <ProIcon row={row} pts={rep.pts} />
             <div className="pro-text">
               <div className="pro-head">
-                <span className="pro-name">{t(`pro.${row.key}` as Key)}<small>{t(`pro.${row.key}.en` as Key)}</small></span>
+                <span className="pro-name">{t(`pro.${row.key}` as Key)}<small>{termNote(t, `pro.${row.key}.en` as Key)}</small></span>
                 <span className="pro-val">
                   {Array.isArray(row.value) && !withheld(row) ? (
                     <>

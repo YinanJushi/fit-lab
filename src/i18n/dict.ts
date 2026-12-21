@@ -2,6 +2,7 @@ export type Lang = 'zh' | 'en'
 
 const en = {
   'app.title': 'Fit Lab',
+  'home': 'Fit Lab home',
   'app.tagline': 'Your bike, adjusted to your body.',
   'intro.body':
     'Enter a few body measurements and your frame geometry. Get starting numbers for saddle, stem, spacers, bar width and cranks, with a clear warning if the frame size cannot deliver the position you want.',
@@ -49,7 +50,7 @@ const en = {
 
   'flex.title': 'How flexible are you?',
   'flex.how': 'Sit on the floor, legs straight, and reach forward without bouncing.',
-  'flex.0': 'Cannot reach my ankles',
+  'flex.0': "I can't reach my ankles",
   'flex.1': 'I touch my ankles',
   'flex.2': 'I touch my toes',
   'flex.3': 'I reach past my toes',
@@ -339,6 +340,7 @@ const en = {
   'warn.own_keep': 'This result needs the stem, angle or spacers at the edge of their range ({parts}). That is far from your bike as it is, and the model may be off. Keep your current stem and spacers; the saddle, crank and bar-width figures do not depend on this. Change one thing at a time.',
   'warn.own_over.tail': 'Either the frame really does not fit you, or the model is off for your body. Keep your current stem and spacers rather than buying parts, and see a fitter if the bike feels wrong.',
   'r.keep': 'Keep yours',
+  'hist.colon': ': ',
   'r.keep.d': 'Not shown: it would take the cockpit to its limits, which is more likely a model error than something to buy parts for.',
   'r.keepOrChange': 'Keep yours / see the notes',
   'now.saddle': 'Saddle',
@@ -490,7 +492,7 @@ const en = {
   'adapt.sub': "Optional. Tick what applies and the numbers adjust. Skip it if nothing does. Nothing is uploaded; it is kept in this browser and you can wipe it at the bottom of the results.",
   'adapt.open': "Adapt to my body",
   'adapt.legdiff': "One leg is shorter",
-  'adapt.legdiff.how': "By how much? (Enter the inseam of the longer leg above.)",
+  'adapt.legdiff.how': "By how much? (In step 1, enter the inseam of the longer leg.)",
   'adapt.flexion': "Limited knee or hip bend (for example after surgery or with arthritis)",
   'adapt.back': "Back, neck or trunk limits",
   'adapt.upper': "Reduced grip, arm or hand function",
@@ -712,6 +714,7 @@ export type Key = keyof typeof en
 
 const zh: Record<Key, string> = {
   'app.title': 'Fit Lab',
+  'home': 'Fit Lab 首页',
   'app.tagline': '让车适应你的身体。',
   'intro.body':
     '输入几项身体数据和车架几何，就能得到坐垫、把立、垫圈、把宽、曲柄的起始调整值。如果车架尺码无法满足你想要的骑姿，会明确提醒你。',
@@ -1049,6 +1052,7 @@ const zh: Record<Key, string> = {
   'warn.own_keep': '这个结果要把把立长度、角度或垫圈用到极限（{parts}），和你的车现在的样子差距较大，可能是模型估算有误。车头建议保持现有设置；坐垫、曲柄和把宽的数值不受影响，可以参考。调整时每次只改一项。',
   'warn.own_over.tail': '可能是车架确实不合身，也可能是模型对你的身体估算有误。车头建议保持现有设置，先别买新零件；骑起来不舒服的话，找专业 Fit 师看一下。',
   'r.keep': '保持现有',
+  'hist.colon': ' ',
   'r.keep.d': '没有显示数字：要把车头调到极限才够得到，更可能是模型估算有误，不值得为此换零件。',
   'r.keepOrChange': '保持现有 / 见提示',
   'now.saddle': '坐垫',
@@ -1199,7 +1203,7 @@ const zh: Record<Key, string> = {
   'adapt.sub': "可选。勾选适用的情况，数值会相应调整；没有就直接跳过。这些信息不会上传，只存在这个浏览器里，可以在结果页底部一键清除。",
   'adapt.open': "根据我的身体情况调整",
   'adapt.legdiff': "双腿长度不一样",
-  'adapt.legdiff.how': "短的那条腿短多少？（上面的内腿长请填较长的那条腿。）",
+  'adapt.legdiff.how': "短的那条腿短多少？（第 1 步的内腿长请填较长的那条腿。）",
   'adapt.flexion': "膝盖或髋关节弯曲受限（例如术后或关节炎）",
   'adapt.back': "腰背、颈部或躯干受限",
   'adapt.upper': "抓握、手臂或手部功能减弱",

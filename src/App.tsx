@@ -13,6 +13,7 @@ import { BodyDiagram, FrameDiagram, PostureIcon, ResultDiagram } from './ui/Diag
 import {
   BODY_FIELDS, CUR_FIELDS, EMPTY_FORM, EXAMPLE, FRAME_FIELDS, RANGES, complete, fieldHow, fieldLabel,
   exampleForm, isAngle, num, ownsBike, status, syncSavedBike, toInput, toRider, validField, type FieldKey, type Form,
+  setOwns,
 } from './ui/form'
 import { Result, Shop } from './ui/Result'
 import { MyFits } from './ui/MyFits'
@@ -129,7 +130,12 @@ export default function App() {
       <UnitsContext.Provider value={units}>
       <div className="app">
         <header className="topbar">
-          <span className="brand">{t('app.title')}</span>
+          <button
+            className="brand brand-home" aria-label={t('home')}
+            onClick={() => { setQuick(false); setTransfer(false); go(0); window.scrollTo(0, 0) }}
+          >
+            {t('app.title')}
+          </button>
           <span className="top-actions">
             <button
               className="ghost-btn" aria-label={t('units.switch')}
@@ -260,13 +266,13 @@ export default function App() {
             <section className="owns-step">
               <h2>{t('owns.title')}</h2>
               <div className="choices owns">
-                <button className={`choice goal ${owns === true ? 'sel' : ''}`} aria-pressed={owns === true} onClick={() => set({ owns: true })}>
+                <button className={`choice owns-card ${owns === true ? 'sel' : ''}`} aria-pressed={owns === true} onClick={() => setForm((f) => setOwns(f, true))}>
                   <strong>{t('owns.yes')}</strong>
                   <span>{t('owns.yes.d')}</span>
                 </button>
                 <button
-                  className={`choice goal ${owns === false ? 'sel' : ''}`} aria-pressed={owns === false}
-                  onClick={() => set({ owns: false, bike: { ...form.bike, brand: '', model: '', year: undefined, size: '' }, v: { ...form.v, stack: '', reach: '', hta: '', sta: '' } })}
+                  className={`choice owns-card ${owns === false ? 'sel' : ''}`} aria-pressed={owns === false}
+                  onClick={() => setForm((f) => setOwns(f, false))}
                 >
                   <strong>{t('owns.no')}</strong>
                   <span>{t('owns.no.d')}</span>
@@ -377,11 +383,12 @@ export default function App() {
             />
           </Suspense>
         )}
+        </div>
+        {/* in the page, not in the sticky bar: on a phone it would cover a fifth of the screen */}
         <footer className="disclaimer">
           {t('disclaimer')}
           {analyticsOn() && <span className="count-note"> {t('analytics.note')}</span>}
         </footer>
-        </div>
       </div>
       </UnitsContext.Provider>
     </LangContext.Provider>

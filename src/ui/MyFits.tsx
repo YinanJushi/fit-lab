@@ -48,7 +48,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                   <strong>{t(e.kind === 'fit' ? 'hist.fit' : e.kind === 'ride' ? 'hist.ride' : e.kind === 'adjust' ? 'hist.adjust' : 'hist.check')}</strong>
                   <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
                   {e.kind === 'fit' ? (
-                    <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')} {e.numbers.cockpitHidden ? t('r.keep') : u.len(e.numbers.stemLength)}</small>
+                    <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')}{t('hist.colon')}{e.numbers.cockpitHidden ? t('r.keep').toLowerCase() : u.len(e.numbers.stemLength)}</small>
                   ) : e.kind === 'adjust' ? (
                     <small>{e.symptoms.map((s) => t(`sym.${s}` as Key)).join(t('fc.join'))}{e.step ? ` → ${stepText(e.step, t, u)}` : ''}</small>
                   ) : e.kind === 'ride' ? (

@@ -339,6 +339,61 @@ export default function Rider3D({
     const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 50)
     const target = new THREE.Vector3(0.12, 0.5, 0)
     const home = hero ? new THREE.Vector3(1.5, 0.75, 2.05) : new THREE.Vector3(1.6, 1.0, 2.6)
+    // rider and bike without the shadow floor: the result view is framed to show all of it
+    const box = new THREE.Box3()
+    built.group.children.forEach((c) => {
+      if (!(c instanceof THREE.Mesh && c.geometry instanceof THREE.PlaneGeometry)) box.expandByObject(c)
+    })
+    // a sample of the model's own points: a box's corners would leave a lot of empty frame in a 3/4 view
+    const corners: THREE.Vector3[] = []
+    built.group.updateMatrixWorld(true)
+    built.group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh) || o.geometry instanceof THREE.PlaneGeometry) return
+      const pos = o.geometry.getAttribute('position')
+      if (!pos) return
+      const step = Math.max(1, Math.floor(pos.count / 60))
+      for (let i = 0; i < pos.count; i += step) corners.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld))
+    })
+    if (!hero) box.getCenter(target)
+    const homeDir = home.clone().sub(new THREE.Vector3(0.12, 0.5, 0)).normalize()
+    /** Distance along the home direction at which every corner sits inside the frame, with a margin. */
+    const fitHome = () => {
+      if (hero || box.isEmpty()) return
+      const p = new THREE.Vector3()
+      const place = (d: number) => {
+        camera.position.copy(target).addScaledVector(homeDir, d)
+        camera.lookAt(target)
+        camera.updateMatrixWorld()
+      }
+      /** the model's extent on screen, in normalised device coordinates */
+      const bounds = () => {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, behind = false
+        for (const c of corners) {
+          p.copy(c).project(camera)
+          // a point behind the camera projects mirrored and would look like it fits
+          if (p.z > 1 || p.z < -1) behind = true
+          x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y)
+        }
+        return { x0, x1, y0, y1, behind }
+      }
+      // twice: centre the model on screen, then find the distance where it fills the frame with a margin
+      for (let round = 0; round < 3; round++) {
+        let lo = 0.6, hi = 8
+        for (let i = 0; i < 22; i++) {
+          const mid = (lo + hi) / 2
+          place(mid)
+          const b = bounds()
+          if (!b.behind && (b.x1 - b.x0) / 2 <= 0.9 && (b.y1 - b.y0) / 2 <= 0.86) hi = mid
+          else lo = mid
+        }
+        place(hi)
+        const b = bounds()
+        const mid = new THREE.Vector3((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, p.copy(target).project(camera).z).unproject(camera)
+        target.copy(mid)
+        place(hi)
+      }
+      home.copy(camera.position)
+    }
     camera.position.copy(home)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.target.copy(target)
@@ -352,6 +407,8 @@ export default function Rider3D({
     controls.autoRotateSpeed = 1.2
     controls.update()
     resetView.current = () => {
+      moved = false
+      fitHome()
       camera.position.copy(home)
       controls.target.copy(target)
       controls.update()
@@ -366,7 +423,16 @@ export default function Rider3D({
       renderer.domElement.style.height = '100%'
       camera.aspect = size.w / size.h
       camera.updateProjectionMatrix()
+      // until the rider turns the view, keep it framed to the canvas shape
+      if (!moved) {
+        fitHome()
+        camera.position.copy(home)
+        controls.target.copy(target)
+        controls.update()
+      }
     }
+    let moved = false
+    controls.addEventListener('start', () => { moved = true })
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(el)
