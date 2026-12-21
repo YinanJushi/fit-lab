@@ -8,7 +8,7 @@ import { AdaptPanel } from './ui/Extras'
 import { LenInput, makeUnits, UnitsContext, useUnits } from './ui/units'
 import type { Bike, BikeSize } from './data/bikes'
 import { computeFit } from './engine/fit'
-import { BIKE_TYPES, findBike } from './data/bikes'
+import { BIKE_TYPES, findBike, loadBikes, useBikesReady } from './data/bikes'
 import { BodyDiagram, FrameDiagram, PostureIcon, ResultDiagram } from './ui/Diagrams'
 import {
   BODY_FIELDS, CUR_FIELDS, EMPTY_FORM, EXAMPLE, FRAME_FIELDS, RANGES, complete, fieldHow, fieldLabel,
@@ -23,14 +23,28 @@ import type { PoseMeasurements } from './engine/bodyFromPose'
 const CameraMeasure = lazy(() => import('./ui/CameraMeasure'))
 const Rider3D = lazy(() => import('./ui/Rider3D'))
 
-/** Welcome drawing: a turning 3D blueprint, or the flat drawing when motion is reduced or 3D fails. */
+/** Welcome drawing: the flat drawing first, swapped for the turning 3D blueprint once the page is
+ *  idle. three.js (~600 KB) is not fetched with the first screen, and never on devices that ask to
+ *  save data, have little memory or a slow connection, or when motion is reduced. */
 function HeroArt() {
-  const [flat, setFlat] = useState(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  const [use3d, setUse3d] = useState(false)
+  useEffect(() => {
+    const nav = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number }
+    const lowEnd = nav.connection?.saveData || /(^|-)2g|3g/.test(nav.connection?.effectiveType ?? '') || (nav.deviceMemory ?? 8) < 4
+    if (lowEnd || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const go = () => setUse3d(true)
+    if (window.requestIdleCallback) {
+      const id = window.requestIdleCallback(go, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = window.setTimeout(go, 1500)
+    return () => window.clearTimeout(id)
+  }, [])
   const drawing = <ResultDiagram input={DEMO.input} result={DEMO.result} compact />
-  if (flat) return drawing
+  if (!use3d) return drawing
   return (
     <Suspense fallback={drawing}>
-      <Rider3D input={DEMO.input} result={DEMO.result} hero onFail={() => setFlat(true)} />
+      <Rider3D input={DEMO.input} result={DEMO.result} hero onFail={() => setUse3d(false)} />
     </Suspense>
   )
 }
@@ -48,8 +62,20 @@ const GOALS: Goal[] = ['comfort', 'endurance', 'race', 'aero']
 const FLEX: Flexibility[] = [0, 1, 2, 3]
 
 export default function App() {
-  const [form, setForm] = useState<Form>(() =>
-    syncSavedBike(load(STORAGE_KEY, EMPTY_FORM), (b) => findBike(b.type, b.brand, b.model, b.year), MINE))
+  const [form, setForm] = useState<Form>(() => load(STORAGE_KEY, EMPTY_FORM))
+  const bikesReady = useBikesReady()
+  // the bike database is fetched apart from the page: at once when a saved bike needs it,
+  // otherwise when the browser is idle, so it is in before the bike step
+  useEffect(() => {
+    if (form.bike.model) { void loadBikes().catch(() => {}); return }
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500))
+    idle(() => { void loadBikes().catch(() => {}) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // once it is in, bring a saved bike's numbers up to date with the database
+  useEffect(() => {
+    if (bikesReady) setForm((f) => syncSavedBike(f, (b) => findBike(b.type, b.brand, b.model, b.year), MINE))
+  }, [bikesReady])
   const [focus, setFocus] = useState<FieldKey | undefined>()
   const [camOpen, setCamOpen] = useState(false)
   /** photo-first path: skips the body and frame steps */

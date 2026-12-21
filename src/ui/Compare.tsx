@@ -2,7 +2,7 @@
 // position, and how each frame gets the hands there (stem, spacers). Pointing at a table row
 // highlights that dimension on the drawing.
 import { useMemo, useState } from 'react'
-import { BIKE_TYPES, BIKES, searchBikes, type Bike, type BikeType } from '../data/bikes'
+import { BIKE_TYPES, BIKES, searchBikes, useBikes, type Bike, type BikeType } from '../data/bikes'
 import { computeFit } from '../engine/fit'
 import { evaluateSizes, type RiderInput, type SizeRow } from '../engine/sizes'
 import type { FrameGeometry, Point } from '../engine/types'
@@ -61,6 +61,7 @@ function Side({ s, cls, hl, fit }: { s: Side; cls: string; hl: Dim | null; fit: 
 export function Compare({ rider, current, kind }: { rider: RiderInput; current: Side; kind: BikeType }) {
   const t = useT()
   const u = useUnits()
+  useBikes()
   const [type, setType] = useState<BikeType>(kind)
   const [q, setQ] = useState('')
   const [bike, setBike] = useState<Bike | null>(null)

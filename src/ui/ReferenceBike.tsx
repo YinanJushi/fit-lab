@@ -1,7 +1,7 @@
 // "I already have a bike that feels good": the shopper picks it (or types its geometry) and the
 // stem, stem angle and spacers on it. Its hand position then sizes the new bike instead of the
 // body model, which is not yet calibrated.
-import { BIKE_TYPES, brandsFor, findBike, modelsFor, type BikeType } from '../data/bikes'
+import { BIKE_TYPES, brandsFor, findBike, modelsFor, useBikes, type BikeType } from '../data/bikes'
 import { useT, type Key } from '../i18n'
 import { EMPTY_REF, refHands, type Form, type RefForm } from './form'
 import { sizeLabel } from './sizeLabel'
@@ -13,6 +13,7 @@ export function ReferenceBike({ form, set }: { form: Form; set: (p: Partial<Form
   const t = useT()
   const u = useUnits()
   const r = form.ref ?? EMPTY_REF
+  useBikes()
   const put = (p: Partial<RefForm>) => set({ ref: { ...r, ...p } })
   const bike = r.brand && r.model ? findBike(r.type, r.brand, r.model, r.year) : undefined
   const ready = refHands(form) !== null

@@ -1,6 +1,13 @@
 // Minimal offline support: the app is fully client-side, so cache what it loads.
-const CACHE = 'fitlab-v1'
+// BUILD is replaced with a new value on every production build (vite.config.ts), so each deploy
+// installs a new worker with its own cache and the previous deploy's files are deleted. The pose
+// model and its runtime (~10 MB) live in a cache of their own that survives deploys.
+const BUILD = '__BUILD__'
+const CACHE = `fitlab-${BUILD}`
+const MODELS = 'fitlab-models-v1'
 const CORE = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png']
+
+const isModel = (url) => /\/(models|mediapipe)\//.test(new URL(url).pathname)
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()))
@@ -9,7 +16,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== MODELS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   )
 })
@@ -23,22 +30,39 @@ self.addEventListener('fetch', (e) => {
       fetch(req)
         .then((res) => {
           const copy = res.clone()
-          caches.open(CACHE).then((c) => c.put('./', copy))
+          caches.open(CACHE).then((c) => c.put('./', copy)).catch(() => {})
           return res
         })
-        .catch(() => caches.match('./')),
+        .catch(() => caches.match('./').then((hit) => hit ?? Response.error())),
     )
     return
   }
-  // assets: serve cache immediately, refresh in the background
+  const store = isModel(req.url) ? MODELS : CACHE
+  // the model never changes under the same name: cache first, network only when missing
+  if (store === MODELS) {
+    e.respondWith(
+      caches.match(req).then((hit) => hit ?? fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(MODELS).then((c) => c.put(req, copy)).catch(() => {}) }
+        return res
+      })),
+    )
+    return
+  }
+  // app files: serve the cache at once, refresh in the background; offline with no copy is an error
   e.respondWith(
     caches.match(req).then((hit) => {
-      const net = fetch(req).then((res) => {
-        // clone now: the page may read the body before the cache does
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)) }
-        return res
-      })
-      return hit ?? net
+      const net = fetch(req)
+        .then((res) => {
+          // clone now: the page may read the body before the cache does
+          if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {}) }
+          return res
+        })
+        .catch(() => null)
+      if (hit) {
+        e.waitUntil(net)
+        return hit
+      }
+      return net.then((res) => res ?? Response.error())
     }),
   )
 })

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { sizeLabel } from './sizeLabel'
-import { BIKES, type Bike, type BikeSize, type BikeType } from '../data/bikes'
+import { BIKES, useBikes, type Bike, type BikeSize, type BikeType } from '../data/bikes'
 import { evaluateSizes, matchBikes, sizeFlips, type RiderInput, type SizeFlip, type SizeRow, type SizeVerdict } from '../engine/sizes'
 import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
@@ -153,9 +153,10 @@ export function BikeFinder({
   const [type, setType] = useState<BikeType>(kind)
   const [run, setRun] = useState(!!auto)
   const [busy, setBusy] = useState(false)
+  const ready = useBikes()
   const found = useMemo(
-    () => (run ? sameFrameOnce(matchBikes(latestOnly(BIKES.filter((b) => b.type === type)), rider, 400)).slice(0, 20) : []),
-    [run, type, rider],
+    () => (run && ready ? sameFrameOnce(matchBikes(latestOnly(BIKES.filter((b) => b.type === type)), rider, 400)).slice(0, 20) : []),
+    [run, ready, type, rider],
   )
   return (
     <section className="group finder">

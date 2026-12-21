@@ -1,12 +1,22 @@
 # Fit Lab — bike fit calculator
 
-Starting bike-fit numbers from body measurements, a riding goal and frame geometry. Fully client-side (Vite + React + TypeScript). English and Chinese. **A starting reference, not a substitute for a professional fit.**
+Starting bike-fit numbers from body measurements, a riding goal and frame geometry. Fully client-side (Vite + React + TypeScript): nothing the rider enters, photographs or films is uploaded. English and Chinese. Live at https://yinanjushi.github.io/fit-lab/. **A starting reference, not a substitute for a professional fit.**
+
+## What it does
+
+- **Riders adjusting their own bike** — their current saddle height, stem, stem angle and spacers are the starting point. Each is marked keep or change against the range the fit gives across ordinary measuring error (`src/engine/owner.ts`); "what hurts after a ride" gives one first step with numbers (saddle ±5 mm, flip the stem, spacers, shorter stem) and how far the bar moves. Adjustments can be saved to My fits.
+- **Riders choosing a bike** — a size table for any model, a finder across the database, a side-by-side compare, and a list to take to the shop. Shoppers who already have a bike that feels good can size the new one from it (`referenceHands`), which does not depend on the body model.
+- **Pro fit report** — the 14 measurements a fitter's report uses, and moving a report onto another bike (`src/engine/report.ts`, `transfer.ts`).
+- **Checking a real position** — one side-on photo (`PhotoCheck`) or a riding video on a trainer (`RideVideo`, `src/engine/rideVideo.ts`: every pedal stroke found, medians used, compared with earlier videos).
+- **Measuring** — guided tape measurements checked against ANSUR II body proportions (`src/engine/proportions.ts`, with cm/inch slip detection), or the camera (`CameraMeasure`: 15 frames, medians).
+- Saved results, photo checks, videos and adjustments stay in the browser (My fits). Print / PDF sheet.
 
 ## Run
 
 ```bash
 npm install
 npm run dev        # http://localhost:5173
+npm run lint       # oxlint
 npm run test       # unit tests (engine + bike database)
 npm run build      # production build in dist/
 npm run preview    # serve the production build
@@ -25,7 +35,7 @@ Coordinates: origin = bottom bracket, x forward, y up, mm and degrees. Code is i
 
 1. **Saddle height** — `0.883 × inseam` (LeMond), +1 mm per mm of crank shorter than 172.5 mm. Also shows Hamley 109 % and a 25–35° knee-bend check.
 2. **Saddle fore/aft** — knee over pedal spindle (KOPS) with the crank level, using leg segment lengths from published body proportions. The gap to the frame's seat-tube line is split between seatpost setback (0/20/25 mm) and rail position (±15 mm).
-3. **Target hands** — hip at the saddle; torso angle per goal, raised until the saddle-to-hand drop suits the rider's flexibility and the hip angle stays ≥ 45°; arm with a 20° elbow bend at the profile's shoulder angle.
+3. **Target hands** — hip at the saddle; torso angle per goal, raised until the saddle-to-hand drop suits the rider's flexibility and the hip angle stays ≥ 45°; arm with a 25° elbow bend at the profile's shoulder angle.
 4. **Cockpit solver** — brute-force search over stem length (60–140), stem angle (−17…+17°) and spacers (0–40 mm) for the combination whose hand position is closest to the target. Error >15 mm or a boundary value flags `frameMismatch`.
 5. **Other** — bar width ≈ shoulder width in 20 mm steps (one size narrower for aero); crank ≈ 20 % of inseam, snapped to stock sizes.
 
@@ -37,12 +47,13 @@ Every value has a source and an evidence grade (A study, B fitting guidance, S p
 
 ## Bike database
 
-`src/data/bikes.ts`: 745 road and gravel models from 31 brands (Trek, Specialized, Giant, Canyon, Cannondale, Merida, Scott, BMC, Cervélo, Pinarello, Bianchi, Colnago, Orbea, Ridley, Cube, Factor, Wilier, Look, Santa Cruz, Fuji, Felt, Kona, Salsa, Focus, Niner, Marin, Surly, All-City, Basso, De Rosa, Lapierre). Numbers come from third-party listings (bikeinsights.com), not the manufacturers, and every entry is marked `verified: false` with a source link. Gravel bikes currently use the road fit rules. Riders whose bike is not listed can type its geometry and save it as a custom bike (stored only in their browser, shown under "My bikes").
+`src/data/bikes.ts`: about 1,000 road, gravel, cyclocross and touring models from 45 brands, including Chinese brands (XDS 喜德盛, Java 佳沃, Sava 萨瓦, Twitter 推特, Sunpeed 速比特). Most numbers come from third-party listings (bikeinsights.com, `bikes.json`, marked `verified: false` with a source link); entries read from a maker's own chart live in `bikes-official.json` (`verified: true`, currently Sunpeed only) and replace that brand's third-party entries. `bikes.json` (~550 KB) is not part of the first download: `loadBikes()` fetches it when the browser is idle or a saved bike needs it. All bike types use the road fit rules; only tyre advice differs. Riders whose bike is not listed can type its geometry and save it as a custom bike (stored only in their browser, shown under "My bikes").
 
 ## 3D view and camera measuring
 
-- **3D view** (results page): `src/ui/Rider3D.tsx` draws the rider on the recommended bike with three.js from the numbers the fit engine already computed, with pedalling legs (`src/engine/ik.ts`). It loads only when opened.
-- **Camera measuring** (body step, beta): `src/ui/CameraMeasure.tsx` takes one standing photo (camera with a timer, or an uploaded photo) and runs Google's open-source MediaPipe pose model **inside the browser**. Nothing is uploaded. `src/engine/bodyFromPose.ts` turns the landmarks into inseam, torso, arm and shoulder width, scaled from the height the user typed. They are estimates (about 2–3 cm); the correction factors in `POSE_FACTORS` are unverified.
+- **3D view**: `src/ui/Rider3D.tsx` draws the rider on the recommended bike with three.js from the numbers the fit engine already computed, with pedalling legs (`src/engine/ik.ts`). three.js is a separate download: the welcome page shows the flat drawing first and swaps in 3D when the browser is idle (never with reduced motion, data saver, a slow connection or under 4 GB of device memory).
+- **Camera measuring** (body step, beta): `src/ui/CameraMeasure.tsx` takes 15 frames over about 3 s (camera with a timer, or an uploaded photo or short video) and runs Google's open-source MediaPipe pose model **inside the browser**. Nothing is uploaded. `src/engine/bodyFromPose.ts` turns each frame's landmarks into inseam, torso, arm and shoulder width, scaled from the height the user typed, and the medians are used. They are estimates; the correction factors in `POSE_FACTORS` are unverified.
+- **Markerless angles** carry errors of the order of 15° (see RESEARCH.md), so the photo and video checks act only well outside a band and are best used to compare before and after a change, filmed the same way.
 - Files: the model is `public/models/pose_landmarker_full.task` (from Google's MediaPipe model bucket); the WebAssembly runtime is copied from `node_modules` into `public/mediapipe` before `dev` and `build` by `scripts/copy-mediapipe.mjs`.
 
 ## Riders whose bodies work differently
@@ -62,15 +73,16 @@ These are general starting points, not medical advice; the app says so. A physio
 
 ## Size finder and bike matcher
 
-`src/engine/sizes.ts`: rates every size of the chosen model for the rider (best / works / at the limit / too small / too large), and ranks the newest version of every model in a bike type by its best size. The rider's target hands do not depend on the frame, so they are computed once and only the cockpit solver runs per size.
+`src/engine/sizes.ts`: rates every size of the chosen model for the rider (best / works / at the limit / too small / too large, and "also fits" for a near-equal neighbour), and ranks the newest version of every model in a bike type by its best size. The rider's target hands do not depend on the frame, so they are computed once and only the cockpit solver runs per size. The size pick is not yet calibrated (see RESEARCH.md, "Known issue"); `sizeFlips` tells the rider when ordinary measuring error would change it.
 
 ## Automatic data updates
 
 `scripts/update-bikes.mjs` reads the public bikeinsights.com brand and bike pages (robots.txt allows it, it waits between requests) and merges what it finds into `src/data/bikes.json`. It only keeps pages that pass sanity checks (at least 3 sizes, stack and reach rising with size, plausible angles) and refuses to write if the data set would shrink by more than 10%.
 
-The GitHub Action in `.github/workflows/deploy.yml` runs it on the 1st of every month (or by hand: Actions → Deploy to GitHub Pages → Run workflow), keeps the result only if the tests still pass, commits `Refresh bike data`, and republishes the site. Brands to crawl are listed in `scripts/brands.json`. To run it yourself: `node scripts/update-bikes.mjs --brands=giant,trek`.
+The GitHub Action in `.github/workflows/deploy.yml` runs lint, tests and the build on every pull request, publishes every push to `main`, and runs the data update on the 1st of every month (or by hand: Actions → Deploy to GitHub Pages → Run workflow), keeps the result only if the tests still pass, commits `Refresh bike data`, and republishes the site. Brands to crawl are listed in `scripts/brands.json`. To run it yourself: `node scripts/update-bikes.mjs --brands=giant,trek`.
 
 ## Other
 
-- `ios/` is a Capacitor wrapper for a future App Store release (needs Xcode and a paid Apple Developer account). `npm run ios:sync` copies a fresh build into it.
+- `ios/` is a Capacitor wrapper for a future App Store release (needs Xcode and a paid Apple Developer account). `npm run ios:sync` copies a fresh build into it. Before release: replace the placeholder `appId` in `capacitor.config.ts`, and add a privacy manifest. Camera and microphone usage texts are in `ios/App/App/Info.plist`.
+- `public/sw.js` gives offline use. Each build stamps it with a new cache name, so a deploy replaces the old files; the pose model (~10 MB) has its own cache that survives deploys.
 - `resources/icon.svg` is the app icon source.

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { sizeLabel } from './sizeLabel'
-import { BIKE_TYPES, brandsFor, DATA_UPDATED, findBike, modelsFor, searchBikes } from '../data/bikes'
+import { BIKE_TYPES, brandsFor, DATA_UPDATED, findBike, modelsFor, searchBikes, useBikes } from '../data/bikes'
 import { useT } from '../i18n'
 import { useUnits } from './units'
 import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, num, POST_PICKS, type CustomBike, type Form, type SaddleType } from './form'
@@ -10,6 +10,7 @@ export const MINE = '__mine__'
 export function BikePicker({ form, set }: { form: Form; set: (p: Partial<Form>) => void }) {
   const t = useT()
   const u = useUnits()
+  const ready = useBikes()
   const { type, brand, model, size, year } = form.bike
   const [q, setQ] = useState('')
   const results = q.trim().length >= 2 ? searchBikes(type, q) : []
@@ -157,7 +158,7 @@ export function BikePicker({ form, set }: { form: Form; set: (p: Partial<Form>) 
           )}
         </>
       )}
-      <p className="muted small">{t('bike.updated', { date: DATA_UPDATED })}</p>
+      <p className="muted small">{ready ? t('bike.updated', { date: DATA_UPDATED }) : t('bike.loading')}</p>
       <p className="tip">{t('bike.notlisted')}</p>
       <h3 className="manual">{t('bike.manual')}</h3>
     </section>

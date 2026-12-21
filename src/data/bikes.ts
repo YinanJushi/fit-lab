@@ -4,7 +4,9 @@
 // bikes-official.json holds entries read from the manufacturers' own charts (`verified: true`);
 // for a brand listed there, only those entries are used.
 // Sizes are labels as the brand prints them; angles in degrees, lengths in mm.
-import data from './bikes.json'
+// bikes.json (~550 KB) is not in the first download: loadBikes() fetches it on its own, and
+// useBikes() re-renders a component once it is in. The few official entries are always there.
+import { useEffect, useSyncExternalStore } from 'react'
 import official from './bikes-official.json'
 
 export type BikeType = 'road' | 'gravel' | 'cyclocross' | 'touring'
@@ -34,9 +36,40 @@ export interface Bike {
 
 const OFFICIAL = official.bikes as unknown as Bike[]
 const OFFICIAL_BRANDS = new Set(OFFICIAL.map((b) => b.brand))
-export const BIKES: Bike[] = [...OFFICIAL, ...(data.bikes as unknown as Bike[]).filter((b) => !OFFICIAL_BRANDS.has(b.brand))]
-/** Date the data file was last refreshed (YYYY-MM-DD). */
-export const DATA_UPDATED: string = data.updated
+/** Every bike; only the official entries until loadBikes() has finished. */
+export let BIKES: Bike[] = [...OFFICIAL]
+/** Date the data file was last refreshed (YYYY-MM-DD); empty until loaded. */
+export let DATA_UPDATED = ''
+
+let loading: Promise<void> | null = null
+let loaded = false
+const listeners = new Set<() => void>()
+
+/** Fetch the full database once; safe to call any number of times. */
+export function loadBikes(): Promise<void> {
+  loading ??= import('./bikes.json').then((m) => {
+    const data = m.default as unknown as { updated: string; bikes: Bike[] }
+    BIKES = [...OFFICIAL, ...data.bikes.filter((b) => !OFFICIAL_BRANDS.has(b.brand))]
+    DATA_UPDATED = data.updated
+    loaded = true
+    listeners.forEach((f) => f())
+  })
+  return loading
+}
+
+const subscribe = (f: () => void) => {
+  listeners.add(f)
+  return () => { listeners.delete(f) }
+}
+/** true once the full database is in; re-renders the caller when it arrives. Does not start loading. */
+export const useBikesReady = (): boolean => useSyncExternalStore(subscribe, () => loaded, () => loaded)
+
+/** For components that show or search bikes: starts loading and re-renders when it is in. */
+export function useBikes(): boolean {
+  const ready = useBikesReady()
+  useEffect(() => { if (!ready) loadBikes().catch(() => { loading = null }) }, [ready])
+  return ready
+}
 
 export const brandsFor = (type: BikeType): string[] =>
   [...new Set(BIKES.filter((b) => b.type === type).map((b) => b.brand))].sort()
