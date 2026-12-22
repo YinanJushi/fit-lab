@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BODY_FIELDS, EMPTY_FORM, EXAMPLE, FRAME_FIELDS, complete, exampleForm, status, toInput, validField, type Form } from '../form'
+import { BODY_FIELDS, BODY_OPTIONAL, EMPTY_FORM, EXAMPLE, FRAME_FIELDS, complete, exampleForm, status, toInput, validField, type Form } from '../form'
 
 const example = (): Form => structuredClone({ ...EMPTY_FORM, ...EXAMPLE })
 
@@ -9,7 +9,9 @@ describe('measurement validation', () => {
       const f = example()
       f.v[key] = value
       expect(complete(f, [key])).toBe(false)
-      expect(toInput(f)).toBeNull()
+      // the optional body measurements may be left blank: they are estimated from height
+      const optional = (BODY_OPTIONAL as string[]).includes(key) && value.trim() === ''
+      expect(toInput(f) === null).toBe(!optional)
     }
     expect(status(key, '0').kind).toBe('invalid')
   })

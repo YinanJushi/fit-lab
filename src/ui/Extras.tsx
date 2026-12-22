@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { sizeLabel } from './sizeLabel'
-import { BIKES, useBikes, type Bike, type BikeSize, type BikeType } from '../data/bikes'
-import { evaluateSizes, matchBikes, sizeFlips, type RiderInput, type SizeFlip, type SizeRow, type SizeVerdict } from '../engine/sizes'
+import type { Bike } from '../data/bikes'
+import { evaluateSizes, sizeFlips, type RiderInput, type SizeFlip, type SizeRow, type SizeVerdict } from '../engine/sizes'
 import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { type AdaptForm } from './form'
@@ -20,13 +20,12 @@ export function AdaptPanel({ value, onChange }: { value: AdaptForm; onChange: (a
     { k: 'prosthesis', label: 'adapt.prosthesis' },
     { k: 'stability', label: 'adapt.stability' },
   ]
-  const active = Object.values(value).some((v) => v === true || (typeof v === 'string' && v !== ''))
+  // only the first render decides: ticking a box must not fight the rider's own open/close
+  const [wasActive] = useState(Object.values(value).some((v) => v === true || (typeof v === 'string' && v !== '')))
   return (
-    <details className="optional adapt" open={active}>
-      <summary>
-        {t('adapt.title')}
-        <small>{t('adapt.sub')}</small>
-      </summary>
+    <details className="fold" open={wasActive}>
+      <summary>{t('adapt.title')}</summary>
+      <p className="muted small">{t('adapt.sub')}</p>
       <label className="field">
         <span className="lbl">{t('adapt.legdiff')}</span>
         <span className="how">{t('adapt.legdiff.how')}</span>
@@ -111,9 +110,8 @@ function FlipNote({ flips, order }: { flips: SizeFlip[]; order: string[] }) {
   )
 }
 
-/** Newest year of each brand+model, so the list is not full of the same bike. */
 /** Builds and sister models often share one frame: list it once, naming the others alongside. */
-function sameFrameOnce<M extends { bike: Bike }>(found: M[]): (M & { same: string[] })[] {
+export function sameFrameOnce<M extends { bike: Bike }>(found: M[]): (M & { same: string[] })[] {
   const geo = (b: Bike) => b.brand + '|' + b.sizes.map((s) => [s.stack, s.reach, s.hta, s.sta].join('/')).sort().join(',')
   const seen = new Map<string, M & { same: string[] }>()
   for (const m of found) {
@@ -126,7 +124,8 @@ function sameFrameOnce<M extends { bike: Bike }>(found: M[]): (M & { same: strin
   return [...seen.values()]
 }
 
-function latestOnly(bikes: Bike[]): Bike[] {
+/** Newest year of each brand+model, so the list is not full of the same bike. */
+export function latestOnly(bikes: Bike[]): Bike[] {
   const best = new Map<string, Bike>()
   for (const b of bikes) {
     const k = `${b.brand}|${b.model}`
@@ -134,81 +133,6 @@ function latestOnly(bikes: Bike[]): Bike[] {
     if (!cur || b.year > cur.year) best.set(k, b)
   }
   return [...best.values()]
-}
-
-const TYPES: BikeType[] = ['road', 'gravel', 'cyclocross', 'touring']
-
-/** Searches the whole database for models whose best size suits this rider. */
-export function BikeFinder({
-  rider, kind, onPick, auto,
-}: {
-  /** run the search straight away (riders with no bike came here for it) */
-  auto?: boolean
-  rider: RiderInput
-  kind: BikeType
-  onPick: (bike: Bike, size: BikeSize) => void
-}) {
-  const t = useT()
-  const u = useUnits()
-  const [type, setType] = useState<BikeType>(kind)
-  const [run, setRun] = useState(!!auto)
-  const [busy, setBusy] = useState(false)
-  const ready = useBikes()
-  const found = useMemo(
-    () => (run && ready ? sameFrameOnce(matchBikes(latestOnly(BIKES.filter((b) => b.type === type)), rider, 400)).slice(0, 20) : []),
-    [run, ready, type, rider],
-  )
-  return (
-    <section className="group finder">
-      <h3>{t('finder.title')}</h3>
-      <p className="muted small">{t('finder.sub')} {t('finder.labels')}</p>
-      <p className="calib-note" role="note">{t(rider.handsTarget ? 'sizes.fromRef' : 'sizes.calib')}</p>
-      <div className="chips" role="group">
-        {TYPES.map((k) => (
-          <button key={k} className={`chip ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => setType(k)}>
-            {t(`bike.type.${k}` as Key)}
-          </button>
-        ))}
-      </div>
-      {!run ? (
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true)
-            // let the button repaint before the (short) calculation blocks the thread
-            setTimeout(() => { setRun(true); setBusy(false) }, 30)
-          }}
-        >
-          {busy ? t('finder.working') : t('finder.btn')}
-        </button>
-      ) : found.length === 0 ? (
-        <p className="muted">{t('finder.none', { type: t(`bike.type.${type}` as Key) })}</p>
-      ) : (
-        <ol className="found">
-          {found.map(({ bike, size, same }) => (
-            <li key={`${bike.brand}${bike.model}${bike.year}`}>
-              <div>
-                <strong>{bike.brand} {bike.model}</strong> <small>{bike.year}</small>
-                <br />
-                {same.length > 0 && <><small className="muted">{t('finder.same', { names: same.join(t('fc.join')) })}</small><br /></>}
-                <small>{t('finder.size', { s: sizeLabel(size.label) })} · {t('finder.geo', { stack: u.len(size.stack), reach: u.len(size.reach) })} · {t('finder.stem', { n: u.len(size.stemLength) })}</small>
-              </div>
-              <button
-                className="chip"
-                onClick={() => {
-                  const s = bike.sizes.find((x) => x.label === size.label)
-                  if (s) onPick(bike, s)
-                }}
-              >
-                {t('finder.use')}
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  )
 }
 
 /** Copy / print / report buttons. */

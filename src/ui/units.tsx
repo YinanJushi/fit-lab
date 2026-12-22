@@ -28,27 +28,33 @@ export const UnitsContext = createContext<UnitFmt>(makeUnits('mm', 'mm'))
 export const useUnits = () => useContext(UnitsContext)
 
 /** Pure helper for tests: text typed in `units` -> mm text ('' stays '', junk stays as typed). */
-export function typedToMm(text: string, units: Units): string {
-  if (units === 'mm' || text.trim() === '') return text
+export function typedToMm(text: string, units: Units, cm = false): string {
+  if ((units === 'mm' && !cm) || text.trim() === '') return text
   const n = Number(text)
-  return Number.isFinite(n) ? String(round(n * MM_PER_IN, 2)) : text
+  return Number.isFinite(n) ? String(round(n * (units === 'in' ? MM_PER_IN : 10), 2)) : text
 }
+
+/** Body measurements are typed the way people know them: centimetres, or inches. */
+export const bodyNum = (u: UnitFmt, mm: number): string => (u.units === 'in' ? String(round(mm / MM_PER_IN, 1)) : String(round(mm / 10, 1)))
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
   /** millimetres, as text */
   value: string
   onValue: (mm: string) => void
+  /** show and accept centimetres instead of millimetres (body measurements) */
+  cm?: boolean
 }
 
 /**
  * Number input holding a millimetre value. In inches it shows the converted value and keeps
  * what the user is typing as a draft, so "3." or "28.1" are not rewritten mid-keystroke.
  */
-export function LenInput({ value, onValue, onBlur, ...rest }: Props) {
+export function LenInput({ value, onValue, onBlur, cm, ...rest }: Props) {
   const u = useUnits()
   const [draft, setDraft] = useState<string | null>(null)
   const n = value.trim() === '' ? null : Number(value)
-  const shown = u.units === 'mm' ? value : draft ?? (n === null || !Number.isFinite(n) ? value : u.num(n))
+  const plain = u.units === 'mm' && !cm
+  const shown = plain ? value : draft ?? (n === null || !Number.isFinite(n) ? value : cm ? bodyNum(u, n) : u.num(n))
   return (
     <input
       {...rest}
@@ -56,8 +62,8 @@ export function LenInput({ value, onValue, onBlur, ...rest }: Props) {
       inputMode="decimal"
       value={shown}
       onChange={(e) => {
-        if (u.units === 'in') setDraft(e.target.value)
-        onValue(typedToMm(e.target.value, u.units))
+        if (!plain) setDraft(e.target.value)
+        onValue(typedToMm(e.target.value, u.units, cm))
       }}
       onBlur={(e) => {
         setDraft(null)

@@ -1,63 +1,12 @@
 import { handPosition, stemClampPoint } from '../engine/cockpit'
 import { saddlePoint } from '../engine/saddle'
 import { kneeFor, legOf } from '../engine/body'
-import { PROFILES } from '../engine/profiles'
-import type { FitInput, FitResult, Goal, Point } from '../engine/types'
+import type { FitInput, FitResult, Point } from '../engine/types'
 import { useUnits } from './units'
 import { useT, type Key } from '../i18n'
 import type { FieldKey } from './form'
 
 const rad = (d: number) => (d * Math.PI) / 180
-
-/** Front view of a rider with the measured segment highlighted. */
-export function BodyDiagram({ active }: { active?: FieldKey }) {
-  const on = (k: FieldKey) => (active === k ? 'seg on' : 'seg')
-  return (
-    <svg className="diagram body-diagram" viewBox="0 0 170 260" role="img" aria-hidden="true">
-      <line className="floor" x1="10" y1="245" x2="160" y2="245" />
-      <circle className="seg" cx="80" cy="28" r="14" />
-      <line className="seg" x1="80" y1="42" x2="80" y2="62" />
-      <line className={on('shoulderWidth')} x1="46" y1="62" x2="114" y2="62" />
-      <line className={on('torso')} x1="46" y1="62" x2="56" y2="128" />
-      <line className="seg" x1="114" y1="62" x2="104" y2="128" />
-      <line className="seg" x1="56" y1="128" x2="104" y2="128" />
-      <line className={on('arm')} x1="114" y1="62" x2="132" y2="150" />
-      <circle className={on('arm')} cx="133" cy="154" r="5" />
-      <line className="seg" x1="46" y1="62" x2="30" y2="146" />
-      <line className="seg" x1="56" y1="128" x2="58" y2="245" />
-      <line className="seg" x1="104" y1="128" x2="102" y2="245" />
-      {active === 'height' && <Dim x1={152} y1={245} x2={152} y2={14} />}
-      {active === 'inseam' && <Dim x1={80} y1={138} x2={80} y2={245} />}
-      {active === 'inseam' && <line className="seg on" x1="56" y1="138" x2="104" y2="138" />}
-      {(active === 'torso' || active === 'shoulderWidth' || active === 'arm') && (
-        <>
-          <circle className="pt" cx={active === 'torso' ? 56 : 46} cy={active === 'torso' ? 128 : 62} r="4" />
-          <circle className="pt" cx={active === 'torso' ? 46 : active === 'arm' ? 114 : 114} cy={62} r="4" />
-        </>
-      )}
-    </svg>
-  )
-}
-
-function Dim({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: number }) {
-  const horiz = y1 === y2
-  return (
-    <g className="dim">
-      <line x1={x1} y1={y1} x2={x2} y2={y2} />
-      {horiz ? (
-        <>
-          <line x1={x1} y1={y1 - 5} x2={x1} y2={y1 + 5} />
-          <line x1={x2} y1={y2 - 5} x2={x2} y2={y2 + 5} />
-        </>
-      ) : (
-        <>
-          <line x1={x1 - 5} y1={y1} x2={x1 + 5} y2={y1} />
-          <line x1={x2 - 5} y1={y2} x2={x2 + 5} y2={y2} />
-        </>
-      )}
-    </g>
-  )
-}
 
 /** Frame side view with the geometry numbers highlighted. */
 export function FrameDiagram({ active }: { active?: FieldKey }) {
@@ -99,7 +48,6 @@ const SIDE_BOTTOM = SIDE.minY + SIDE.h
 export function ResultDiagram({
   input,
   result,
-  compact = false,
   thumb = false,
   pedalDeg = -70,
   stemShown = true,
@@ -108,8 +56,6 @@ export function ResultDiagram({
   result: FitResult
   /** false when the result page withholds the cockpit figures */
   stemShown?: boolean
-  /** hero use: no legend, line-draw animation */
-  compact?: boolean
   /** small static illustration (photo-check slots): no legend, dimensions or animation */
   thumb?: boolean
   /** crank angle to draw, degrees (0 = forward, -90 = bottom) */
@@ -152,7 +98,7 @@ export function ResultDiagram({
   const ghostSaddle = current?.saddleHeight !== undefined ? saddlePoint(current.saddleHeight, frame.sta) : null
 
   return (
-    <figure className={`result-diagram ${compact ? 'compact' : ''} ${thumb ? 'thumb' : ''}`}>
+    <figure className={`result-diagram ${thumb ? 'thumb' : ''}`}>
       <svg
         viewBox={`${SIDE.minX} ${minY} ${SIDE.w} ${SIDE_BOTTOM - minY}`}
         role="img"
@@ -184,10 +130,10 @@ export function ResultDiagram({
         </g>
         <circle className="target" cx={g.targetHands.x} cy={-g.targetHands.y} r={26} />
         <circle className="hands" cx={g.hands.x} cy={-g.hands.y} r={20} />
-        {!compact && !thumb && <Dimensions result={result} stemShown={stemShown} />}
+        {!thumb && <Dimensions result={result} stemShown={stemShown} />}
         {thumb && <line className="crank" x1={0} y1={0} x2={pedal.x} y2={-pedal.y} />}
       </svg>
-      {!compact && !thumb && (
+      {!thumb && (
       <figcaption>
         <span className="lg lg-rec">{t('diagram.legend.rec')}</span>
         {ghostStem || ghostSaddle ? <span className="lg lg-cur">{t('diagram.legend.cur')}</span> : null}
@@ -195,28 +141,6 @@ export function ResultDiagram({
       </figcaption>
       )}
     </figure>
-  )
-}
-
-/** Tiny rider-on-bike drawing whose posture comes from the profile's real torso and shoulder angles. */
-export function PostureIcon({ goal }: { goal: Goal }) {
-  const p = PROFILES[goal]
-  const torso = (p.torsoAngle[0] + p.torsoAngle[1]) / 2
-  const a = rad(torso)
-  const arm = rad(torso + p.shoulderAngle - 180)
-  const hip = { x: 34, y: 40 }
-  const shoulder = { x: hip.x + 34 * Math.cos(a), y: hip.y - 34 * Math.sin(a) }
-  const hand = { x: shoulder.x + 33 * Math.cos(arm), y: shoulder.y - 33 * Math.sin(arm) }
-  const bb = { x: 40, y: 62 }
-  return (
-    <svg className="posture" viewBox="0 0 130 80" aria-hidden="true">
-      <circle className="pw" cx="18" cy="64" r="13" />
-      <circle className="pw" cx="108" cy="64" r="13" />
-      <polyline className="pf" points={`18,64 ${bb.x},${bb.y} 88,36 32,34 ${bb.x},${bb.y}`} />
-      <polyline className="pf" points="88,36 108,64" />
-      <polyline className="pr" points={`${bb.x},${bb.y + 8} ${hip.x},${hip.y} ${shoulder.x},${shoulder.y} ${hand.x},${hand.y}`} />
-      <circle className="ph" cx={shoulder.x + 8} cy={shoulder.y - 8} r="6" />
-    </svg>
   )
 }
 

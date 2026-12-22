@@ -84,15 +84,15 @@ export const findBike = (type: BikeType, brand: string, model: string, year?: nu
     (b) => b.type === type && b.brand === brand && b.model === model && (year === undefined || b.year === year),
   )
 
-/** Free-text search across brand and model for one bike type. */
 /** Other names riders type for a brand. */
 const ALIAS: Record<string, string> = { 苏比特: '速比特', 舒比特: '速比特' }
 
-export function searchBikes(type: BikeType, query: string, limit = 12): Bike[] {
+/** Free-text search across brand and model; `type` null looks through every kind of bike. */
+export function searchBikes(type: BikeType | null, query: string, limit = 12): Bike[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean).map((w) => ALIAS[w] ?? w)
   if (words.length === 0) return []
   return BIKES.filter((b) => {
-    if (b.type !== type) return false
+    if (type !== null && b.type !== type) return false
     const hay = `${b.brand} ${b.model}`.toLowerCase()
     return words.every((w) => hay.includes(w))
   })

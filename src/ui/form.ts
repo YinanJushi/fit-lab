@@ -1,6 +1,8 @@
 import type { Adaptations, FitInput, Flexibility, Goal, Point } from '../engine/types'
 import { SADDLE_LENGTHS } from '../engine/constants'
+import { estimateBody, type EstimatedKey } from '../engine/proportions'
 import { referenceHands } from '../engine/sizes'
+import type { Tune } from './tune'
 import type { BikeType } from '../data/bikes'
 import type { Units } from './units'
 import type { Key } from '../i18n'
@@ -24,6 +26,9 @@ export const RANGES: Record<FieldKey, [number, number]> = {
 }
 
 export const BODY_FIELDS: FieldKey[] = ['height', 'inseam', 'torso', 'arm', 'shoulderWidth']
+/** Asked of everyone; the other body measurements are estimated from height when left blank. */
+export const BODY_REQUIRED: FieldKey[] = ['height', 'inseam']
+export const BODY_OPTIONAL: EstimatedKey[] = ['torso', 'arm', 'shoulderWidth']
 export const FRAME_FIELDS: FieldKey[] = ['stack', 'reach', 'hta', 'sta']
 export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers']
 /** Quick picks for the parts on the bike now; any other value can be typed. */
@@ -131,6 +136,8 @@ export interface Form {
   adapt: AdaptForm
   /** shoppers: a bike they already find comfortable */
   ref?: RefForm
+  /** how far the owner is through the one-at-a-time adjustments */
+  tune?: Tune
 }
 
 const blank = <K extends string>(keys: K[]) => Object.fromEntries(keys.map((k) => [k, ''])) as Record<K, string>
@@ -187,16 +194,30 @@ export function status(k: FieldKey, s: string): FieldStatus {
 
 export const complete = (f: Form, keys: FieldKey[]) => keys.every((k) => validField(k, f.v[k]))
 
+/** Height and inseam given, and nothing impossible typed in the optional boxes. */
+export const bodyReady = (f: Form) => complete(f, BODY_REQUIRED) && BODY_OPTIONAL.every((k) => f.v[k].trim() === '' || validField(k, f.v[k]))
+
+/** Body measurements the rider left blank, filled in from height. */
+export const estimatedFields = (f: Form): EstimatedKey[] => BODY_OPTIONAL.filter((k) => f.v[k].trim() === '')
+
+function bodyOf(f: Form): FitInput['body'] | null {
+  if (!bodyReady(f) || f.flex === null) return null
+  const height = num(f.v.height)!
+  const inseam = num(f.v.inseam)!
+  const g = (k: EstimatedKey) => num(f.v[k]) ?? estimateBody(k, height, inseam)
+  return { height, inseam, torso: g('torso'), arm: g('arm'), shoulderWidth: g('shoulderWidth'), flexibility: f.flex }
+}
+
 /** Saved forms from before the question: a filled-in frame means they own the bike. */
 export const ownsBike = (f: Form): boolean | null =>
   f.owns !== undefined && f.owns !== null ? f.owns : complete(f, FRAME_FIELDS) ? true : null
 
 /** Everything but the frame, for riders who have no bike yet. */
 export function toRider(f: Form): Omit<FitInput, 'frame'> | null {
-  const g = (k: FieldKey) => num(f.v[k])
-  if (!complete(f, BODY_FIELDS) || f.flex === null || f.goal === null) return null
+  const body = bodyOf(f)
+  if (!body || f.goal === null) return null
   return {
-    body: { height: g('height')!, inseam: g('inseam')!, torso: g('torso')!, arm: g('arm')!, shoulderWidth: g('shoulderWidth')!, flexibility: f.flex },
+    body,
     goal: f.goal,
     adapt: adaptFrom(f.adapt ?? EMPTY_ADAPT),
     handsTarget: refHands(f) ?? undefined,
@@ -205,9 +226,9 @@ export function toRider(f: Form): Omit<FitInput, 'frame'> | null {
 
 export function toInput(f: Form): FitInput | null {
   const g = (k: FieldKey) => num(f.v[k])
-  const vals = [g('height'), g('inseam'), g('torso'), g('arm'), g('shoulderWidth'), g('stack'), g('reach'), g('hta'), g('sta')]
-  if (!complete(f, [...BODY_FIELDS, ...FRAME_FIELDS]) || f.flex === null || f.goal === null) return null
-  const [height, inseam, torso, arm, shoulderWidth, stack, reach, hta, sta] = vals as number[]
+  const body = bodyOf(f)
+  if (!body || !complete(f, FRAME_FIELDS) || f.goal === null) return null
+  const [stack, reach, hta, sta] = [g('stack'), g('reach'), g('hta'), g('sta')] as number[]
   const c = (k: CurKey) => num(f.cur[k] ?? '') ?? undefined
   const current = {
     saddleHeight: c('saddleHeight'), stemLength: c('stemLength'), stemAngle: c('stemAngle'),
@@ -221,7 +242,7 @@ export function toInput(f: Form): FitInput | null {
   }
   const any = Object.values(current).some((x) => x !== undefined)
   return {
-    body: { height, inseam, torso, arm, shoulderWidth, flexibility: f.flex },
+    body,
     goal: f.goal,
     frame: { stack, reach, hta, sta },
     current: any ? current : undefined,

@@ -54,7 +54,7 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
 
   return (
     <section className="transfer">
-      <h2>{t('tr.title')}</h2>
+      <h2 tabIndex={-1}>{t('tr.title')}</h2>
       <p className="muted">{t('tr.lede')}</p>
 
       <section className="group">
@@ -81,21 +81,6 @@ export function Transfer({ form, set }: { form: Form; set: (p: Partial<Form>) =>
       <section className="group">
         <h3>{t('tr.step2')}</h3>
         <BikePicker form={form} set={set} />
-        <div className="tr-frame">
-          {FRAME_FIELDS.map((k) => (
-            <label className="field" key={k}>
-              <span className="lbl">{t(`f.${k}` as Key)}</span>
-              <span className="inp">
-                {k === 'hta' || k === 'sta' ? (
-                  <input type="number" inputMode="decimal" step={0.5} value={form.v[k]} onChange={(e) => set({ v: { ...form.v, [k]: e.target.value } })} />
-                ) : (
-                  <LenInput value={form.v[k]} onValue={(v) => set({ v: { ...form.v, [k]: v } })} />
-                )}
-                <i>{k === 'hta' || k === 'sta' ? '°' : u.label}</i>
-              </span>
-            </label>
-          ))}
-        </div>
         <PartsNow form={form} set={set} title={t('tr.parts')} />
       </section>
 

@@ -1,31 +1,26 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState } from 'react'
-import { sizeLabel } from './sizeLabel'
+// Every professional figure in one place: for a shop or a fitter, or to save as a PDF.
+import { lazy, Suspense, useMemo, useState } from 'react'
+import type { Bike } from '../data/bikes'
+import { LEMOND_FACTOR } from '../engine/constants'
 import { computeFit } from '../engine/fit'
+import { currentCockpit } from '../engine/owner'
+import { evaluateSizes } from '../engine/sizes'
 import { recommendTires, type BikeKind } from '../engine/tires'
 import type { FitInput, FitResult, WarningCode } from '../engine/types'
 import { useT, type Key } from '../i18n'
-import { PartsDiagram, PartsSvg, ResultDiagram, type PartId } from './Diagrams'
-import { BikeFinder, ShareBar, SizeTable } from './Extras'
-import { ReferenceBike } from './ReferenceBike'
-import { OwnerCheck } from './OwnerCheck'
-import { currentCockpit } from '../engine/owner'
-import { evaluateSizes } from '../engine/sizes'
-import { LEMOND_FACTOR } from '../engine/constants'
-import { useUnits } from './units'
-import { Sources } from './Sources'
-import type { Bike, BikeSize } from '../data/bikes'
 import { Compare } from './Compare'
-import type { Form } from './form'
-import { numbersOf, useHistory } from './history'
-import { MyFits } from './MyFits'
-import { Report } from './Report'
-import { clearAll } from './storage'
-import { Symptoms } from './Symptoms'
+import { PartsDiagram, PartsSvg, ResultDiagram, type PartId } from './Diagrams'
+import { ShareBar, SizeTable } from './Extras'
+import { estimatedFields, type Form } from './form'
+import { OwnerCheck } from './OwnerCheck'
 import { ProReport, type CockpitView } from './ProReport'
+import { Report } from './Report'
+import { sizeLabel } from './sizeLabel'
+import { Sources } from './Sources'
+import { clearAll } from './storage'
+import { useUnits } from './units'
 
 const Rider3D = lazy(() => import('./Rider3D'))
-const PhotoCheck = lazy(() => import('./PhotoCheck'))
-const RideVideo = lazy(() => import('./RideVideo'))
 
 const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 
@@ -51,54 +46,23 @@ const CMP_LABEL: Record<string, Key> = {
   crankLength: 'r.crank',
 }
 
-function CountUp({ value, digits }: { value: number; digits: number }) {
-  const [shown, setShown] = useState(value)
-  useEffect(() => {
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (reduce) {
-      setShown(value)
-      return
-    }
-    const start = performance.now()
-    const from = value * 0.9
-    let raf = 0
-    const tick = (now: number) => {
-      const k = Math.min(1, (now - start) / 900)
-      setShown(from + (value - from) * (1 - Math.pow(1 - k, 3)))
-      if (k < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [value])
-  return <>{(Math.round(shown * 10 ** digits) / 10 ** digits).toString()}</>
-}
-
-export function Result({
-  input, kind, maxTire, bike, size, onPick, form, set, onOpen, owner = true, onUnpick,
-}: {
-  /** shoppers: edit the reference bike */
-  set?: (p: Partial<Form>) => void
+export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   /** true: they ride this bike, so only say how to set it up; false: they are choosing one */
-  owner?: boolean
-  /** shopping only: go back to the list of bikes */
-  onUnpick?: () => void
+  owner: boolean
   form: Form
-  onOpen: (f: Form) => void
   input: FitInput
   kind: BikeKind
   maxTire?: number
   bike?: Bike
   size?: string
-  onPick: (bike: Bike, size: BikeSize) => void
 }) {
   const t = useT()
   const u = useUnits()
   const r: FitResult = useMemo(() => computeFit(input), [input])
   const tires = recommendTires(kind, input.goal, maxTire)
+  const estimated = estimatedFields(form)
   const { frame: _frame, ...rider } = input
-  const [view, setView] = useState<'2d' | '3d'>(() =>
-    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? '2d' : '3d',
-  )
+  const [view, setView] = useState<'2d' | '3d'>('2d')
 
   const setback = Math.round(r.saddleSetback)
   const rail = Math.round(r.railOffset)
@@ -108,13 +72,7 @@ export function Result({
   const cv = (key: string, v: number) => (key === 'stemAngle' ? fmt(v) : u.num(v))
   const cvSign = (key: string, v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + cv(key, Math.abs(v))
   const warnKey = (c: WarningCode) => `warn.${c}` as Key
-  const [checking, setChecking] = useState(false)
-  const [filming, setFilming] = useState(false)
-  const [lit, setLit] = useState<PartId | undefined>()
-  const [savedAt, setSavedAt] = useState<number | null>(null)
-  const { add } = useHistory()
   const bikeName = bike ? `${bike.brand} ${bike.model}` : ''
-  useEffect(() => setSavedAt(null), [r])
   const misfit = r.frameMismatch !== null
   /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown.
    *  An owner always gets the closest set-up their own bike allows. */
@@ -129,10 +87,9 @@ export function Result({
    *  so it is always exactly BAR_TOP below the pro report's drop to the bar top. Withheld with the
    *  cockpit for an owner at the limits. */
   const dropNow = ownLimit ? null : Math.round(r.geometry.stemClamp.y - r.geometry.saddle.y)
-  const numbers = useMemo(() => numbersOf(r, cockpitHidden), [r, cockpitHidden])
   const COCKPIT_CMP = ['stemLength', 'stemAngle', 'spacers']
   /** rows the keep-or-change check already covers are not repeated as model figures */
-  const cmpRows = r.comparison.filter((c) => !(owner && (
+  const cmpRows = r.comparison.filter((c) => owner && !((
     (c.key === 'saddleHeight' && input.current?.saddleHeight !== undefined)
     || (COCKPIT_CMP.includes(c.key) && currentCockpit(input) !== null && !input.handsTarget))))
   const fc = r.frameChange
@@ -156,13 +113,8 @@ export function Result({
   }, [misfit, bike, size, input])
   // saddle range: the two formulas, widened by a 1 cm inseam error (LeMond slope 0.883 -> ~9 mm)
   const spread = LEMOND_FACTOR * 10
-  const r5 = (v: number) => Math.round(v / 5) * 5
-  const sMin = r5(Math.min(r.saddleHeight, r.saddleHeightHamley) - spread)
-  const sMax = r5(Math.max(r.saddleHeight, r.saddleHeightHamley) + spread)
-  const saveFit = () => {
-    add({ kind: 'fit', goal: input.goal, bike: bikeName ? `${bikeName}${size ? ` ${size}` : ''}` : '', form, numbers })
-    setSavedAt(Date.now())
-  }
+  const sMin = Math.round(Math.min(r.saddleHeight, r.saddleHeightHamley) - spread)
+  const sMax = Math.round(Math.max(r.saddleHeight, r.saddleHeightHamley) + spread)
 
   /** the keep-or-change section already says how far, and by which step, to move the saddle */
   const warnings = r.warnings.filter((w) => !(owner && w.code === 'saddle_change_large'))
@@ -221,91 +173,15 @@ export function Result({
       )
 
   return (
-    <LitContext.Provider value={{ lit, setLit }}>
     <div className="result">
-      <div className="result-main">
-      <section className="hero-card" aria-label={t('result.title')}>
-        <p className="eyebrow">{t(`goal.${input.goal}` as Key)}</p>
-        <div className="hero-number">
-          <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 1 : 0} /></span>
-          <small>{u.label}</small>
-        </div>
-        <p className="hero-label">{t('r.saddleHeight')}</p>
-        <p className="muted">{t('r.saddleRange', { min: u.num(sMin), max: u.len(sMax) })}</p>
-        <p className="muted">{t('result.sub')}</p>
-      </section>
-
+      <h2 tabIndex={-1}>{t('s.report')}</h2>
+      <p className="muted">{t('s.report.d')}</p>
+      <div className="acts no-print">
+        <button className="primary" onClick={() => window.print()}>{t('rep.pdf')}</button>
+      </div>
       {warningsEl}
-
-      <div className="chips view-toggle" role="group">
-        <button className={`chip ${view === '2d' ? 'on' : ''}`} aria-pressed={view === '2d'} onClick={() => setView('2d')}>
-          {t('diagram.view2d')}
-        </button>
-        <button className={`chip ${view === '3d' ? 'on' : ''}`} aria-pressed={view === '3d'} onClick={() => setView('3d')}>
-          {t('diagram.view3d')}
-        </button>
-      </div>
-      {view === '2d' ? (
-        <ResultDiagram input={input} result={r} stemShown={!cockpitHidden} />
-      ) : (
-        <Suspense fallback={<p className="muted">{t('3d.loading')}</p>}>
-          <Rider3D input={input} result={r} stemShown={!cockpitHidden} onFail={() => setView('2d')} />
-        </Suspense>
-      )}
-
-      {owner && <section className="pc-cta no-print">
-        <div>
-          <h3>{t('pc.cta.title')}</h3>
-          <p>{t('pc.cta.body')}</p>
-        </div>
-        <div className="pc-cta-btns">
-          <button className="primary" onClick={() => setChecking(true)}>{t('pc.cta.btn')}</button>
-          <button className="secondary" onClick={() => setFilming(true)}>{t('rv.cta.btn')}</button>
-        </div>
-      </section>}
-      {filming && (
-        <Suspense fallback={null}>
-          <RideVideo input={input} result={r} bikeName={bikeName} onClose={() => setFilming(false)} />
-        </Suspense>
-      )}
-      {checking && (
-        <Suspense fallback={null}>
-          <PhotoCheck input={input} result={r} bikeName={bikeName} onClose={() => setChecking(false)} />
-        </Suspense>
-      )}
-
-      <div className="parts-sticky"><PartsDiagram active={lit} /></div>
-      </div>
-
-      <div className="result-side">
-      {!owner && bike && (
-        <section className="group shop-pick">
-          <h3>{t('shop.picked')}</h3>
-          <p><strong>{bikeName} {bike.year}</strong> · {t('finder.size', { s: size ?? '' })}</p>
-          {onUnpick && <button className="secondary" onClick={onUnpick}>{t('shop.back')}</button>}
-        </section>
-      )}
-      {!owner && bike && (
-        <section className="group shop-list">
-          <h3>{t('shop.list')}</h3>
-          <p className="muted small">{t('shop.list.d')}</p>
-          <div className="rows">
-            <div className="row"><span className="k">{t('bike.size')}</span><span className="v">{sizeLabel(size ?? '')}</span></div>
-            <div className="row"><span className="k">{t('r.saddleHeight')}</span><span className="v">{u.len(r.saddleHeight)}</span></div>
-            <div className="row"><span className="k">{t('r.stem')}</span><span className="v">{cockpitHidden ? t('shop.list.nofit') : u.len(r.stemLength)}</span></div>
-            {!cockpitHidden && <div className="row"><span className="k">{t('r.stemAngle')}</span><span className="v">{r.stemAngle > 0 ? '+' : ''}{r.stemAngle}°</span></div>}
-            {!cockpitHidden && <div className="row"><span className="k">{t('r.spacers')}</span><span className="v">{u.len(r.spacers)}</span></div>}
-            <div className="row"><span className="k">{t('r.barWidth')}</span><span className="v">{u.len(r.barWidth)}</span></div>
-            <div className="row"><span className="k">{t('r.crank.ref')}</span><span className="v">{u.len(r.crankLength)}</span></div>
-          </div>
-          <p className="coords-note">{t(input.handsTarget ? 'shop.list.ref' : 'shop.list.model')}</p>
-          {bike.source && <p className="muted small"><a href={bike.source} target="_blank" rel="noreferrer">{t('sizes.maker')}</a></p>}
-        </section>
-      )}
-      {owner && <OwnerCheck input={input} />}
-      {!owner && bike && set && <ReferenceBike form={form} set={set} />}
-      {!owner && bike && <SizeTable bike={bike} rider={rider} />}
       <Group title={t('result.saddle')}>
+        <Row k={t('s.range')} v={`${u.num(sMin)}–${u.len(sMax)}`} />
         <Row part="A" k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
         <Row part="A" k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
         <Row
@@ -347,23 +223,17 @@ export function Result({
         <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
         <Row part="E" k={t('r.drop')} v={dropNow === null ? t('r.keep') : (dropNow < 0 ? '−' : '') + u.len(Math.abs(dropNow)) + (hideStem ? ` (${t('pro.tag.limit')})` : '')} />
       </Group>
-      <ul className="notes">
-        {r.notes.map((n) => (
-          <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>
+      <Group title={t('rep.rider')}>
+        {(['height', 'inseam', 'torso', 'arm', 'shoulderWidth'] as const).map((k) => (
+          <Row key={k} k={t(`f.${k}`)} v={(k !== 'height' && k !== 'inseam' && estimated.includes(k) ? `${t('s.est')} ` : '') + u.len(input.body[k])} />
         ))}
-      </ul>
-
-      <ProReport input={input} result={r} cockpit={proCockpit} />
-
-      <Group title={t('result.tires')}>
-        <div className="tire-card">
-          <strong>{tires.min === tires.max ? t('tire.single', { n: tires.max }) : t('tire.range', { min: tires.min, max: tires.max })}</strong>
-          <p>{tires.frameMax !== null ? t('tire.frame', { n: tires.frameMax }) : t('tire.noframe')}</p>
-          {tires.frameLimited && <p className="tire-warn">{t('tire.limited')}</p>}
-          <small>{t('tire.tip')}</small>
-        </div>
+        {estimated.length > 0 && <p className="coords-note">{t('s.est.d')}</p>}
+        <Row k={`${t('sizes.col.stack')} / ${t('sizes.col.reach')}`} v={`${u.num(input.frame.stack)} / ${u.len(input.frame.reach)}`} />
+        {bike && <p className="coords-note">{t(bike.verified ? 'bike.official' : 'bike.check')} <a href={bike.source} target="_blank" rel="noreferrer">{t('bike.source')}</a></p>}
       </Group>
-
+      <ProReport input={input} result={r} cockpit={proCockpit} />
+      {owner && <OwnerCheck input={input} />}
+      {!owner && bike && <SizeTable bike={bike} rider={rider} />}
       {cmpRows.length > 0 && (
         <Group title={t('cmp.title')}>
           {cmpRows.map((c) => (
@@ -384,18 +254,39 @@ export function Result({
         </Group>
       )}
 
-      <Symptoms input={owner ? input : undefined} bike={bikeName ? `${bikeName}${size ? ` ${size}` : ''}` : ''} />
+      <ul className="notes">
+        {r.notes.map((n) => (
+          <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>
+        ))}
+      </ul>
 
-      <div className="save-row no-print">
-        <button className="primary" onClick={saveFit} disabled={savedAt !== null}>{savedAt ? t('hist.saved') : t('hist.save')}</button>
-        <button className="secondary" onClick={() => window.print()}>{t('rep.pdf')}</button>
+      <div className="folds no-print">
+        <Fold title={t('diagram.title')}>
+          <div className="chips" role="group">
+            {(['2d', '3d'] as const).map((k) => (
+              <button key={k} className={`chip ${view === k ? 'on' : ''}`} aria-pressed={view === k} onClick={() => setView(k)}>{t(`diagram.view${k}`)}</button>
+            ))}
+          </div>
+          {view === '2d' ? <ResultDiagram input={input} result={r} stemShown={!cockpitHidden} /> : (
+            <Suspense fallback={<p className="muted">{t('3d.loading')}</p>}>
+              <Rider3D input={input} result={r} stemShown={!cockpitHidden} onFail={() => setView('2d')} />
+            </Suspense>
+          )}
+        </Fold>
+        <Fold title={t('parts.title')}><PartsDiagram /></Fold>
+        <Fold title={t('result.tires')}>
+        <div className="tire-card">
+          <strong>{tires.min === tires.max ? t('tire.single', { n: tires.max }) : t('tire.range', { min: tires.min, max: tires.max })}</strong>
+          <p>{tires.frameMax !== null ? t('tire.frame', { n: tires.frameMax }) : t('tire.noframe')}</p>
+          {tires.frameLimited && <p className="tire-warn">{t('tire.limited')}</p>}
+          <small>{t('tire.tip')}</small>
+        </div>
+        </Fold>
+        {!owner && <Fold title={t('s.compare')}><Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} /></Fold>}
+        <Sources />
       </div>
       <ShareBar input={input} result={r} bike={bike} size={size} cockpitShown={!cockpitHidden} />
-      <MyFits current={numbers} onOpen={onOpen} />
-      <Sources />
-      {!owner && <Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} />}
-      {!owner && <BikeFinder rider={rider} kind={kind} onPick={onPick} />}
-
+      <p className="coords-note no-print">{t('disclaimer')}</p>
       <p className="no-print clear-data">
         <button
           className="link"
@@ -408,48 +299,19 @@ export function Result({
           {t('data.clear')}
         </button>
       </p>
-      </div>
-      <Report input={input} result={r} bikeName={bikeName} size={size} cockpit={proCockpit}>{warningsEl}</Report>
+      <Report input={input} result={r} bikeName={bikeName} size={size} cockpit={proCockpit} estimated={estimated}>{warningsEl}</Report>
     </div>
-    </LitContext.Provider>
   )
 }
 
-/** A frame only matters for setback and the cockpit; these come from the body alone. */
-const REFERENCE_FRAME = { stack: 560, reach: 385, hta: 73, sta: 73.5 }
-
-/** No bike yet: the frame-free numbers first, then the bikes and sizes that fit. */
-export function Shop({ rider, kind, onPick, form, set }: { rider: Omit<FitInput, 'frame'>; kind: BikeKind; onPick: (bike: Bike, size: BikeSize) => void; form: Form; set: (p: Partial<Form>) => void }) {
-  const t = useT()
-  const u = useUnits()
-  const r = useMemo(() => computeFit({ ...rider, frame: REFERENCE_FRAME }), [rider])
+/** Built only once opened: the 3D view and the comparison are heavy. */
+function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
-    <div className="result shop">
-      <div className="result-main">
-        <section className="hero-card" aria-label={t('shop.title')}>
-          <p className="eyebrow">{t(`goal.${rider.goal}` as Key)}</p>
-          <div className="hero-number">
-            <span><CountUp value={u.units === 'in' ? r.saddleHeight / 25.4 : r.saddleHeight} digits={u.units === 'in' ? 1 : 0} /></span>
-            <small>{u.label}</small>
-          </div>
-          <p className="hero-label">{t('r.saddleHeight')}</p>
-          <p className="muted">{t('shop.sub')}</p>
-        </section>
-        <Group title={t('shop.body')}>
-          <Row part="A" k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
-          <Row part="10" k={t('r.barWidth')} v={u.len(r.barWidth)} />
-          <Row part="12" k={t('r.crank.ref')} v={u.len(r.crankLength)} />
-          <p className="coords-note">{t('shop.body.d')}</p>
-        </Group>
-        <PartsDiagram />
-      </div>
-      <div className="result-side">
-        <ReferenceBike form={form} set={set} />
-        <BikeFinder rider={rider} kind={kind} onPick={onPick} auto />
-        <Symptoms />
-        <Sources />
-      </div>
-    </div>
+    <details className="fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && children}
+    </details>
   )
 }
 
@@ -462,32 +324,20 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   )
 }
 
-const LitContext = createContext<{ lit?: PartId; setLit: (p: PartId | undefined) => void }>({ setLit: () => {} })
-
-/** A result line; with `part`, hovering lights that part on the diagram and the ⓘ opens a small copy here. */
+/** A result line; with `part`, the ⓘ shows where that part is. */
 function Row({ k, v, part }: { k: string; v: string; part?: PartId }) {
   const t = useT()
-  const { setLit } = useContext(LitContext)
   const [open, setOpen] = useState(false)
-  if (!part) {
-    return (
-      <div className="row">
-        <span className="k">{k}</span>
-        <span className="v">{v}</span>
-      </div>
-    )
-  }
   return (
     <>
-      <div className="row has-part" onMouseEnter={() => setLit(part)} onMouseLeave={() => setLit(undefined)}>
+      <div className="row">
         <span className="k">
           {k}
-          <button className="part-info no-print" aria-expanded={open} aria-label={t('parts.where', { k })}
-            onClick={() => setOpen((o) => !o)} onFocus={() => setLit(part)} onBlur={() => setLit(undefined)}>i</button>
+          {part && <button className="part-info no-print" aria-expanded={open} aria-label={t('parts.where', { k })} onClick={() => setOpen((o) => !o)}>i</button>}
         </span>
         <span className="v">{v}</span>
       </div>
-      {open && <div className="row-part"><PartsSvg active={part} label={t('parts.where', { k })} /></div>}
+      {open && part && <div className="row-part"><PartsSvg active={part} label={t('parts.where', { k })} /></div>}
     </>
   )
 }

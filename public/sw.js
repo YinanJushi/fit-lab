@@ -5,7 +5,7 @@
 const BUILD = '__BUILD__'
 const CACHE = `fitlab-${BUILD}`
 const MODELS = 'fitlab-models-v1'
-const CORE = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png']
+const CORE = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './rider.webp']
 
 const isModel = (url) => /\/(models|mediapipe)\//.test(new URL(url).pathname)
 

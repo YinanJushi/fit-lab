@@ -297,7 +297,7 @@ function drawSkeleton(c: HTMLCanvasElement, pts: { x: number; y: number; visibil
   const g = c.getContext('2d')
   if (!g) return
   g.lineWidth = Math.max(3, c.width / 200)
-  g.strokeStyle = '#ff8a5b'
+  g.strokeStyle = '#ff6a2b'
   g.fillStyle = '#ffffff'
   for (const [a, b] of BONES) {
     if ((pts[a]?.visibility ?? 1) < 0.5 || (pts[b]?.visibility ?? 1) < 0.5) continue

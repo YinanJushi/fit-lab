@@ -10,3 +10,6 @@ export function sizeLabel(raw: string): string {
   if (/^\d{3}$/.test(s) && +s >= 380 && +s <= 650) s = `${s}mm`
   return s
 }
+
+/** For buttons and headlines: the bare number, without the unit some makers print after it. */
+export const shortSize = (label: string): string => sizeLabel(label).replace(/(\d)\s*(?:mm|cm)$/i, '$1')

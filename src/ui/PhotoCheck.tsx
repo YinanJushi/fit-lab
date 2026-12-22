@@ -248,7 +248,7 @@ export default function PhotoCheck({ input, result, bikeName, onClose }: {
 // ---- drawing on the photo ----
 const INK = '#ffffff'
 const OK = '#ffffff'
-const BAD = '#ff7a3d'
+const BAD = '#ff6a2b'
 
 function setup(c: HTMLCanvasElement) {
   const g = c.getContext('2d')!

@@ -1,6 +1,7 @@
 import { proReport } from '../engine/report'
 // Printable fit sheet (browser "Save as PDF"). Laid out like a workshop drawing: a title block,
 // the side drawing with dimensions, the numbers, and the latest photo check. Hidden on screen.
+import type { EstimatedKey } from '../engine/proportions'
 import type { FitInput, FitResult } from '../engine/types'
 import { termNote, useT, type Key } from '../i18n'
 import { ResultDiagram } from './Diagrams'
@@ -10,7 +11,7 @@ import { useUnits } from './units'
 
 const PRO_COCKPIT = ['handlebarReach', 'handlebarDrop', 'gripReach', 'gripDrop', 'bbToGrip', 'barStackReach']
 
-export function Report({ input, result: r, bikeName, size, cockpit, children }: { input: FitInput; result: FitResult; bikeName: string; size?: string; cockpit: CockpitView; children?: React.ReactNode }) {
+export function Report({ input, result: r, bikeName, size, cockpit, estimated, children }: { estimated: EstimatedKey[]; input: FitInput; result: FitResult; bikeName: string; size?: string; cockpit: CockpitView; children?: React.ReactNode }) {
   const shown = cockpit === 'shown'
   const t = useT()
   const u = useUnits()
@@ -91,9 +92,9 @@ export function Report({ input, result: r, bikeName, size, cockpit, children }: 
             <tbody>
               <tr><th>{t('f.height')}</th><td>{u.len(b.height)}</td></tr>
               <tr><th>{t('f.inseam')}</th><td>{u.len(b.inseam)}</td></tr>
-              <tr><th>{t('f.torso')}</th><td>{u.len(b.torso)}</td></tr>
-              <tr><th>{t('f.arm')}</th><td>{u.len(b.arm)}</td></tr>
-              <tr><th>{t('f.shoulderWidth')}</th><td>{u.len(b.shoulderWidth)}</td></tr>
+              <tr><th>{t('f.torso')}</th><td>{estimated.includes('torso') && `${t('s.est')} `}{u.len(b.torso)}</td></tr>
+              <tr><th>{t('f.arm')}</th><td>{estimated.includes('arm') && `${t('s.est')} `}{u.len(b.arm)}</td></tr>
+              <tr><th>{t('f.shoulderWidth')}</th><td>{estimated.includes('shoulderWidth') && `${t('s.est')} `}{u.len(b.shoulderWidth)}</td></tr>
               <tr><th>{t('sizes.col.stack')} / {t('sizes.col.reach')}</th><td>{u.len(input.frame.stack)} / {u.len(input.frame.reach)}</td></tr>
             </tbody>
           </table>

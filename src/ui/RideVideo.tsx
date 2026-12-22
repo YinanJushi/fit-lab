@@ -224,7 +224,7 @@ function nearVisibility(l: Lm[]): number {
 function drawSide(g: CanvasRenderingContext2D, p: SidePoints, w: number) {
   const chain: (keyof SidePoints)[][] = [['shoulder', 'elbow', 'wrist'], ['shoulder', 'hip', 'knee', 'ankle', 'toe'], ['ankle', 'heel']]
   g.lineWidth = Math.max(3, w / 220)
-  g.strokeStyle = '#ff8a5b'
+  g.strokeStyle = '#ff6a2b'
   g.fillStyle = '#ffffff'
   for (const c of chain) {
     g.beginPath()

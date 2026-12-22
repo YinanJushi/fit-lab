@@ -52,7 +52,7 @@ export function Symptoms({ input, bike }: { input?: FitInput; bike?: string }) {
   const missing = input && step && step.kind !== 'conflict' && (step.from === undefined || step.to === undefined)
   return (
     <section className="symptoms group">
-      <h3>{t('sym.title')}</h3>
+      <h2 tabIndex={-1}>{t('sym.title')}</h2>
       <p className="muted">{t('sym.sub')}</p>
       <div className="chips" role="group" aria-label={t('sym.title')}>
         {SYMPTOMS.map((r) => (
@@ -74,14 +74,10 @@ export function Symptoms({ input, bike }: { input?: FitInput; bike?: string }) {
       {rules.map((r) => (
         <div key={r.symptom} className="sym-card">
           <strong>{t(`sym.${r.symptom}` as Key)}</strong>
-          <ol>
-            {r.fixes.map((f, i) => (
-              <li key={f}>
-                {i === 0 && <span className="sym-first">{t('sym.first')}</span>}
-                {t(`fix.${f}` as Key)}
-              </li>
-            ))}
-          </ol>
+          <p>{t(`fix.${r.fixes[0]}` as Key)}</p>
+          <details>
+          <summary>{t('s.else')}</summary>
+          <ol>{r.fixes.slice(1).map((f) => <li key={f}>{t(`fix.${f}` as Key)}</li>)}</ol>
           <small>
             <span className="grade g-B">{t('src.grade.B')}</span>{' '}
             {t('sym.source')}{' '}
@@ -92,6 +88,7 @@ export function Symptoms({ input, bike }: { input?: FitInput; bike?: string }) {
               </span>
             ))}
           </small>
+          </details>
         </div>
       ))}
       {rules.length > 0 && <p className="sym-rule">{t('sym.rule')}</p>}

@@ -21,7 +21,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
   const u = useUnits()
   const { list, remove } = useHistory()
   const [open, setOpen] = useState<string | null>(null)
-  if (list.length === 0) return null
+  if (list.length === 0) return <h2 tabIndex={-1}>{t('s.saves.none')}</h2>
   const day = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   const val = (f: (typeof FIELDS)[number], v: number) => (f.deg ? `${Math.round(v * 10) / 10}°` : u.len(v))
   const diff = (f: (typeof FIELDS)[number], a: number, b: number) => {
@@ -32,7 +32,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
 
   return (
     <section className="group myfits">
-      <h3>{t('hist.title')}</h3>
+      <h2 tabIndex={-1}>{t('hist.title')}</h2>
       <p className="muted small">{t('hist.sub')}</p>
       <ol className="timeline">
         {list.map((e: HistoryEntry) => {
@@ -64,7 +64,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                     </button>
                   )}
                   {e.kind === 'fit' && onOpen && <button className="chip" onClick={() => onOpen(e.form)}>{t('hist.open')}</button>}
-                  <button className="chip" aria-label={t('hist.delete')} onClick={() => remove(e.id)}>✕</button>
+                  <button className="chip" onClick={() => remove(e.id)}>{t('hist.delete')}</button>
                 </span>
               </div>
               {expanded && e.kind === 'fit' && (

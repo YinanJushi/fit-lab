@@ -3,7 +3,7 @@
 import { lazy, Suspense } from 'react'
 import type { Goal } from '../engine/types'
 import { useT, type Key } from '../i18n'
-import { PostureIcon, ResultDiagram } from './Diagrams'
+import { ResultDiagram } from './Diagrams'
 import { RANGES, num } from './form'
 import { LenInput, useUnits } from './units'
 import type { FitInput, FitResult } from '../engine/types'
@@ -35,23 +35,23 @@ export function QuickPhoto({
   const bar = okShoulder && goal ? recommendBarWidth(sw!, PROFILES[goal].barNarrowing) : null
   return (
     <section className="quick">
-      <h2>{t('quick.title')}</h2>
+      <h2 tabIndex={-1}>{t('quick.title')}</h2>
       <p className="muted">{t('quick.intro')}</p>
 
       <div className="quick-setup">
         <label className="field">
           <span className="lbl">{t('quick.height')}</span>
           <span className="inp">
-            <LenInput value={height} onValue={onHeight} />
-            <i>{u.label}</i>
+            <LenInput cm value={height} onValue={onHeight} />
+            <i>{t(u.units === 'in' ? 'unit.in' : 'unit.cm')}</i>
           </span>
           <small className="muted">{t('quick.height.why')}</small>
         </label>
         <label className="field">
           <span className="lbl">{t('quick.shoulder')}</span>
           <span className="inp">
-            <LenInput value={shoulder} onValue={onShoulder} />
-            <i>{u.label}</i>
+            <LenInput cm value={shoulder} onValue={onShoulder} />
+            <i>{t(u.units === 'in' ? 'unit.in' : 'unit.cm')}</i>
           </span>
           <small className="muted">{t('f.shoulderWidth.how')}</small>
         </label>
@@ -60,7 +60,6 @@ export function QuickPhoto({
           <div className="chips goal-chips" role="group">
             {GOALS.map((g) => (
               <button key={g} className={`chip ${goal === g ? 'on' : ''}`} aria-pressed={goal === g} onClick={() => onGoal(g)}>
-                <PostureIcon goal={g} />
                 {t(`goal.${g}` as Key)}
               </button>
             ))}

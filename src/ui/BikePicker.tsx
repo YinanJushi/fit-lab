@@ -1,167 +1,139 @@
 import { useState } from 'react'
-import { sizeLabel } from './sizeLabel'
-import { BIKE_TYPES, brandsFor, DATA_UPDATED, findBike, modelsFor, searchBikes, useBikes } from '../data/bikes'
-import { useT } from '../i18n'
-import { useUnits } from './units'
-import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, num, POST_PICKS, type CustomBike, type Form, type SaddleType } from './form'
+import { shortSize } from './sizeLabel'
+import { BIKE_TYPES, brandsFor, findBike, modelsFor, searchBikes, useBikes, type BikeType } from '../data/bikes'
+import { useT, type Key } from '../i18n'
+import { FrameDiagram } from './Diagrams'
+import { LenInput, useUnits } from './units'
+import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, isAngle, num, POST_PICKS, status, type CustomBike, type FieldKey, type Form, type SaddleType } from './form'
 
 export const MINE = '__mine__'
 
-export function BikePicker({ form, set }: { form: Form; set: (p: Partial<Form>) => void }) {
+/** Search first. Browsing by brand and typing the geometry wait behind one fold-out. */
+export function BikePicker({ form, set, tried = false }: { form: Form; set: (p: Partial<Form>) => void; tried?: boolean }) {
   const t = useT()
-  const u = useUnits()
   const ready = useBikes()
   const { type, brand, model, size, year } = form.bike
   const [q, setQ] = useState('')
-  const results = q.trim().length >= 2 ? searchBikes(type, q) : []
-  const mine = form.customBikes.filter((b) => b.type === type)
-  const brands = brandsFor(type)
-  const models = brand && brand !== MINE ? modelsFor(type, brand) : []
+  const [focus, setFocus] = useState<FieldKey>('stack')
+  const results = q.trim().length >= 2 ? searchBikes(null, q) : []
   const bike = model && brand !== MINE ? findBike(type, brand, model, year) : undefined
-  const chosen = bike?.sizes.find((s) => s.label === size)
-  const custom = brand === MINE ? mine.find((b) => b.id === model) : undefined
-
-  const setBike = (patch: Partial<Form['bike']>) => set({
-    bike: { ...form.bike, ...patch },
-    v: { ...form.v, stack: '', reach: '', hta: '', sta: '' },
-  })
-  const fill = (g: { stack: number; reach: number; hta: number; sta: number }) => ({
-    ...form.v,
-    stack: String(g.stack),
-    reach: String(g.reach),
-    hta: String(g.hta),
-    sta: String(g.sta),
-  })
-  const pickSize = (label: string) => {
-    const s = bike?.sizes.find((x) => x.label === label)
-    if (!s) return
-    set({ bike: { ...form.bike, size: label }, v: fill(s) })
-  }
-  const pickFound = (b: { brand: string; model: string; year: number }) => {
+  const custom = brand === MINE ? form.customBikes.find((b) => b.id === model) : undefined
+  const typed = !model && complete(form, FRAME_FIELDS)
+  const [manual, setManual] = useState(typed)
+  const noFrame = { ...form.v, stack: '', reach: '', hta: '', sta: '' }
+  const fill = (g: { stack: number; reach: number; hta: number; sta: number }) =>
+    ({ ...form.v, stack: String(g.stack), reach: String(g.reach), hta: String(g.hta), sta: String(g.sta) })
+  const pick = (b: { type: BikeType; brand: string; model: string; year?: number }) => {
     setQ('')
-    setBike({ brand: b.brand, model: b.model, year: b.year, size: '' })
+    setManual(false)
+    set({ bike: { type: b.type, brand: b.brand, model: b.model, year: b.year, size: '' }, v: noFrame })
   }
-  const pickCustom = (id: string) => {
-    const c = mine.find((b) => b.id === id)
-    set({ bike: { ...form.bike, model: id, year: undefined, size: '' }, v: c ? fill(c) : { ...form.v, stack: '', reach: '', hta: '', sta: '' } })
-  }
-  const remove = (id: string) => {
-    set({
-      customBikes: form.customBikes.filter((b) => b.id !== id),
-      bike: { ...form.bike, model: '', size: '' },
-    })
-  }
-
-  const hasAny = brands.length > 0 || mine.length > 0
+  const clear = (patch: Partial<Form['bike']> = {}) =>
+    set({ bike: { type, brand: '', model: '', year: undefined, size: '', ...patch }, v: noFrame })
 
   return (
     <section className="picker">
-      <h2>{t('bike.title')}</h2>
-      <p className="muted">{t('bike.hint')}</p>
-      <div className="chips" role="group">
-        {BIKE_TYPES.map((k) => (
-          <button key={k} className={`chip ${type === k ? 'on' : ''}`} aria-pressed={type === k}
-            onClick={() => { setQ(''); setBike({ type: k, brand: '', model: '', year: undefined, size: '' }) }}>
-            {t(`bike.type.${k}`)}
-          </button>
-        ))}
-      </div>
-
-      {hasAny && (
+      {bike || custom ? (
+        <p className="picked">
+          <strong>{custom ? custom.name : `${brand} ${model}`}</strong>
+          <button className="link" onClick={() => clear()}>{t('s.bike.change')}</button>
+        </p>
+      ) : (
         <div className="search">
-          <input type="search" value={q} placeholder={t('bike.search')} onChange={(e) => setQ(e.target.value)} />
+          <input type="search" value={q} placeholder={t('bike.search')} aria-label={t('bike.search')} onChange={(e) => setQ(e.target.value)} />
           {results.length > 0 && (
             <ul className="results">
               {results.map((b) => (
-                <li key={`${b.brand}|${b.model}|${b.year}`}>
-                  <button onClick={() => pickFound(b)}>
-                    <strong>{b.brand}</strong> {b.model} <small>{b.year}</small>
-                  </button>
+                <li key={`${b.type}|${b.brand}|${b.model}|${b.year}`}>
+                  <button onClick={() => pick(b)}><strong>{b.brand}</strong> {b.model} <small>{b.year}</small></button>
                 </li>
               ))}
             </ul>
           )}
+          {q.trim().length >= 2 && results.length === 0 && <p className="msg">{t(ready ? 's.bike.nohit' : 'bike.loading')}</p>}
+          {!q && form.customBikes.length > 0 && (
+            <div className="chips">
+              {form.customBikes.map((c) => (
+                <button key={c.id} className="chip" onClick={() => set({ bike: { type: c.type, brand: MINE, model: c.id, year: undefined, size: '' }, v: fill(c) })}>{c.name}</button>
+              ))}
+            </div>
+          )}
         </div>
       )}
-
-      {!hasAny ? (
-        <p className="tip">{t('bike.none')}</p>
-      ) : (
+      {bike && (
         <>
-          <label className="field">
-            <span className="lbl">{t('bike.brand')}</span>
-            <select value={brand} onChange={(e) => setBike({ brand: e.target.value, model: '', year: undefined, size: '' })}>
-              <option value="">{t('bike.choose')}</option>
-              {mine.length > 0 && <option value={MINE}>{t('bike.mine')}</option>}
-              {brands.map((b) => <option key={b}>{b}</option>)}
-            </select>
-          </label>
-
-          {brand === MINE && (
-            <label className="field">
-              <span className="lbl">{t('bike.model')}</span>
-              <select value={model} onChange={(e) => pickCustom(e.target.value)}>
-                <option value="">{t('bike.choose')}</option>
-                {mine.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-            </label>
-          )}
-
-          {brand && brand !== MINE && (
-            <label className="field">
-              <span className="lbl">{t('bike.model')}</span>
-              <select
-                value={model ? `${model}|${year ?? ''}` : ''}
-                onChange={(e) => {
-                  const [name, y] = e.target.value.split('|')
-                  setBike({ model: name, year: y ? Number(y) : undefined, size: '' })
-                }}
-              >
-                <option value="">{t('bike.choose')}</option>
-                {models.map((m) => <option key={`${m.model}|${m.year}`} value={`${m.model}|${m.year}`}>{m.model} ({m.year})</option>)}
-              </select>
-            </label>
-          )}
-
-          {bike && (
-            <div className="field">
-              <span className="lbl">{t('bike.size')}</span>
-              {bike.partial && <small className="muted">{t('bike.partial')}</small>}
-              <div className="chips">
-                {bike.sizes.map((s) => (
-                  <button key={s.label} className={`chip ${size === s.label ? 'on' : ''}`} aria-pressed={size === s.label}
-                    onClick={() => pickSize(s.label)}>
-                    {sizeLabel(s.label)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {bike && chosen && (
-            <div className="filled">
-              <strong>{t('bike.filled')}</strong>
-              <span>Stack {u.len(chosen.stack)} · Reach {u.len(chosen.reach)} · HTA {chosen.hta}° · STA {chosen.sta}°</span>
-              <small>
-                {t(bike.verified ? 'bike.official' : 'bike.check')}{' '}
-                <a href={bike.source} target="_blank" rel="noreferrer">{t('bike.source')}</a>
-              </small>
-            </div>
-          )}
-
-          {custom && (
-            <div className="filled">
-              <strong>{t('bike.filled')}</strong>
-              <span>Stack {u.len(custom.stack)} · Reach {u.len(custom.reach)} · HTA {custom.hta}° · STA {custom.sta}°</span>
-              <small>{t('bike.custom.pick')} · <button className="link" onClick={() => remove(custom.id)}>{t('bike.remove')}</button></small>
-            </div>
-          )}
+          <p className="q" id="q-size">{t('bike.size')}</p>
+          <div className="size-btns" role="group" aria-labelledby="q-size">
+            {bike.sizes.map((s) => (
+              <button key={s.label} aria-pressed={size === s.label} onClick={() => set({ bike: { ...form.bike, size: s.label }, v: fill(s) })}>{shortSize(s.label)}</button>
+            ))}
+          </div>
+          {tried && !size && <p className="msg" role="alert">{t('s.pick')}</p>}
         </>
       )}
-      <p className="muted small">{ready ? t('bike.updated', { date: DATA_UPDATED }) : t('bike.loading')}</p>
-      <p className="tip">{t('bike.notlisted')}</p>
-      <h3 className="manual">{t('bike.manual')}</h3>
+      {custom && <button className="link" onClick={() => set({ customBikes: form.customBikes.filter((b) => b.id !== custom.id), bike: { type, brand: '', model: '', size: '' }, v: noFrame })}>{t('bike.remove')}</button>}
+      {!bike && !custom && tried && !typed && <p className="msg" role="alert">{t('s.bike.need')}</p>}
+      {!bike && !custom && (
+        <details className="fold" open={manual} onToggle={(e) => setManual(e.currentTarget.open)}>
+          <summary>{t('s.bike.manual')}</summary>
+          <div className="chips" role="group">
+            {BIKE_TYPES.map((k) => (
+              <button key={k} className={`chip ${type === k ? 'on' : ''}`} aria-pressed={type === k} onClick={() => clear({ type: k })}>{t(`bike.type.${k}`)}</button>
+            ))}
+          </div>
+          <label className="field">
+            <span className="lbl">{t('bike.brand')}</span>
+            <select value={brand} onChange={(e) => clear({ brand: e.target.value })}>
+              <option value="">{t('bike.choose')}</option>
+              {brandsFor(type).map((b) => <option key={b}>{b}</option>)}
+            </select>
+          </label>
+          {brand && brand !== MINE ? (
+            <label className="field">
+              <span className="lbl">{t('bike.model')}</span>
+              <select value="" onChange={(e) => {
+                const [name, y] = e.target.value.split('|')
+                pick({ type, brand, model: name, year: y ? Number(y) : undefined })
+              }}>
+                <option value="">{t('bike.choose')}</option>
+                {modelsFor(type, brand).map((m) => <option key={`${m.model}|${m.year}`} value={`${m.model}|${m.year}`}>{m.model} ({m.year})</option>)}
+              </select>
+            </label>
+          ) : (
+            <>
+              <p className="muted">{t('s.bike.chart')}</p>
+              <FrameDiagram active={focus} />
+              <div className="two">
+                {FRAME_FIELDS.map((k) => <FrameField key={k} k={k} form={form} set={set} onFocus={() => setFocus(k)} />)}
+              </div>
+              {typed && <SaveBike form={form} set={set} />}
+            </>
+          )}
+        </details>
+      )}
     </section>
+  )
+}
+
+function FrameField({ k, form, set, onFocus }: { k: FieldKey; form: Form; set: (p: Partial<Form>) => void; onFocus: () => void }) {
+  const t = useT()
+  const u = useUnits()
+  const st = status(k, form.v[k])
+  const angle = isAngle(k)
+  const change = (v: string) => set({ v: { ...form.v, [k]: v }, bike: { type: form.bike.type, brand: '', model: '', size: '' } })
+  const msg = st.kind === 'invalid' ? t(angle ? 'err.angle' : 'err.positive')
+    : st.kind === 'range' ? t('err.range', angle ? { min: st.min, max: st.max } : { min: u.num(st.min), max: u.len(st.max) }) : ''
+  return (
+    <label className="field">
+      <span className="lbl">{t(`f.${k}` as Key)}</span>
+      <span className="inp">
+        {angle
+          ? <input type="number" inputMode="decimal" step="any" value={form.v[k]} onFocus={onFocus} onChange={(e) => change(e.target.value)} />
+          : <LenInput step="any" value={form.v[k]} onFocus={onFocus} onValue={change} />}
+        <i>{angle ? '°' : u.label}</i>
+      </span>
+      {msg && <span className="msg">{msg}</span>}
+    </label>
   )
 }
 
@@ -178,7 +150,7 @@ export function SaveBike({ form, set }: { form: Form; set: (p: Partial<Form>) =>
     }
     const entry: CustomBike = {
       id: `c${Date.now().toString(36)}`,
-      name: name.trim() || `${form.bike.type === 'road' ? t('bike.type.road') : t('bike.type.gravel')} ${stack}/${reach}`,
+      name: name.trim() || `${t(`bike.type.${form.bike.type}`)} ${stack}/${reach}`,
       type: form.bike.type,
       stack, reach, hta, sta,
     }
@@ -189,7 +161,6 @@ export function SaveBike({ form, set }: { form: Form; set: (p: Partial<Form>) =>
 
   return (
     <section className="save-bike">
-      <h3>{t('bike.save.title')}</h3>
       <div className="inp-row">
         <input type="text" value={name} placeholder={t('bike.save.name')} maxLength={40}
           onChange={(e) => { setName(e.target.value); setMsg('') }} />
@@ -212,7 +183,7 @@ export function PartsNow({ form, set, title }: { form: Form; set: (p: Partial<Fo
   const bar = form.cur.barReach ?? ''
   return (
     <section className="parts-now">
-      <h3>{title ?? t('now.title')}</h3>
+      {title && <h3>{title}</h3>}
       <div className="now-row">
         <span className="lbl">{t('now.crank')}</span>
         <div className="chips" role="group" aria-label={t('now.crank')}>
