@@ -19,17 +19,17 @@ export interface RiderBody {
   /** how far down the rider wants to be, degrees of the back from level; else the arms decide */
   lean?: number
 }
-export interface Joints { hip: Point; shoulder: Point; elbow: Point; hand: Point; torso: number; legs: { knee: Point; ankle: Point; pedal: Point; pitch: number }[] }
+export interface Joints { hip: Point; shoulder: Point; elbow: Point; hand: Point; torso: number; legs: { knee: Point; ankle: Point; pedal: Point; pitch: number; ball: number }[] }
 
 const rad = (d: number) => (d * Math.PI) / 180
 export const CRANK = 172.5
 /** ankle joint to the ball of the foot, foot level (share of standing height) */
 const FOOT = { back: 0.073, up: 0.062 }
 /** The toe points down a little all the way round, most as the leg reaches down. */
-export const footPitch = (crankDeg: number) => 15 - 7 * Math.sin(rad(crankDeg))
+export const footPitch = (crankDeg: number, level = 0) => (1 - level) * (15 - 7 * Math.sin(rad(crankDeg)))
 
-const ankleFor = (pedal: Point, pitch: number, height: number): Point => {
-  const a = rad(-pitch), x = -FOOT.back * height, y = FOOT.up * height
+const ankleFor = (pedal: Point, pitch: number, height: number, ball = 0): Point => {
+  const a = rad(-pitch), x = ball - FOOT.back * height, y = FOOT.up * height
   return { x: pedal.x + x * Math.cos(a) - y * Math.sin(a), y: pedal.y + x * Math.sin(a) + y * Math.cos(a) }
 }
 
@@ -55,8 +55,9 @@ export function riderBody(b: BodyData, shown: number, seatTube = 73.5): RiderBod
   }
 }
 
-/** Points in mm from the bottom bracket, x forward, y up; `crankDeg`: 0 = right pedal forward, 90 = up. */
-export function sit(b: RiderBody, seat: Point, hand: Point, crankDeg: number): Joints {
+/** Points in mm from the bottom bracket, x forward, y up; `crankDeg`: 0 = right pedal forward, 90 = up.
+ *  `ball`: mm the ball of the foot is ahead of the axle; `level`: 1 = the shoe is held level, as for measuring. */
+export function sit(b: RiderBody, seat: Point, hand: Point, crankDeg: number, ball = 0, level = 0): Joints {
   const hip = { x: seat.x, y: seat.y + b.hipUp }
   const dx = hand.x - hip.x, dy = hand.y - hip.y, d = Math.hypot(dx, dy)
   const cos = (b.trunk ** 2 + d * d - b.reach ** 2) / (2 * b.trunk * d)
@@ -71,9 +72,9 @@ export function sit(b: RiderBody, seat: Point, hand: Point, crankDeg: number): J
   }
   const shoulder = { x: hip.x + b.trunk * Math.cos(rad(torso)), y: hip.y + b.trunk * Math.sin(rad(torso)) }
   const legs = [crankDeg, crankDeg + 180].map((a) => {
-    const pedal = { x: CRANK * Math.cos(rad(a)), y: CRANK * Math.sin(rad(a)) }, pitch = footPitch(a), ankle = ankleFor(pedal, pitch, b.height)
+    const pedal = { x: CRANK * Math.cos(rad(a)), y: CRANK * Math.sin(rad(a)) }, pitch = footPitch(a, level), ankle = ankleFor(pedal, pitch, b.height, ball)
     const one = twoBoneJoint(hip, ankle, b.thigh, b.shank, 1), two = twoBoneJoint(hip, ankle, b.thigh, b.shank, -1)
-    return { pedal, pitch, ankle, knee: one.x >= two.x ? one : two }
+    return { pedal, pitch, ball, ankle, knee: one.x >= two.x ? one : two }
   })
   // elbows drop, never lift
   const e1 = twoBoneJoint(shoulder, hand, b.upper, b.fore, 1), e2 = twoBoneJoint(shoulder, hand, b.upper, b.fore, -1)

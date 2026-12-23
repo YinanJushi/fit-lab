@@ -18,7 +18,7 @@ const step = (a: number, b: number, x: number) => smooth(clamp((x - a) / (b - a)
 const rad = (d: number) => (d * Math.PI) / 180
 const mix = THREE.MathUtils.lerp
 
-const RIG_KEYS = ['saddle', 'stem', 'angle', 'spacers', 'tilt', 'hood'] as const
+const RIG_KEYS = ['saddle', 'stem', 'angle', 'spacers', 'tilt', 'hood', 'fore', 'ball'] as const
 const mixRig = (a: Rig, b: Rig, t: number) => Object.fromEntries(RIG_KEYS.map((k) => [k, mix(a[k], b[k], t)])) as unknown as Rig
 
 /** a fine, quiet concrete grain, drawn once */
@@ -185,13 +185,13 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
   bike.add(drive.group)
   const hubR = new THREE.Vector3(M.hubR[0], M.hubR[1], 0), AXIS = new THREE.Vector3(0, 0, 1)
   /** turns whatever turns when the pedals do; 0 = right crank forward, as the model was drawn */
-  function setCrank(deg: number, feet: boolean) {
+  function setCrank(deg: number, feet: boolean, level = 0) {
     const a = rad(deg), roll = drive.update(deg)
     cranks.quaternion.setFromAxisAngle(AXIS, a)
     cranks.position.copy(bb).applyQuaternion(cranks.quaternion).negate().add(bb)
     pedals.forEach((p, i) => {
       const s = i ? -1 : 1, axle = new THREE.Vector3(bb.x + (s * CRANK) / 1000, bb.y, 0), now = new THREE.Vector3(bb.x + (s * CRANK * Math.cos(a)) / 1000, bb.y + (s * CRANK * Math.sin(a)) / 1000, 0)
-      p.quaternion.setFromAxisAngle(AXIS, feet ? -rad(footPitch(deg + (i ? 180 : 0))) : 0)
+      p.quaternion.setFromAxisAngle(AXIS, feet ? -rad(footPitch(deg + (i ? 180 : 0), level)) : 0)
       p.position.copy(axle).applyQuaternion(p.quaternion).negate().add(now)
     })
     parts.wheelR.quaternion.setFromAxisAngle(AXIS, -roll)
@@ -311,6 +311,8 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
   bike.add(core)
   const ringFoot = V(M.foot[0], M.foot[1])
 
+  /** the pictured saddle's nose, ahead of the middle of its top */
+  const NOSE = 0.12
   // the saddle tips on its clamp, the hoods turn where they hold the bar
   const tip = V(M.tip[0], M.tip[1]), hoodR = V(M.hood[0], M.hood[1], M.hood[2]), hoodL = V(M.hood[0], M.hood[1], -M.hood[2])
   const Y = V(0, 1), Z = V(0, 0, 1)
@@ -322,7 +324,7 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
   /** `had`: spacers beyond this height are the ones just added */
   function setRig(r: Rig, had: number) {
     parts.saddle.position.copy(seatAt(r.saddle)).sub(seatTop)
-    swing(parts.seat, tip, Z, -rad(r.tilt)).add(parts.saddle.position)
+    swing(parts.seat, tip, Z, -rad(r.tilt)).add(parts.saddle.position).add(V(-r.fore / 1000, 0))
     const lift = steerDir.clone().multiplyScalar(r.spacers / 1000)
     const move = barAt(r).sub(clampAt)
     parts.bar.position.copy(move)
@@ -348,6 +350,8 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
 
   // ---- the rider ----
   let body: RiderBody | null = null
+  /** 1 = the shoe is held level, the way it is measured */
+  let level = 0
   const handZ = M.hood[2] + 0.004
   const rider = makeRider(() => body!, bb, handZ)
   rider.group.visible = false
@@ -355,7 +359,7 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
   const mm = (p: THREE.Vector3) => ({ x: (p.x - bb.x) * 1000, y: (p.y - bb.y) * 1000 })
   /** the hands rest on the hoods, behind their horns */
   const gripAt = (r: Rig) => mm(barAt(r).add(V(M.hood[0] - clampAt.x + 0.052, M.hood[1] - clampAt.y + 0.05)))
-  const poseAt = (r: Rig, deg: number) => sit(body!, mm(seatAt(r.saddle)), gripAt(r), deg)
+  const poseAt = (r: Rig, deg: number) => sit(body!, mm(seatAt(r.saddle).add(V(-r.fore / 1000, 0))), gripAt(r), deg, r.ball, level)
 
   // ---- hands on: which bolt, and a pale copy of the part where it was ----
   const tools = makeTools()
@@ -365,6 +369,7 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
   const BOLT: Record<ShopTool, { on: string[]; bolt: (r: Rig) => Bolt }> = {
     saddle: { on: ['seat'], bolt: () => ({ at: V(-0.233, 0.748, 0.0195), out: V(0, 0.05, 1), arm: V(-1, -0.25) }) },
     tilt: { on: ['seat'], bolt: (r) => ({ at: tip.clone().add(V(0, 0, 0.024)).add(seatAt(r.saddle)).sub(seatTop), out: V(0, 0.1, 1), arm: V(-1, -0.45) }) },
+    fore: { on: ['seat'], bolt: (r) => ({ at: tip.clone().add(V(0, 0, 0.024)).add(seatAt(r.saddle)).sub(seatTop), out: V(0, 0.1, 1), arm: V(-1, -0.45) }) },
     cockpit: { on: ['stem', 'bar', 'hoodR', 'hoodL'], bolt: (r) => ({ at: steer.clone().add(upUnder(r.spacers)).add(V(-0.012, 0, 0.0215)), out: V(-0.1, 0.12, 1), arm: V(-1, 0.1) }) },
     hoods: { on: ['hoodR', 'hoodL'], bolt: (r) => ({ at: hoodR.clone().add(barAt(r)).sub(clampAt).add(V(0.012, 0.012, 0.021)), out: V(0.1, 0.35, 1), arm: V(-0.3, 0.9, 0) }) },
   }
@@ -408,6 +413,11 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
     if (view === 'drop') return { at: V((seat.x + bar.x) / 2 + 0.02, 0.85), turn: 13, lift: 4, w: 1.2, h: 0.66, blur: 0.006 }
     if (view === 'frame') return { at: V(0.14, 0.56), turn: -22, lift: 4, w: 0.92, h: 0.6, blur: 0.008 }
     if (view === 'tilt') return { at: V(seat.x + 0.005, seat.y - 0.045), turn: 9, lift: 5, w: 0.44, h: 0.3, blur: 0.016 }
+    if (view === 'fore') return { at: V(seat.x + 0.005, seat.y - 0.045), turn: 6, lift: 4, w: 0.46, h: 0.3, blur: 0.016 }
+    // the nose down to the crank: that is where it is measured
+    if (view === 'nose') return { at: V(seat.x * 0.4, (seat.y + bb.y) / 2 + 0.02), turn: 5, lift: 3, w: 0.8, h: 0.98, blur: 0.007 }
+    // the forward shoe on its pedal, level
+    if (view === 'cleat') return { at: V(bb.x + CRANK / 1000 - 0.035, bb.y + 0.022, 0.112), turn: 6, lift: 4, w: 0.33, h: 0.2, blur: 0.016 }
     if (view === 'hoods') return { at: V(bar.x + 0.085, bar.y - 0.02), turn: 62, lift: 48, w: 0.66, h: 0.46, blur: 0.014 }
     if (view === 'angle') return { at: V((steer.x + bar.x) / 2 + 0.02, (steer.y + bar.y) / 2 + 0.01), turn: -4, lift: 6, w: 0.36, h: 0.27, blur: 0.016 }
     return { at: V((steer.x + bar.x) / 2 + 0.035, (steer.y + bar.y) / 2), turn: -26, lift: 30, w: 0.42, h: 0.36, blur: 0.016 }
@@ -455,7 +465,7 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
     dots.setAttribute('d', d)
   }
   function marks(view: ShopView, from: Rig, rig: Rig, moved: number) {
-    let was = '', now = ''
+    let was = '', now = '', joint = ''
     if (view === 'seat') {
       const at = (h: number) => { const s = seatAt(h); return line(V(s.x - 0.205, s.y, 0.03), V(s.x - 0.165, s.y, 0.03)) + line(V(s.x + 0.155, s.y, 0.03), V(s.x + 0.2, s.y, 0.03)) }
       was = at(from.saddle)
@@ -475,6 +485,22 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
       const s = seatAt(rig.saddle), at = (d: number) => { const a = rad(d), c = V(s.x, s.y + 0.028, 0.02); return line(V(c.x - 0.15 * Math.cos(a), c.y + 0.15 * Math.sin(a), 0.02), V(c.x + 0.15 * Math.cos(a), c.y - 0.15 * Math.sin(a), 0.02)) }
       was = at(from.tilt === look.to.tilt ? 0 : from.tilt)
       now = at(rig.tilt)
+    } else if (view === 'fore') {
+      const s = seatAt(rig.saddle), at = (r: Rig) => { const x = s.x + NOSE - r.fore / 1000; return line(V(x, s.y + 0.03, 0.02), V(x, s.y - 0.06, 0.02)) }
+      was = at(from)
+      now = moved > 0.02 ? at(rig) : ''
+    } else if (view === 'nose') {
+      const s = seatAt(rig.saddle), x = s.x + NOSE - rig.fore / 1000, z = 0.1, tick = (at: number) => line(V(at, bb.y - 0.03, z), V(at, bb.y + 0.03, z))
+      was = line(V(x, s.y - 0.012, z), V(x, bb.y, z))
+      now = line(V(x, bb.y, z), V(bb.x, bb.y, z)) + tick(x) + tick(bb.x)
+    } else if (view === 'cleat') {
+      // the axle, the joint, and how far apart they are
+      if (Math.abs(crank % 360) < 1.5 || Math.abs(crank % 360) > 358.5) {
+        const z = 0.165, x0 = bb.x + CRANK / 1000, at = x0 + rig.ball / 1000, low = bb.y - 0.05
+        was = line(V(x0, bb.y + 0.085, z), V(x0, low - 0.008, z))
+        now = line(V(at, bb.y + 0.046, z), V(at, low - 0.008, z)) + (Math.abs(rig.ball) > 0.5 ? line(V(x0, low, z), V(at, low, z)) : '')
+        joint = spot(V(at, bb.y + 0.046, z), 6)
+      }
     } else if (view === 'hoods') {
       const move = barAt(rig).sub(clampAt)
       const at = (d: number) => [1, -1].map((side) => { const a = rad(d), p = V(M.hood[0], M.hood[1] + 0.075, side * M.hood[2]).add(move); return line(p, V(p.x + 0.17 * Math.cos(a), p.y, p.z - side * 0.17 * Math.sin(a))) }).join('')
@@ -496,6 +522,8 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
     halo.setAttribute('d', was + now)
     wasPath.setAttribute('d', was)
     nowPath.setAttribute('d', now)
+    dots.classList.toggle('joint', view === 'cleat')
+    if (view === 'cleat') dots.setAttribute('d', joint)
   }
 
   // ---- time: the camera goes first, then the part moves ----
@@ -530,17 +558,18 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
   let crank = -20, pace = 0, seen01 = 0, held01: number | null = null, waitTill = 0, stirred = performance.now(), phase: Phase = 0, ghosted: ShopLook | null = null
   const tell = (p: Phase) => { if (p !== phase) onPhase((phase = p)) }
   function ride(dt: number): boolean {
-    const want = look.rider ? 1 : 0
+    const want = look.rider ? 1 : 0, held = look.view === 'cleat', stop = held ? 0 : LOW
+    level = calm.matches ? Number(held) : level + (Number(held) - level) * (1 - Math.exp(-dt / 260))
     if (look.rider) {
       // another way of riding: the back goes down or comes up, it does not jump
       const from = seen01 > 0.5 && !calm.matches ? body?.lean : undefined, to = look.rider.lean
       body = from !== undefined && to !== undefined ? { ...look.rider, lean: from + (to - from) * (1 - Math.exp(-dt / 240)) } : look.rider
     }
-    if (calm.matches) { seen01 = want; if (want) crank = LOW } else {
+    if (calm.matches) { seen01 = want; if (want) crank = stop } else {
       seen01 += Math.sign(want - seen01) * Math.min(Math.abs(want - seen01), dt / 520)
-      if (want && performance.now() < waitTill) {
-        // while comparing, the leg waits where it is straightest
-        const left = ((((crank - LOW) % 360) + 360) % 360)
+      if (want && (held || performance.now() < waitTill)) {
+        // while comparing, the leg waits where it is straightest; the shoe is looked at with the crank level
+        const left = ((((crank - stop) % 360) + 360) % 360)
         pace = Math.min(pace || TURN, left * 5)
         if (left < 0.4) pace = 0
       } else pace = mix(pace, want && performance.now() - stirred < 40000 ? TURN : 0, 1 - Math.exp(-dt / 420))
@@ -574,8 +603,9 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
     const e = between(eye0, eyeFor(look.view, look.to), cam)
     eye = e
     setRig(rig, look.to.spacers > look.from.spacers ? look.from.spacers : Infinity)
-    setCrank(crank, seen01 > 0.01)
+    setCrank(crank, seen01 > 0.01, level)
     rider.fade(seen01)
+    rider.feet(level, !!look.cleat)
     if (seen01 > 0.01) rider.set(poseAt(rig, crank))
     // the pale copy stands where the part was, once it has begun to move
     if (look.tool && ghosted !== look && t > 750) { const now = rig; setRig(look.from, Infinity); leaveGhost(BOLT[look.tool].on); setRig(now, look.to.spacers > look.from.spacers ? look.from.spacers : Infinity); ghosted = look }
@@ -592,8 +622,8 @@ function build(renderer: THREE.WebGLRenderer, head: Head, made: Made[], host: HT
     camera.lookAt(e.at)
     camera.updateMatrixWorld()
     shoot(e.blur, Math.min(size.h, Math.max(box0.y + box0.h, box1.y + box1.h) + 40))
+    bodyMarks(seen01 > 0.6 && look.view !== 'cleat', look.view === 'ride' && (moved > 0.02 || held01 !== null) && JSON.stringify(look.from) !== JSON.stringify(look.to) ? (moved < 0.5 ? look.to : look.from) : null)
     marks(look.view, look.from, rig, moved)
-    bodyMarks(seen01 > 0.6, look.view === 'ride' && (moved > 0.02 || held01 !== null) && JSON.stringify(look.from) !== JSON.stringify(look.to) ? (moved < 0.5 ? look.to : look.from) : null)
     target.setAttribute('d', bolt && tools.group.visible && hands!.phase !== 2 ? spot(bolt.at, 13) : '')
     svg.style.opacity = String(step(0.8, 1, cam) * (1 - step(35, 65, Math.abs(hand.turn))))
     return look.tool ? !hands!.done : t < MOVE_AT + MOVE

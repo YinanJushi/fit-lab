@@ -1,14 +1,18 @@
 // The owner's result: first the whole list, then one change at a time in the 3D workshop.
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { cockpitCheck } from '../engine/owner'
-import { SADDLE_STEP } from '../engine/constants'
+import { CLEAT_SOURCE, cleatCheck } from '../engine/cleat'
+import { hoodCheck, tiltCheck } from '../engine/details'
+import { cockpitCheck, foreCheck, saddleCheck } from '../engine/owner'
+import { SOURCE_URL, SYMPTOMS } from '../engine/symptoms'
+import { RAIL_RANGE, SADDLE_STEP } from '../engine/constants'
 import { computeFit } from '../engine/fit'
 import type { FitInput } from '../engine/types'
 import { useT, type Key } from '../i18n'
-import { estimatedFields, num, toInput, wantsBars, type Form } from './form'
+import { estimatedFields, toInput, wantsBars, type Form } from './form'
+import { PART } from './Feel'
 import { RiderHero, RiderStage, type StageDir } from './RiderPhoto'
 import { shopLook } from './shopLook'
-import { asFound, doneItem, hoodNow, itemsOf, nextOf, skipItem, tiltNow, tuneOf, undoItem, type TuneItem, type TuneKey } from './tune'
+import { asFound, doneItem, hoodNow, itemsOf, modeOf, nextOf, skipItem, stuck, tiltNow, tuneOf, undoItem, type TuneItem, type TuneKey } from './tune'
 import { useUnits, type UnitFmt } from './units'
 import { compare, Look, usePhase } from './World'
 
@@ -35,6 +39,26 @@ interface Words { part: string; big: string; /** the whole change in one line, f
 /** One change in words: what, how much, how. */
 function describe(it: TuneItem, form: Form, t: T, u: UnitFmt): Words {
   const deg = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}°`
+  if (it.key === 'care') {
+    if (it.of) return { part: it.of === 'care' ? t('s.care') : t(PART[it.of]), big: t('s.fix.back'), row: t('s.fix.back'), lines: [], how: t('s.fix.back.how'), dir: null }
+    const big = t(`do.${it.why!.fix}` as Key)
+    return { part: t(`sym.${it.why!.symptom}` as Key), big, row: big, lines: [], how: t(`fix.${it.why!.fix}` as Key), dir: null }
+  }
+  if (it.key === 'cleat') {
+    const part = t('s.part.cleat'), band = `${u.num(it.band[0])}–${u.len(it.band[1])}`, how = t('s.fix.cleat.how')
+    if (it.now === undefined || it.to === undefined) return { part, big: t('s.fix.cleat.set', { n: band }), row: band, lines: [], how, note: t('s.fix.cleat.seat', { a: u.num(10), lo: u.num(3), hi: u.len(6) }), dir: null }
+    const big = t(it.by > 0 ? 's.fix.cleat.back' : 's.fix.cleat.fwd', { n: u.len(Math.abs(it.by)) })
+    return { part, big, row: big, lines: [t('s.fix.cleat.line', { from: u.num(it.now).replace('-', '−'), to: u.len(it.to).replace('-', '−') })], how, note: Math.abs(it.by) > 10 ? t('s.fix.cleat.end') : undefined, dir: null }
+  }
+  if (it.key === 'fore') {
+    const part = t('s.part.fore')
+    if (it.by === 0) { const big = t('s.fix.fore.set', { lo: u.num(it.band[0]), hi: u.len(it.band[1]) }); return { part, big, row: `${u.num(it.band[0])}–${u.len(it.band[1])}`, lines: [], how: t('s.fix.fore.check'), dir: null } }
+    const by = Math.abs(it.by), big = t(it.by > 0 ? 's.fix.fore.back' : 's.fix.fore.fwd', { n: u.len(by) })
+    return {
+      part, big, row: big, lines: it.now === undefined || it.to === undefined ? [] : [`${u.num(it.now)} → ${u.len(it.to)}`], how: t('s.fix.fore.how'),
+      note: by > RAIL_RANGE ? t('s.fix.fore.rail') : by > SADDLE_STEP ? t('s.fix.fore.more', { step: u.len(SADDLE_STEP) }) : undefined, dir: null,
+    }
+  }
   if (it.key === 'saddle') {
     const part = t('r.saddleHeight')
     if (it.now === undefined) return { part, big: u.len(it.to), row: u.len(it.to), lines: [], how: t('s.fix.set'), dir: null }
@@ -42,7 +66,7 @@ function describe(it: TuneItem, form: Form, t: T, u: UnitFmt): Words {
     const big = t(d > 0 ? 's.fix.up' : 's.fix.down', { n: u.len(Math.abs(d)) })
     return {
       part, big, row: big, lines: [`${u.num(it.now)} → ${u.len(it.to)}`], how: t(d > 0 ? 's.fix.up.how' : 's.fix.down.how'),
-      note: it.times > 1 ? t('s.fix.times', { n: it.times, step: u.len(SADDLE_STEP) }) : undefined, dir: d > 0 ? 'up' : 'down',
+      note: it.follows ? t('s.fix.follow') : it.times > 1 ? t('s.fix.times', { n: it.times, step: u.len(SADDLE_STEP) }) : undefined, dir: d > 0 ? 'up' : 'down',
     }
   }
   if (it.key === 'tilt') {
@@ -76,11 +100,19 @@ function describe(it: TuneItem, form: Form, t: T, u: UnitFmt): Words {
 }
 
 /** Everything there is to change, in order, and how far the rider is. Also the last page once all is done. */
-export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onHome, onSave, onBars, saved, flat }: {
+export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onCheck, onLook, onRule, onHome, onSave, onBars, saved, flat }: {
   /** 3D cannot run here: a photo stands in */
   flat: boolean
   form: Form; input: FitInput; saved: boolean
-  onBack: () => void; onOpen: (k: TuneKey) => void; onReport: () => void; onFeel: () => void; onHome: () => void; onSave: () => void; onBars: () => void
+  onBack: () => void; onOpen: (k: TuneKey) => void; onReport: () => void
+  /** say again where it hurts */
+  onFeel: () => void
+  /** say how the last change rides */
+  onCheck: () => void
+  onLook: () => void
+  /** show what the formulas say, though nothing hurts */
+  onRule: () => void
+  onHome: () => void; onSave: () => void; onBars: () => void
 }) {
   const t = useT()
   const u = useUnits()
@@ -94,24 +126,43 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onHo
   const full = useMemo(() => toInput(form) !== null, [form])
   const left = items.filter((i) => !tune.did.includes(i.key) && !tune.skip.includes(i.key)).length
   const has = (k: TuneKey) => items.some((i) => i.key === k)
-  // what was given and is fine as it is
-  const fine: [string, string][] = []
-  if (!has('saddle')) fine.push([t('r.saddleHeight'), u.len(num(form.cur.saddleHeight) ?? r.saddleHeight)])
-  if (!has('tilt') && tiltNow(form) !== null) fine.push([t('s.part.tilt'), tiltWord(t, tiltNow(form)!)])
-  if (bars?.keep && !has('cockpit')) fine.push([t('s.bars.none'), ''])
-  if (bars && !has('hoods') && hoodNow(form) !== null) fine.push([t('s.part.hoods'), t(hoodWord(hoodNow(form)!))])
+  const mode = modeOf(form), jam = useMemo(() => stuck(input, form), [input, form])
+  // what was given and is not on the list: fine as it is, or left alone because nothing there hurts
+  const fine: [string, string, boolean][] = []
+  const seat = saddleCheck(input), fore = foreCheck(input), feet = cleatCheck(input), leave = t('rep.leave')
+  const show = (ok: boolean) => ok || mode === 'rule'
+  // not "fine" while the advice for a sore foot is to move them
+  if (!has('cleat') && feet?.now !== undefined && next?.why?.fix !== 'cleat_back') fine.push([t('s.part.cleat'), u.len(feet.now), feet.keep])
+  if (!has('saddle') && seat) fine.push([t('r.saddleHeight'), u.len(seat.now), seat.keep])
+  if (!has('fore') && fore.now !== undefined) fine.push([t('s.part.fore'), u.len(fore.now), fore.keep])
+  if (!has('tilt') && tiltNow(form) !== null) fine.push([t('s.part.tilt'), tiltWord(t, tiltNow(form)!), tiltCheck(tiltNow(form)!).keep])
+  if (bars?.keep && !has('cockpit')) fine.push([t('s.bars.none'), '', true])
+  if (bars && !has('hoods') && hoodNow(form) !== null) fine.push([t('s.part.hoods'), t(hoodWord(hoodNow(form)!)), hoodCheck(hoodNow(form)!).keep])
   const limit = bars !== null && !bars.keep && !has('cockpit')
   const note = !full ? '' : r.frameMismatch ? t(r.frameMismatch === 'too_small' ? 's.note.small' : 's.note.large')
-    : limit ? t('s.note.limit')
+    : limit && mode === 'rule' ? t('s.note.limit')
     : r.warnings.some((w) => w.code !== 'saddle_change_large') ? t('s.note.more') : ''
   const more = full ? <button className="link" onClick={onReport}>{t('s.report')}</button> : null
+  const waiting = !next && form.trial !== undefined && tune.did.length > 0
+  const back = next?.back === true, last = form.trial?.key
+  const [title, line] = jam ? [t(`s.stuck.${jam}`), t(jam === 'conflict' ? 'sym.conflict' : 's.stuck.tried.d')]
+    : back ? [t('s.plan.back'), t('s.plan.back.d')]
+    : next && mode === 'pain' ? [t('s.plan.pain'), t('s.for', { s: t(`sym.${next.why!.symptom}` as Key) })]
+    : next ? [t(tune.did.length || form.kept?.length ? 's.plan.left' : left === 1 ? 's.plan.one' : 's.plan', { n: left }), last === 'cleat' && next.key === 'saddle' ? t('s.plan.seat') : tune.did.length || form.kept?.length ? t('s.plan.ride') : '']
+    : waiting ? [t('s.end.ride'), t('s.end.ride.d')]
+    : mode === 'good' ? [t('s.end.good'), t('s.end.good.d')]
+    : [t(tune.did.length ? 's.end' : tune.skip.length ? 's.end.skip' : 's.end.none'), '']
+  /** the cleats have moved and the saddle has yet to follow: not the moment to ride */
+  const between = last === 'cleat' && next?.key === 'saddle'
+  const save = <button className="link" disabled={saved} onClick={onSave}>{t(saved ? 'hist.saved' : 'hist.save')}</button>
+  const rule = mode !== 'rule' && !waiting && !back ? <button className="link" onClick={onRule}>{t('s.rule')}</button> : null
   return (
     <div className="flow fix end">
       <Stage onBack={onBack}>{flat ? <RiderHero /> : <small className="tag">{t('s.sketch')}</small>}</Stage><Look look={look} />
       <div className="wrap">
         <div className="body">
-          <h2 tabIndex={-1}>{next ? t(tune.did.length ? 's.plan.left' : left === 1 ? 's.plan.one' : 's.plan', { n: left }) : t(tune.did.length ? 's.end' : tune.skip.length ? 's.end.skip' : 's.end.none')}</h2>
-          {next && tune.did.length > 0 && <p className="muted">{t('s.plan.ride')}</p>}
+          <h2 tabIndex={-1}>{title}</h2>
+          {line && <p className="muted">{line}{rule && <> {rule}</>}</p>}
           <ol className="list plan">
             {items.map((i, n) => {
               const w = describe(i, form, t, u), did = tune.did.includes(i.key), skip = tune.skip.includes(i.key)
@@ -125,32 +176,24 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onHo
                 </li>
               )
             })}
-            {fine.map(([k, v]) => <li key={k} className="ok"><span>{k}</span><b>{v} <small>{t('s.fine')}</small></b></li>)}
-            {limit && <li className="ok"><span>{t('s.bars.none')}</span><b><small>{t('rep.leave')}</small></b></li>}
+            {fine.filter(([, , ok]) => show(ok)).map(([k, v, ok]) => <li key={k} className="ok"><span>{k}</span><b>{v} <small>{ok ? t('s.fine') : leave}</small></b></li>)}
+            {limit && mode === 'rule' && <li className="ok"><span>{t('s.bars.none')}</span><b><small>{leave}</small></b></li>}
             {!wantsBars(form) && <li className="ok"><span>{t('s.bars.none')}</span><button className="link" onClick={onBars}>{t('s.bars.add')}</button></li>}
           </ol>
           {note && <p className="note">{note}</p>}
         </div>
         <div className="foot">
-          {next ? (
-            <>
-              <button className="primary" onClick={() => onOpen(next.key)}>{t(left < items.length ? 's.plan.next' : 's.plan.start')}</button>
-              <div className="links">
-                {more}
-                {tune.did.length > 0 && <button className="link" onClick={onFeel}>{t('s.feel')}</button>}
-                <button className="link" onClick={onHome}>{t('s.tohome')}</button>
-              </div>
-            </>
-          ) : (
-            <>
-              <button className="primary" disabled={saved} onClick={onSave}>{t(saved ? 'hist.saved' : 'hist.save')}</button>
-              <div className="links">
-                {more}
-                <button className="link" onClick={onFeel}>{t('s.feel')}</button>
-                <button className="link" onClick={onHome}>{t('s.tohome')}</button>
-              </div>
-            </>
-          )}
+          {next ? <button className="primary" onClick={() => onOpen(next.key)}>{t(left < items.length ? 's.plan.next' : 's.plan.start')}</button>
+            : jam ? <button className="primary" onClick={onLook}>{t('s.look')}</button>
+            : waiting ? <button className="primary" onClick={onCheck}>{t('s.rode')}</button>
+            : <button className="primary" disabled={saved} onClick={onSave}>{t(saved ? 'hist.saved' : 'hist.save')}</button>}
+          <div className="links">
+            {more}
+            {waiting && save}
+            {next && form.trial && !between && <button className="link" onClick={onCheck}>{t('s.rode')}</button>}
+            {!waiting && !(next && form.trial && !between) && <button className="link" onClick={onFeel}>{t(mode === 'pain' ? 's.feel.change' : 's.feel')}</button>}
+            <button className="link" onClick={onHome}>{t('s.tohome')}</button>
+          </div>
         </div>
       </div>
     </div>
@@ -163,6 +206,17 @@ function Hands() {
   return <ol className="hands" aria-hidden="true">{(['s.hand.1', 's.hand.2', 's.hand.3'] as const).map((k, i) => <li key={k} className={p === i + 1 ? 'on' : undefined}>{t(k)}</li>)}</ol>
 }
 
+/** Where the advice for this place comes from. */
+function Basis({ symptom }: { symptom: string }) {
+  const t = useT()
+  const list = SYMPTOMS.find((r) => r.symptom === symptom)?.sources ?? []
+  return (
+    <p className="basis">
+      {t('sym.source')} {list.map((s, i) => <span key={s}>{i > 0 && ', '}<a href={SOURCE_URL[s]} target="_blank" rel="noopener noreferrer">{t(`symsrc.${s}` as Key)}</a></span>)}
+    </p>
+  )
+}
+
 /** One part: what, how much, how. Done or not, the way out is back to the list. */
 export function FixScreen({ form, input, at, update, onBack, flat }: { form: Form; input: FitInput; at: TuneKey; update: (f: (form: Form) => Form) => void; onBack: () => void; flat: boolean }) {
   const t = useT()
@@ -173,7 +227,7 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
   const n = Math.max(0, items.findIndex((i) => i.key === at)), item = items[n] as TuneItem | undefined
   const did = tune.did.includes(at)
   const [riding, setRiding] = useState(false), [mixed, setMixed] = useState(100)
-  const look = useMemo(() => shopLook(did ? form : asFound(form, tune), computeFit(input).saddleHeight, item ?? null, 'whole', riding), [form, tune, input, item, did, riding])
+  const look = useMemo(() => shopLook(did ? form : asFound(form, tune), computeFit(input).saddleHeight, item && did && item.key === 'fore' ? { ...item, by: 0 } : item ?? null, 'whole', riding), [form, tune, input, item, did, riding])
   if (!item) return null
   // the saddle's height and the bars change how someone sits; a degree of tilt does not show
   const shows = !flat && !did && (item.key === 'cockpit' || (item.key === 'saddle' && item.now !== undefined))
@@ -182,10 +236,11 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
   return (
     <div className="flow fix">
       {/* the photo's arrow cannot show a tilt or a turn: those keep the still workshop */}
-      <Stage onBack={onBack}>{flat && (item.key === 'saddle' || item.key === 'cockpit') && <RiderStage part={item.key} dir={w.dir} />}{!flat && (riding ? <small className="tag">{t('s.sketch')}</small> : look.tool && <Hands />)}</Stage><Look look={look} />
+      <Stage onBack={onBack}>{flat && (item.key === 'saddle' || item.key === 'cockpit') && <RiderStage part={item.key} dir={w.dir} />}{!flat && (riding || item.key === 'cleat' ? <small className="tag">{t('s.sketch')}</small> : look.tool && <Hands />)}</Stage><Look look={look} />
       <div className="wrap">
         <div className="body">
           <h2 className="what" tabIndex={-1}>{w.part}{items.length > 1 && <small>{t('s.plan.at', { i: n + 1, n: items.length })}</small>}<span className="big">{w.big}</span></h2>
+          {item.why && item.key !== 'care' && <p className="muted">{t('s.for', { s: t(`sym.${item.why.symptom}` as Key) })}</p>}
           {w.lines.map((l) => <p className="fromto" key={l}>{l}</p>)}
           {w.note && <p className="note">{w.note}</p>}
           {shows && (
@@ -196,12 +251,14 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
           {riding && shows
             ? <label className="ba"><span>{t('s.before')}</span><input type="range" min={0} max={100} value={mixed} aria-label={t('s.ba')} style={{ '--v': `${mixed}%` } as CSSProperties} onChange={(e) => { setMixed(+e.target.value); compare(+e.target.value / 100) }} /><span>{t('s.after')}</span></label>
             : <p className="muted">{w.how}</p>}
+          {item.why && <Basis symptom={item.why.symptom} />}
+          {item.key === 'cleat' && <p className="basis">{t('sym.source')} <a href={CLEAT_SOURCE} target="_blank" rel="noopener noreferrer">Hogg 2014</a></p>}
         </div>
         <div className="foot">
           {did
             ? <button className="secondary" onClick={() => act((f) => undoItem(f, at))}>{t('s.undo')}</button>
             : <button className="primary" onClick={() => act((f) => doneItem(f, item))}>{t('s.done')}</button>}
-          {!did && !tune.skip.includes(at) && <button className="link" onClick={() => act((f) => skipItem(f, item))}>{t('s.skip')}</button>}
+          {!did && !tune.skip.includes(at) && <button className="link" onClick={() => act((f) => skipItem(f, item))}>{t(item.why ? 's.skip.why' : 's.skip')}</button>}
         </div>
       </div>
     </div>

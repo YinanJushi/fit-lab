@@ -2,18 +2,18 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { trackEvent } from './analytics'
 import { findBike, loadBikes, useBikesReady, type Bike, type BikeSize } from './data/bikes'
 import { computeFit } from './engine/fit'
-import { cockpitAtLimit, tuneOf, type TuneKey } from './ui/tune'
+import { afresh, checkIn, cockpitAtLimit, hurts, tuneOf, type TuneKey } from './ui/tune'
 import { LangContext, makeT } from './i18n'
 import { MINE } from './ui/BikePicker'
 import { BikeMeasure, type Mark } from './ui/BikeSide'
 import { PickBike, SizeScreen } from './ui/BuyScreen'
-import { Feel } from './ui/Feel'
+import { CheckIn, Feel } from './ui/Feel'
 import { FullReport } from './ui/FullReport'
-import { bikeReady, bodyReady, EMPTY_FORM, exampleForm, frameReady, ownerInput, ownsBike, setOwns, syncSavedBike, toInput, toRider, wantsBars, type Form } from './ui/form'
+import { bikeReady, bodyReady, EMPTY_FORM, exampleForm, feetReady, frameReady, ownerInput, ownsBike, setOwns, syncSavedBike, toInput, sureOnce, toRider, twiceProblem, wantsBars, type Form } from './ui/form'
 import { numbersOf, useHistory } from './ui/history'
 import { MyFits } from './ui/MyFits'
 import { Measure, MeasurePicture, type MeasureWhat } from './ui/Measure'
-import { BikeStep, BodyStep, Home, NowStep, RideStep } from './ui/Steps'
+import { BikeStep, BodyStep, FeetStep, Home, NowStep, RideStep } from './ui/Steps'
 import { load, save } from './ui/storage'
 import { transferred, transferReady, TransferBike, TransferDrawing, TransferReport, TransferResult } from './ui/Transfer'
 import { askLook } from './ui/shopLook'
@@ -25,10 +25,10 @@ import { arriveFrom, Look, World } from './ui/World'
 const STORAGE_KEY = 'fitlab.v1'
 
 /** Values of Form.step. */
-const HOME = 0, BODY = 1, RIDE = 2, BIKE = 3, NOW = 4, RESULT = 5
+const HOME = 0, BODY = 1, RIDE = 2, BIKE = 3, NOW = 4, RESULT = 5, FEET = 6
 
 /** Screens beside the main flow, and the two behind the result. */
-type Side = '' | 'photo' | 'transfer' | 'transfer-bike' | 'transfer-result' | 'saves' | 'report' | 'feel' | 'fix'
+type Side = '' | 'photo' | 'transfer' | 'transfer-bike' | 'transfer-result' | 'saves' | 'report' | 'feel' | 'check' | 'fix'
 interface View { step: number; side: Side }
 
 /** The furthest screen the answers so far allow, so a saved or shared state never shows an empty page. */
@@ -36,6 +36,7 @@ function reachable(step: number, f: Form): number {
   const owns = ownsBike(f)
   if (step <= HOME || owns === null) return HOME
   if (step === BODY || !bodyReady(f)) return BODY
+  if (step === FEET) return owns ? FEET : RIDE
   // only the saddle: its height follows from the legs, so the riding style and the bike are not asked
   if (owns && !wantsBars(f)) return step === RESULT && bikeReady(f) ? RESULT : NOW
   // torso and arm are typed on a later page: half a number there must not throw the rider back here
@@ -85,7 +86,7 @@ export default function App() {
   const mine = useMemo(() => ownerInput(form), [form])
   const rider = useMemo(() => toRider(form), [form])
   /** the pages the 3D workshop stands behind; the cover keeps its own picture while the workshop loads */
-  const world = (side === '' && step !== HOME) || side === 'feel' || side === 'fix'
+  const world = (side === '' && step !== HOME) || side === 'feel' || side === 'check' || side === 'fix'
   const shown = side || (step === RESULT && !owns && !input ? 'pick' : String(step))
 
   // ---- moving between screens; the browser's own Back works too ----
@@ -109,7 +110,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show])
   const go = (to: number, toSide: Side = '') => {
-    if (to !== BODY || side) setFlown(false)
+    if (to !== BODY || side || step !== HOME) setFlown(false)
     const v = { step: to, side: toSide }
     window.history.pushState({ v, n: depth.current + 1 }, '')
     show(v, depth.current + 1)
@@ -117,7 +118,7 @@ export default function App() {
   const back = () => {
     if (depth.current > 0) { window.history.back(); return }
     // opened on this screen: nothing to go back to, so step to the one before it
-    const v: View = { step: side ? step : step === RESULT ? (owns ? NOW : RIDE) : step === NOW ? (wantsBars(form) ? BIKE : BODY) : step === BIKE ? RIDE : step === RIDE ? BODY : HOME, side: '' }
+    const v: View = { step: side ? step : step === RESULT ? (owns ? NOW : RIDE) : step === NOW ? (wantsBars(form) ? BIKE : FEET) : step === BIKE ? RIDE : step === RIDE && owns ? FEET : step === RIDE || step === FEET ? BODY : HOME, side: '' }
     window.history.replaceState({ v, n: 0 }, '')
     show(v, 0)
     setDir('bak')
@@ -167,7 +168,7 @@ export default function App() {
   /** shopping: drop the picked bike and go back to the list */
   const unpick = () => set({ bike: { ...form.bike, brand: '', model: '', year: undefined, size: '' }, v: { ...form.v, stack: '', reach: '', hta: '', sta: '' } })
   const start = (own: boolean) => {
-    const on = () => { setForm((f) => setOwns(f, own)); go(BODY) }
+    const on = () => { setForm((f) => { const g = setOwns(f, own); return own ? afresh(g) : g }); go(BODY) }
     // the wind takes the cover first; the first question comes up once it is on its way
     const spot = shown === '0' ? leaveCover() : null
     arriveFrom(spot)
@@ -177,9 +178,24 @@ export default function App() {
   }
   const open = (f: Form) => { setForm({ ...f, lang: form.lang, units: form.units }); go(RESULT) }
 
+  /** the same place in the browser's history, another screen */
+  const swap = (v: View) => { window.history.replaceState({ v, n: depth.current }, ''); show(v, depth.current) }
+  /** how the last change rides: it decides what comes next */
+  const answered = (a: Parameters<typeof checkIn>[1], where: Parameters<typeof checkIn>[2]) => {
+    const tr = form.trial
+    if (tr && mine) {
+      const moved = Object.entries(tr.before).filter(([k, v]) => v !== '' && v !== form.cur[k as keyof Form['cur']])
+      const say = (v: string, k: string) => (/^(stemAngle|saddleTilt|hoodTurn)$/.test(k) ? `${v}°` : units.len(Number(v)).replace('-', '−'))
+      add({ kind: 'trial', goal: mine.goal, bike: bikeName, part: tr.key, symptom: tr.symptom, fix: tr.fix, answer: a, where,
+        move: tr.key === 'hoods' ? undefined : moved.map(([k, v]) => `${say(v, k)} → ${say(form.cur[k as keyof Form['cur']], k)}`).join(', ') || undefined })
+    }
+    setForm((f) => checkIn(f, a, where))
+    swap({ step: RESULT, side: '' })
+  }
+
   const next = () => {
     const ok = side === 'transfer' ? transferReady(form) : side === 'transfer-bike' ? frameReady(form)
-      : step === BODY ? bodyReady(form) : step === RIDE ? rider !== null : step === BIKE ? frameReady(form) : bikeReady(form)
+      : step === FEET ? feetReady(form) : step === BODY ? bodyReady(form) && (!owns || twiceProblem(form, 'inseam') === null) : step === RIDE ? rider !== null : step === BIKE ? frameReady(form) : bikeReady(form) && twiceProblem(form, 'saddleHeight') === null
     if (!ok) {
       setTried(true)
       // after the messages are in: bring the first one into view
@@ -189,7 +205,7 @@ export default function App() {
     if (side) { go(HOME, side === 'transfer' ? 'transfer-bike' : 'transfer-result'); return }
     // nothing changed since the list was made: what is ticked off stays ticked off
     if (step === NOW) setForm((f) => ({ ...f, tune: tuneOf(f) }))
-    go(step === BODY ? (owns && !wantsBars(form) ? NOW : RIDE) : step === RIDE && owns ? BIKE : step === BIKE ? NOW : RESULT)
+    go(step === BODY && owns ? FEET : step === BODY ? RIDE : step === FEET ? (wantsBars(form) ? RIDE : NOW) : step === RIDE && owns ? BIKE : step === BIKE ? NOW : RESULT)
   }
 
   const bike = form.bike.model && form.bike.brand ? findBike(form.bike.type, form.bike.brand, form.bike.model, form.bike.year) : undefined
@@ -210,7 +226,7 @@ export default function App() {
 
   const measure = (w: MeasureWhat) => { setWhat(w); go(step, 'photo') }
 
-  const steps: (number | Side)[] = side ? ['transfer', 'transfer-bike'] : owns ? (wantsBars(form) ? [BODY, RIDE, BIKE, NOW] : [BODY, NOW]) : [BODY, RIDE]
+  const steps: (number | Side)[] = side ? ['transfer', 'transfer-bike'] : owns ? (wantsBars(form) ? [BODY, FEET, RIDE, BIKE, NOW] : [BODY, FEET, NOW]) : [BODY, RIDE]
   const at = steps.indexOf(side || step) + 1
   const bar = (
         <div className="bar" role="progressbar" aria-label={t('step.of', { n: at, total: steps.length })} aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={at}>
@@ -226,13 +242,13 @@ export default function App() {
   const mark = (focus || 'saddleHeight') as Mark
   /** a step in front of the workshop: the open stage, then the sheet with the words */
   const flow = (look: Parameters<typeof askLook>[0], page: ReactNode, kind = '') => (
-    <div className={`flow ${kind}`}><Stage onBack={back}>{look === 'ride' && !flat && <small className="tag">{t('s.sketch')}</small>}</Stage>{page}<Look look={askLook(look, form, focus)} /></div>
+    <div className={`flow ${kind}`}><Stage onBack={back}>{(look === 'ride' || look === 'ache' || look === 'feet') && !flat && <small className="tag">{t('s.sketch')}</small>}</Stage>{page}<Look look={askLook(look, form, focus)} /></div>
   )
   const step3d = (look: Parameters<typeof askLook>[0], page: ReactNode, label: string) => flow(look,
-    <div className="wrap">{bar}
+    <div className="wrap">{!side && bar}
       <div className="body">{page}</div>
       <div className="foot"><button className="primary" onClick={next}>{label}</button></div>
-    </div>, look === 'ride' || look === 'now' ? 'ask watch' : 'ask')
+    </div>, look === 'ride' || look === 'ache' || look === 'now' ? 'ask watch' : 'ask')
   const ask = (page: ReactNode, label: string) => (
     <div className="wrap">{top(true)}
       <div className="body">{page}</div>
@@ -249,7 +265,9 @@ export default function App() {
           onHeight={(height) => set({ v: { ...form.v, height } })}
           onGoal={(goal) => set({ goal })} onTune={() => start(true)} onShop={() => start(false)}
           onBody={(m) => {
-            set({ v: { ...form.v, inseam: String(m.inseam), ...Object.fromEntries((['torso', 'arm', 'shoulderWidth'] as const).filter((k) => m[k] > 0).map((k) => [k, String(m[k])])) } })
+            const v = { ...form.v, inseam: String(m.inseam), ...Object.fromEntries((['torso', 'arm', 'shoulderWidth'] as const).filter((k) => m[k] > 0).map((k) => [k, String(m[k])])) }
+            // the camera has its own way of checking a reading
+            set({ v, ...sureOnce({ ...form, v }, 'inseam') })
             if (step !== BODY) return false
             back()
             return true
@@ -274,16 +292,18 @@ export default function App() {
         <FullReport owner={owns !== false} input={input} kind={form.bike.type} maxTire={bike?.maxTire} bike={bike} size={form.bike.size} form={form} />
       </div>
     )
-    if (side === 'feel' && mine) return flow('size', <div className="wrap"><div className="body"><Feel input={mine} bikeName={bikeName} size={form.bike.size} onDone={(cur) => setForm((f) => ({ ...f, cur: { ...f.cur, ...cur } }))} onLook={() => measure('ride')} /></div></div>, 'ask')
+    if (side === 'feel' && mine) return flow('ache', <div className="wrap"><Feel form={form} onDone={(where) => { setForm((f) => hurts(f, where)); back() }} /></div>, 'ask watch')
+    if (side === 'check' && mine && form.trial) return flow('ache', <div className="wrap"><CheckIn form={form} onAnswer={answered} /></div>, 'ask watch')
     if (step === HOME) return (
       <Home form={form} set={set} onOwn={() => start(true)} onBuy={() => start(false)} onPhoto={() => measure('')}
         onTransfer={() => go(HOME, 'transfer')} onSaves={() => go(HOME, 'saves')}
+        onCheck={owns && form.trial && bikeReady(form) ? () => go(RESULT, 'check') : undefined}
         onLast={(owns ? bikeReady(form) : owns === false && input) ? () => go(RESULT) : undefined} />
     )
     const at = form.tune?.at
     if (side === 'fix' && owns && mine && at) return <FixScreen form={form} input={mine} at={at} update={setForm} onBack={back} flat={flat} />
     if (step === RESULT && owns && mine) return (
-      <PlanScreen form={form} input={mine} onBack={back} onOpen={openPart} onReport={() => go(RESULT, 'report')} onFeel={() => go(RESULT, 'feel')}
+      <PlanScreen form={form} input={mine} onBack={back} onOpen={openPart} onReport={() => go(RESULT, 'report')} onFeel={() => go(RESULT, 'feel')} onCheck={() => go(RESULT, 'check')} onLook={() => measure('ride')} onRule={() => set({ byRule: true, tune: undefined })}
         onHome={() => go(HOME)} onBars={() => { set({ bars: true }); go(rider && frameReady(form) ? NOW : RIDE); if (rider && frameReady(form)) setFocus('stemLength') }} onSave={saveFit} saved={saved} flat={flat} />
     )
     // a saved bike that is not in the database (typed in by hand) cannot be compared by size: choose again
@@ -305,6 +325,7 @@ export default function App() {
           </div>
         )}
       </div>, 'ask')
+    if (step === FEET) return step3d('feet', <FeetStep form={form} set={set} tried={tried} />, t('next'))
     if (step === BODY) return step3d('body',
       <BodyStep owner={owns !== false} form={form} set={set} tried={tried} focus={focus || 'height'} setFocus={setFocus}
         onMeasure={() => measure('body')}

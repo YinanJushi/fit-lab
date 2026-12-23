@@ -3,7 +3,8 @@ import { useState } from 'react'
 import { useT, type Key } from '../i18n'
 import type { Form } from './form'
 import { useHistory, type FitNumbers, type HistoryEntry } from './history'
-import { stepText } from './Symptoms'
+import type { NextStep } from '../engine/owner'
+import { PART } from './Feel'
 import { CheckRow } from './CheckRow'
 import { useUnits } from './units'
 
@@ -15,6 +16,36 @@ const FIELDS: { k: Exclude<keyof FitNumbers, 'cockpitHidden' | 'saddleOnly'>; la
   { k: 'crankLength', label: 'r.crank' },
   { k: 'torsoAngle', label: 'r.torso', deg: true },
 ]
+
+type T = ReturnType<typeof useT>
+type U = ReturnType<typeof useUnits>
+
+/** The step in words, with numbers where the set-up is known. Entries from before the after-ride question. */
+function stepText(s: NextStep, t: T, u: U): string {
+  const deg = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}°`
+  const bar = (b?: { x: number; y: number }) =>
+    b ? ' ' + t('step.bar', {
+      y: t(b.y >= 0 ? 'step.up' : 'step.down', { n: u.len(Math.abs(b.y)) }),
+      x: t(b.x >= 0 ? 'step.fwd' : 'step.back', { n: u.len(Math.abs(b.x)) }),
+    }) : ''
+  const known = s.from !== undefined && s.to !== undefined
+  switch (s.kind) {
+    case 'conflict': return t('sym.conflict')
+    case 'saddle_up':
+    case 'saddle_down':
+      return known
+        ? t(s.kind === 'saddle_up' ? 'step.saddle_up' : 'step.saddle_down', { from: u.len(s.from!), to: u.len(s.to!) })
+        : t(s.kind === 'saddle_up' ? 'step.saddle_up.any' : 'step.saddle_down.any')
+    case 'saddle_back': return t('step.saddle_back')
+    case 'saddle_fwd': return t('step.saddle_fwd')
+    case 'flip_stem':
+      return t('step.flip', { from: deg(s.from!), to: deg(s.to!) }) + bar(s.bar)
+    case 'spacers_up':
+      return (known ? t('step.spacers', { from: u.len(s.from!), to: u.len(s.to!) }) : t('step.spacers.any')) + bar(s.bar) + ' ' + t('step.spacers.room')
+    case 'stem_shorter':
+      return (known ? t('step.stem', { from: u.len(s.from!), to: u.len(s.to!) }) : t('step.stem.any')) + bar(s.bar)
+  }
+}
 
 export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (form: Form) => void }) {
   const t = useT()
@@ -53,10 +84,12 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                     </>
                   ) : (
                     <>
-                      <strong>{t(e.kind === 'ride' ? 'hist.ride' : e.kind === 'adjust' ? 'hist.adjust' : 'hist.check')}</strong>
+                      <strong>{t(e.kind === 'ride' ? 'hist.ride' : e.kind === 'adjust' || e.kind === 'trial' ? 'hist.adjust' : 'hist.check')}</strong>
                       <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
                       {e.kind === 'adjust' ? (
                         <small>{e.symptoms.map((s) => t(`sym.${s}` as Key)).join(t('fc.join'))}{e.step ? ` → ${stepText(e.step, t, u)}` : ''}</small>
+                      ) : e.kind === 'trial' ? (
+                        <small>{e.symptom ? `${t(`sym.${e.symptom}` as Key)} → ` : ''}{e.part === 'care' ? t(`do.${e.fix}` as Key) : t(PART[e.part])}{e.move ? ` ${e.move}` : ''} · {e.where?.length ? e.where.map((s) => t(`sym.${s}` as Key)).join(t('fc.join')) : e.symptom ? t(`s.check.${e.answer}` as Key) : t('s.check.fine')}</small>
                       ) : e.kind === 'ride' ? (
                         <small>{t('hist.rideSummary', { knee: Math.round(e.checks.find((c) => c.key === 'knee')?.value ?? 0), rpm: e.ride.cadence })}</small>
                       ) : (
@@ -67,7 +100,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                 </div>
                 <span className="tl-btns">
                   {e.kind === 'fit' && onOpen && <button className="chip ink" onClick={() => onOpen(e.form)}>{t('hist.open')}</button>}
-                  {e.kind !== 'adjust' && (
+                  {e.kind !== 'adjust' && e.kind !== 'trial' && (
                     <button className="link" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}>
                       {expanded ? t('hist.hide') : t('hist.details')}
                     </button>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeFit } from '../fit'
-import { cockpitCheck, nextStep, restOf, saddleCheck } from '../owner'
-import { adviceFor } from '../symptoms'
+import { cockpitCheck, nextStep, saddleCheck } from '../owner'
 import type { FitInput } from '../types'
 
 const base: FitInput = {
@@ -88,17 +87,6 @@ describe('one step for what hurts', () => {
     expect(nextStep(['knee_front'], withNow({ ...now, saddleHeight: 780 }))?.kind).toBe('saddle_back')
     expect(nextStep(['knee_back'], withNow({ ...now, saddleHeight: 710 }))?.kind).toBe('saddle_fwd')
     expect(nextStep(['hip_rock'], withNow({ ...now, saddleHeight: 710 }))).toBeNull()
-  })
-  it('the list under a step never repeats it, nor says the opposite', () => {
-    const rest = (sym: 'knee_front' | 'knee_back' | 'hip_rock' | 'low_back', saddleHeight: number) => {
-      const input = withNow({ ...now, saddleHeight })
-      return restOf(adviceFor([sym])[0], nextStep([sym], input), input)
-    }
-    expect(rest('knee_front', 742)).toEqual(['saddle_back', 'crank_shorter'])
-    expect(rest('knee_front', 780)).toEqual(['crank_shorter'])
-    expect(rest('knee_back', 710)).toEqual([])
-    expect(rest('hip_rock', 710)).toEqual([])
-    expect(rest('low_back', 742)).toEqual(['saddle_nose_down'])
   })
   it('never offers a step that changes nothing', () => {
     expect(nextStep(['low_back'], withNow({ ...now, stemAngle: 6, spacers: 40 }))).toBeNull()

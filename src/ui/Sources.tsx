@@ -1,3 +1,4 @@
+import { CLEAT_SOURCE } from '../engine/cleat'
 import { useT, type Key } from '../i18n'
 
 type Grade = 'A' | 'B' | 'S'
@@ -6,6 +7,7 @@ type Grade = 'A' | 'B' | 'S'
 const ITEMS: { key: Key; grade: Grade; url: string }[] = [
   { key: 'src.saddle', grade: 'A', url: 'https://doi.org/10.1080/14763141.2018.1556324' },
   { key: 'src.setback', grade: 'A', url: 'https://doi.org/10.1038/s41598-025-09649-w' },
+  { key: 'src.cleat', grade: 'B', url: CLEAT_SOURCE },
   { key: 'src.torso', grade: 'B', url: 'https://ace-pt.org/proper-bicycle-sizing/' },
   { key: 'src.shoulder', grade: 'B', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349' },
   { key: 'src.drop', grade: 'A', url: 'https://doi.org/10.1016/j.smhs.2021.02.007' },

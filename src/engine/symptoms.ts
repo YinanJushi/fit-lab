@@ -49,11 +49,6 @@ export const SOURCE_URL: Record<SourceKey, string> = {
   patterson: 'https://doi.org/10.1177/03635465030310041801', // PMID 12860549
 }
 
-/** Rules for the ticked symptoms, in the order of SYMPTOMS. */
-export function adviceFor(picked: Symptom[]): SymptomRule[] {
-  return SYMPTOMS.filter((r) => picked.includes(r.symptom))
-}
-
 /** Two symptoms that pull the saddle opposite ways mean the rider should not change it blindly. */
 export function conflicting(picked: Symptom[]): boolean {
   return picked.includes('knee_front') && (picked.includes('knee_back') || picked.includes('hip_rock'))

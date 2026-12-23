@@ -22,7 +22,7 @@ describe('optional body measurements', () => {
   })
   it('leaves saddle height the same: it only depends on inseam', () => {
     const f: Form = { ...base, v: { ...base.v, torso: '', arm: '' } }
-    expect(next(f)!.to).toBe(next(base)!.to)
+    expect(next(f)).toEqual(next(base))
   })
   it('refuses an impossible optional value', () => {
     expect(toRider({ ...base, v: { ...base.v, arm: '0' } })).toBeNull()
@@ -34,7 +34,7 @@ describe('optional body measurements', () => {
 })
 
 describe('the list of changes', () => {
-  const low = { saddleHeight: '700', saddleTilt: '0' }
+  const low = { saddleHeight: '700', saddleTilt: '0', saddleBack: '55' }
   it('gives the calculated height when none was entered', () => {
     expect(next(withCur({}))).toEqual({ key: 'saddle', to: 742, off: 0, times: 1 })
   })
@@ -52,9 +52,9 @@ describe('the list of changes', () => {
     expect(tuneOf(d).before.saddleHeight).toBe('700')
   })
   it('is never longer than one step per part, and does not grow while it is worked through', () => {
-    let f = withCur({ saddleHeight: '700', saddleTilt: '-3', stemLength: '130', stemAngle: '-6', spacers: '0', hoodTurn: '-6' })
+    let f = withCur({ saddleHeight: '700', saddleBack: '0', saddleTilt: '-3', stemLength: '130', stemAngle: '-6', spacers: '0', hoodTurn: '-6' })
     const all = items(f).map((i) => i.key)
-    expect(all).toEqual(['saddle', 'tilt', 'cockpit', 'hoods'])
+    expect(all).toEqual(['saddle', 'fore', 'tilt', 'cockpit', 'hoods'])
     for (const k of all) {
       expect(next(f)!.key).toBe(k)
       f = doneItem(f, next(f)!)
@@ -92,7 +92,7 @@ describe('the list of changes', () => {
 })
 
 describe('the fine settings', () => {
-  const good = { saddleHeight: '742', stemLength: '100', stemAngle: '-6', spacers: '20' }
+  const good = { saddleHeight: '742', saddleBack: '55', stemLength: '100', stemAngle: '-6', spacers: '20' }
   const run = (cur: Partial<Form['cur']>) => {
     let f = withCur({ ...good, ...cur })
     f = { ...f, tune: { ...f.tune!, skip: ['cockpit'] } }
@@ -112,7 +112,7 @@ describe('the fine settings', () => {
   })
   it('leaves good ones alone, and the hoods out when only the saddle is being set', () => {
     expect(run({ saddleTilt: '2', hoodTurn: '6' }).out).toEqual([])
-    const f = { ...withCur({ saddleHeight: '742', saddleTilt: '1' }), bars: false }
+    const f = { ...withCur({ saddleHeight: '742', saddleBack: '55', saddleTilt: '1' }), bars: false }
     expect(items({ ...f, tune: startTune(f) })).toEqual([])
   })
 })

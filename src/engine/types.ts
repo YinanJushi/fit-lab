@@ -36,6 +36,14 @@ export interface CurrentSetup {
   seatpostSetback?: number
   /** saddle length, to place its nose for the pro-report measurements */
   saddleLength?: number
+  /** how far the saddle's nose sits behind the crank's centre, mm (minus = ahead of it) */
+  saddleBack?: number
+  /** rides with cleats */
+  clip?: boolean
+  /** EU shoe size, one that is in the right row of the cleat table */
+  shoe?: number
+  /** how far the joint of the big toe sits ahead of the pedal's axle, mm (minus = behind it) */
+  ball?: number
   /** degrees the saddle's nose points down (minus = up) */
   saddleTilt?: number
   /** degrees the brake hoods point inwards (minus = outwards) */

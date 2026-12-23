@@ -4,7 +4,7 @@ import { askLook, shopLook } from '../shopLook'
 
 const form = (cur: Partial<Form['cur']>): Form => ({ ...EMPTY_FORM, cur: { ...EMPTY_FORM.cur, ...cur } })
 const cur = form({ saddleHeight: '715', stemLength: '110', stemAngle: '-6', spacers: '20' })
-const flat = { tilt: 0, hood: 0 }
+const flat = { tilt: 0, hood: 0, fore: 0, ball: 0 }
 
 describe('what the 3D workshop shows', () => {
   it('moves only the part being changed, by the true amount', () => {
@@ -48,7 +48,7 @@ describe('what the 3D workshop shows', () => {
   })
   it('tips the saddle and turns the hoods, and looks at them', () => {
     const f = form({ saddleTilt: '-3', hoodTurn: '-6' })
-    expect(shopLook(f, 720, { key: 'tilt', now: -3, to: 0 }, 'whole')).toMatchObject({ view: 'tilt', from: { tilt: -3, hood: -6 }, to: { tilt: 0, hood: -6 } })
+    expect(shopLook(f, 720, { key: 'tilt', now: -3, to: 0 }, 'whole')).toMatchObject({ view: 'tilt', from: { tilt: -3, hood: -6, fore: 0, ball: 0 }, to: { tilt: 0, hood: -6, fore: 0 } })
     expect(shopLook(f, 720, { key: 'hoods', now: -6, to: 0 }, 'whole')).toMatchObject({ view: 'hoods', from: { hood: -6 }, to: { hood: 0 } })
   })
 })

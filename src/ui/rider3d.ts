@@ -1,6 +1,7 @@
 // The rider on the bike in 3D: the cover's rider, limb by limb. The outlines (how thick a thigh, a back or a
 // helmet is, front and behind) are read off the cover photo; the joints come from riderPose.
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Joints, RiderBody } from './riderPose'
 
 type V3 = THREE.Vector3
@@ -78,6 +79,8 @@ const HEAD = [[28, 744, 746, 0], [30, 722, 770, 16], [34, 716, 799, 29], [42, 71
 const NECK = [702, 182], PHOTO_TORSO = 26, PHOTO_HEIGHT = 1240
 /** the shoe from heel to toe: [place, top, bottom, half width] as shares of its length; its sole is level */
 const SHOE = [[0, 0.1, 0.09, 0], [0.015, 0.21, 0.03, 0.06], [0.06, 0.3, 0.005, 0.1], [0.16, 0.36, 0, 0.125], [0.27, 0.36, 0, 0.13], [0.38, 0.29, 0.01, 0.13], [0.52, 0.215, 0.01, 0.145], [0.68, 0.17, 0, 0.17], [0.82, 0.135, 0.005, 0.165], [0.93, 0.1, 0.022, 0.12], [0.985, 0.075, 0.04, 0.06], [1, 0.057, 0.055, 0]]
+/** the same shoe seen close up: a round toe box, which the outline from afar leaves out */
+const SHOE_NEAR = [[0, 0.1, 0.09], [0.015, 0.21, 0.03], [0.06, 0.3, 0.005], [0.16, 0.36, 0], [0.27, 0.355, 0], [0.38, 0.3, 0.004], [0.52, 0.255, 0.004], [0.68, 0.222, 0], [0.82, 0.2, 0.004], [0.92, 0.172, 0.014], [0.975, 0.128, 0.034], [1, 0.078, 0.076]]
 
 export interface Rider {
   group: THREE.Group
@@ -86,27 +89,35 @@ export interface Rider {
   set: (j: Joints) => void
   /** 0 gone, 1 there; in between it is made of grains */
   fade: (o: number) => void
+  /** close up the shoes turn white, so they stand out from the crank; `cleat`: with the cleat under them */
+  feet: (white: number, cleat: boolean) => void
 }
 
 /** `origin`: the bottom bracket in the scene; `handZ`: how far out the hands are. */
 export function makeRider(b: () => RiderBody, origin: V3, handZ: number): Rider {
   // the cover's black, with a thin edge of light so an arm still stands out from the body behind it
-  const mat = new THREE.ShaderMaterial({
-    uniforms: { there: { value: 1 } },
-    vertexShader: `varying vec3 n; varying vec3 e; varying vec3 w;
-      void main(){ vec4 q = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -q.xyz; w = position; gl_Position = projectionMatrix * q; }`,
-    fragmentShader: `varying vec3 n; varying vec3 e; varying vec3 w; uniform float there;
+  const there = { value: 1 }, white = { value: 0 }
+  const skin = (lit: { value: number }) => new THREE.ShaderMaterial({
+    uniforms: { there, lit },
+    vertexShader: `varying vec3 n; varying vec3 e; varying vec3 w; varying vec3 o;
+      void main(){ o = normal; vec4 q = modelViewMatrix * vec4(position, 1.0); n = normalMatrix * normal; e = -q.xyz; w = position; gl_Position = projectionMatrix * q; }`,
+    fragmentShader: `varying vec3 n; varying vec3 e; varying vec3 w; varying vec3 o; uniform float there; uniform float lit;
       float grain(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
       void main(){
         if (there < 0.99 && grain(floor(w * 420.0)) > there) discard;
         vec3 N = normalize(n); float rim = pow(1.0 - abs(dot(N, normalize(e))), 3.2);
-        gl_FragColor = vec4(vec3(0.0035 + rim * (0.012 + 0.05 * max(0.0, N.y))), 1.0);
+        vec3 c = vec3(0.0035 + rim * (0.012 + 0.05 * max(0.0, N.y)));
+        if (lit > 0.0) { vec3 O = normalize(o); float day = 0.34 + 0.5 * max(0.0, dot(O, normalize(vec3(-0.25, 0.75, 0.6)))); c = mix(c, mix(vec3(day), vec3(0.012), smoothstep(-0.35, -0.6, O.y)), lit); }
+        gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
   })
+  const mat = skin({ value: 0 }), shoeMat = skin(white)
   const group = new THREE.Group()
-  const add = (rows: number) => { const s = new Skin(rows, mat); group.add(s.mesh); return s }
-  const legs = [1, -1].map((side) => ({ side, skin: add(46), shoe: add(26) }))
+  const add = (rows: number, m = mat) => { const s = new Skin(rows, m); group.add(s.mesh); return s }
+  const legs = [1, -1].map((side) => ({ side, skin: add(46), shoe: add(26, shoeMat) }))
+  // the cleat stays on the pedal; the shoe is what moves over it
+  const cleats = [1, -1].map(() => { const m = new THREE.Mesh(new RoundedBoxGeometry(0.066, 0.011, 0.058, 3, 0.004), new THREE.MeshStandardMaterial({ color: 0xff6204, roughness: 0.45 })); group.add(m); return m })
   const arms = [1, -1].map((side) => ({ side, skin: add(46) }))
   const trunk = add(40), head = add(HEAD.length)
   const at = (p: { x: number; y: number }, z = 0) => V(origin.x + p.x / 1000, origin.y + p.y / 1000, z)
@@ -174,11 +185,13 @@ export function makeRider(b: () => RiderBody, origin: V3, handZ: number): Rider 
     legs.forEach(({ side, skin, shoe }, i) => {
       const q = j.legs[i], ankle = at(q.ankle, side * w.foot)
       limb(skin, [at(j.hip, side * w.hip), at(q.knee, side * w.knee), ankle], [THIGH, SHIN], [0.075 * h])
-      // the shoe: the ball of the foot over the pedal
+      // the shoe: the ball of the foot over the pedal, or as far ahead of its axle as the cleat puts it
       const len = 0.158 * h, p = (-q.pitch * Math.PI) / 180, fx = V(Math.cos(p), Math.sin(p)), fy = V(-Math.sin(p), Math.cos(p))
-      const heel = at(q.pedal, side * w.foot).addScaledVector(fx, -0.7 * len).addScaledVector(fy, 0.012)
+      const heel = at(q.pedal, side * w.foot).addScaledVector(fx, -0.7 * len + q.ball / 1000).addScaledVector(fy, 0.012 + 0.006 * white.value)
+      cleats[i].position.copy(at(q.pedal, side * w.foot)).addScaledVector(fy, 0.0125)
+      cleats[i].rotation.z = p
       for (let r = 0; r < shoe.rows; r++) {
-        const u = r / (shoe.rows - 1), x = (1 - Math.cos(u * Math.PI)) / 2, top = read(SHOE, x, 1) * len, low = read(SHOE, x, 2) * len
+        const u = r / (shoe.rows - 1), x = (1 - Math.cos(u * Math.PI)) / 2, top = mix(read(SHOE, x, 1), read(SHOE_NEAR, x, 1), white.value) * len, low = mix(read(SHOE, x, 2), read(SHOE_NEAR, x, 2), white.value) * len
         shoe.ring(r, heel.clone().addScaledVector(fx, x * len).addScaledVector(fy, (top + low) / 2), fy, Z, (top - low) / 2, (top - low) / 2, Math.max(0, read(SHOE, x, 3)) * len)
       }
       shoe.done()
@@ -203,7 +216,11 @@ export function makeRider(b: () => RiderBody, origin: V3, handZ: number): Rider 
     },
     fade(o) {
       group.visible = o > 0.01
-      mat.uniforms.there.value = o
+      there.value = o
+    },
+    feet(w, cleat) {
+      white.value = w
+      for (const c of cleats) c.visible = cleat && w > 0.5
     },
   }
 }

@@ -26,7 +26,7 @@ h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
 .center { text-align: center; }
 .msg { font-weight: 600; font-size: .92rem; }
 .msg::before { content: '! '; font-weight: 800; }
-.note, .tip, .warning, .calib-note, .pc-block, .sym-conflict, .sym-step, .pc-conf, .pc-cant {
+.note, .tip, .warning, .calib-note, .pc-block, .pc-conf, .pc-cant {
   background: var(--soft); border-radius: 12px; padding: 12px 14px; margin-top: 14px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -63,6 +63,7 @@ h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
 .shop .now.body { stroke-width: 3; }
 .shop .was.body { stroke: #fffc; stroke-dasharray: .5 6; }
 .shop .dots { fill: #fff; stroke: none; }
+.shop .dots.joint { fill: var(--accent); stroke: #fff; stroke-width: 2.5; }
 .shop .bolt { stroke-width: 3; animation: bolt .9s ease-in-out infinite alternate; }
 @keyframes bolt { to { stroke-width: 7; opacity: .55; } }
 /* how much of the screen stays open above the sheet */
@@ -182,6 +183,8 @@ html[lang='en'] .home h1 { font-size: clamp(2.3rem, 11.4vw, 3.2rem); }
 .measure .num input { font-size: 2.5rem; padding: 2px 0; }
 .num input::placeholder { color: #767676; font-weight: 400; font-size: 1.1rem; letter-spacing: 0; }
 .inp i { font-style: normal; white-space: nowrap; color: var(--muted); }
+.num input.again { border-left: 1px solid var(--line); padding-left: 10px; }
+.measure .num .inp:has(.again:not(:placeholder-shown)) input { font-size: 2rem; }
 .num .msg { margin-top: 6px; }
 .num .msg .link { min-height: 0; padding: 4px 0; }
 /* two numbers side by side */
@@ -200,6 +203,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .opts small { display: block; font-weight: 400; font-size: .9rem; color: var(--muted); }
 .opts [aria-pressed='true'] small { color: var(--ink); }
 .opts + .msg { margin-top: 8px; }
+.opts + .muted { margin-top: 14px; }
 .size-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(60px, 1fr)); gap: 8px; margin: 10px 0 24px; }
 .size-btns button { border: 0; background: var(--soft); border-radius: 12px; min-height: 50px; font-weight: 700; padding: 0 6px; transition: background .15s; }
 
@@ -318,7 +322,7 @@ h2 .big { margin-top: 2px; }
 /* ---- report and the other detailed pages ---- */
 .result { padding-bottom: 32px; }
 .group, .timeline { margin-top: 28px; }
-.symptoms, .myfits { margin-top: 0; }
+.myfits { margin-top: 0; }
 .myfits { padding-top: 8px; }
 .row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .row .v { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
@@ -353,15 +357,11 @@ h2 .big { margin-top: 2px; }
 .tl-table thead th, .cmp-table thead th { font-size: .85rem; }
 td.d { font-weight: 700; }
 
-/* ---- symptoms ---- */
-.symptoms h2 + p { margin-top: 6px; }
-.symptoms > .primary { margin-top: 12px; }
-.sym-card { margin-top: 16px; }
-.sym-card ol { margin: 0 0 8px; padding-left: 20px; display: grid; gap: 6px; }
-.sym-card small { color: var(--muted); }
-.sym-card details { border: 0; }
-.sym-card summary { font-weight: 400; color: var(--muted); }
-.sym-rule { margin: 14px 0; font-size: .88rem; color: var(--muted); }
+/* ---- how it feels ---- */
+.opts.three { grid-template-columns: 1fr 1fr 1fr; }
+.opts.three button { text-align: center; padding: 12px 8px; }
+p.muted .link { min-height: 0; padding: 0; }
+.basis { margin-top: 12px; font-size: .82rem; color: var(--muted); }
 
 /* ---- photo, video, camera ---- */
 .cam-body { display: grid; gap: 12px; margin-top: 12px; }

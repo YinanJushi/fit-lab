@@ -9,6 +9,7 @@ export const within = (n: number, [lo, hi]: Limit) => n >= lo && n <= hi
 /** Parts on the bike, mm (stem angle in °): a little wider than what is sold for drop-bar bikes. S */
 export const PART_LIMITS = {
   stemLength: [30, 150], stemAngle: [-45, 45], spacers: [0, 80], crankLength: [140, 190], barReach: [50, 120],
+  saddleBack: [-60, 200], ball: [-30, 40],
 } as const satisfies Record<string, Limit>
 
 /** Frame geometry: the limits the bike database is checked with. */

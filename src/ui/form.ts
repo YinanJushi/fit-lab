@@ -5,7 +5,7 @@ import { saddleBand } from '../engine/owner'
 import { saddleHeight, saddleHeightHamley, saddleHeightLemond } from '../engine/saddle'
 import { checkHeight, checkProportion, estimateBody, type EstimatedKey } from '../engine/proportions'
 import { referenceHands } from '../engine/sizes'
-import type { Tune } from './tune'
+import type { Asked, Trial, Tune } from './tune'
 import type { BikeType } from '../data/bikes'
 import type { Units } from './units'
 import type { Key } from '../i18n'
@@ -13,7 +13,7 @@ import type { Key } from '../i18n'
 export type FieldKey =
   | 'height' | 'inseam' | 'torso' | 'arm' | 'shoulderWidth'
   | 'stack' | 'reach' | 'hta' | 'sta'
-export type CurKey = 'saddleHeight' | 'stemLength' | 'stemAngle' | 'spacers' | 'barReach' | 'crankLength' | 'saddleTilt' | 'hoodTurn'
+export type CurKey = 'saddleHeight' | 'stemLength' | 'stemAngle' | 'spacers' | 'barReach' | 'crankLength' | 'saddleTilt' | 'hoodTurn' | 'saddleBack' | 'ball'
 
 /** Height and frame: nothing outside is taken (engine/limits.ts). The other body figures are judged against the height: bodyDoubt. */
 export const RANGES: Record<FieldKey, [number, number]> = {
@@ -33,7 +33,7 @@ export const BODY_FIELDS: FieldKey[] = ['height', 'inseam', 'torso', 'arm', 'sho
 export const BODY_REQUIRED: FieldKey[] = ['height', 'inseam']
 export const BODY_OPTIONAL: EstimatedKey[] = ['torso', 'arm', 'shoulderWidth']
 export const FRAME_FIELDS: FieldKey[] = ['stack', 'reach', 'hta', 'sta']
-export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers', 'saddleTilt', 'hoodTurn']
+export const CUR_FIELDS: CurKey[] = ['saddleHeight', 'stemLength', 'stemAngle', 'spacers', 'saddleTilt', 'hoodTurn', 'saddleBack', 'ball']
 /** What the bar check needs, all of it: where the hands are now follows from these three. */
 export const BAR_FIELDS: CurKey[] = ['stemLength', 'stemAngle', 'spacers']
 /** How far "turned in" and "turned out" stand for, in degrees: nobody measures it. */
@@ -116,7 +116,7 @@ export function adaptFrom(a: AdaptForm): Adaptations | undefined {
   return Object.values(out).some((x) => x !== undefined) ? out : undefined
 }
 
-export interface Form {
+export interface Form extends Asked {
   lang: 'zh' | 'en'
   /** display units only; every stored value stays in millimetres */
   units: Units
@@ -132,6 +132,10 @@ export interface Form {
   owns?: boolean | null
   /** the owner's own bike and frame, kept aside while they look at choosing one */
   ownFrame?: { bike: Form['bike']; stack: string; reach: string; hta: string; sta: string }
+  /** owners: rides clipped in; not set = saved before the question was asked */
+  clip?: boolean
+  /** EU shoe size: the first size of its row in the cleat table; '' = not known, not set = not answered */
+  shoe?: string
   /** crank on the bike now, mm ('' = not given) */
   crank?: string
   /** seatpost setback on the bike now, mm ('' = not known) */
@@ -150,7 +154,14 @@ export interface Form {
   sure?: string[]
   /** how far the owner is through the list of adjustments */
   tune?: Tune
+  /** a change waiting for the rider's word on how it rides */
+  trial?: Trial
+  /** both readings of a figure that is measured twice, as typed (mm); the one in use is their middle */
+  twice?: Partial<Record<TwiceKey, [string, string]>>
 }
+
+/** The two figures the saddle height rests on. */
+export type TwiceKey = 'inseam' | 'saddleHeight'
 
 const blank = <K extends string>(keys: K[]) => Object.fromEntries(keys.map((k) => [k, ''])) as Record<K, string>
 
@@ -210,7 +221,35 @@ export function bodyDoubt(f: Form, k: FieldKey): BodyDoubt | null {
 export const bodyOk = (f: Form, k: FieldKey): boolean => validField(k, f.v[k]) && bodyDoubt(f, k) === null
 
 export function exampleForm(f: Form): Form {
-  return { ...EMPTY_FORM, ...EXAMPLE, lang: f.lang, units: f.units, customBikes: f.customBikes, step: 1 }
+  return { ...EMPTY_FORM, ...EXAMPLE, lang: f.lang, units: f.units, customBikes: f.customBikes, twice: { inseam: ['840', '840'] }, clip: true, shoe: '42', step: 1 }
+}
+
+/** Readings further apart than this are done again, mm. 10 is the inseam error the saddle's range already allows for
+ *  (MEASURE_ERROR); 5 is one move of the saddle. S */
+export const TWICE_OFF: Record<TwiceKey, number> = { inseam: 10, saddleHeight: 5 }
+const inUse = (k: TwiceKey, [a, b]: [string, string]) => {
+  const x = num(a), y = num(b)
+  return x !== null && y !== null && Math.abs(x - y) <= TWICE_OFF[k] ? String(Math.round((x + y) / 2)) : a
+}
+const figure = (f: Form, k: TwiceKey) => (k === 'inseam' ? f.v.inseam : f.cur.saddleHeight)
+/** Both readings; when the figure has come from elsewhere since (the camera, a change made), it is the first. */
+export function takes(f: Form, k: TwiceKey): [string, string] {
+  const t = f.twice?.[k]
+  return t && inUse(k, t) === figure(f, k) ? t : [figure(f, k), '']
+}
+export function putTake(f: Form, k: TwiceKey, i: 0 | 1, s: string): Partial<Form> {
+  const t = takes(f, k), both: [string, string] = i === 0 ? [s, t[1]] : [t[0], s], n = inUse(k, both)
+  return { twice: { ...f.twice, [k]: both }, ...(k === 'inseam' ? { v: { ...f.v, inseam: n } } : { cur: { ...f.cur, saddleHeight: n } }) }
+}
+const onceKey = (f: Form, k: TwiceKey) => `once|${k}|${takes(f, k)[0]}`
+/** "Once is enough", said about this very reading. */
+export const sureOnce = (f: Form, k: TwiceKey) => addSure(f, onceKey(f, k))
+/** again: only one reading so far. apart: the two do not agree. */
+export function twiceProblem(f: Form, k: TwiceKey): 'again' | 'apart' | null {
+  const [a, b] = takes(f, k).map(num)
+  if (a === null) return null
+  if (b === null) return isSure(f, onceKey(f, k)) ? null : 'again'
+  return Math.abs(a - b) > TWICE_OFF[k] ? 'apart' : null
 }
 
 export type FieldStatus = { kind: 'invalid' } | { kind: 'empty' } | { kind: 'range'; min: number; max: number } | { kind: 'ok' }
@@ -263,7 +302,7 @@ export const wantsBars = (f: Form): boolean => f.bars ?? BAR_FIELDS.some((k) => 
 export function barProblem(k: CurKey, s: string): 'empty' | 'invalid' | null {
   const n = num(s)
   if (n === null) return s.trim() === '' ? 'empty' : 'invalid'
-  return within(n, PART_LIMITS[k as 'stemLength' | 'stemAngle' | 'spacers']) ? null : 'invalid'
+  return within(n, PART_LIMITS[k as 'stemLength' | 'stemAngle' | 'spacers' | 'saddleBack' | 'ball']) ? null : 'invalid'
 }
 
 /** A part typed by hand that no bike has: said beside the box, and left out of the sums. */
@@ -284,10 +323,12 @@ export const sureKey = (f: Form) => `saddle|${f.cur.saddleHeight}|${f.v.inseam}`
 /** Nothing typed about the saddle, or something to work with. */
 export const saddleOk = (f: Form): boolean => { const p = saddleProblem(f); return p === null || p.sure }
 
+/** Clipped in or not, and with what size of shoe. */
+export const feetReady = (f: Form): boolean => f.clip === false || (f.clip === true && f.shoe !== undefined && barProblem('ball', f.cur.ball ?? '') !== 'invalid')
 /** The bike is known: picked with its size, or its geometry typed in. */
 export const frameReady = (f: Form): boolean => complete(f, FRAME_FIELDS)
 /** The set-up step is done: all three bar numbers are in when the bars are to be checked. */
-export const bikeReady = (f: Form): boolean => ownerInput(f) !== null && saddleOk(f) && (!wantsBars(f) || (extrasOk(f) && BAR_FIELDS.every((k) => barProblem(k, f.cur[k] ?? '') === null)))
+export const bikeReady = (f: Form): boolean => ownerInput(f) !== null && saddleOk(f) && barProblem('saddleBack', f.cur.saddleBack ?? '') !== 'invalid' && (!wantsBars(f) || (extrasOk(f) && BAR_FIELDS.every((k) => barProblem(k, f.cur[k] ?? '') === null)))
 
 /**
  * Saddle height only needs the inseam, so someone who sets just the saddle is not asked for the frame,
@@ -313,7 +354,7 @@ export function toInput(f: Form): FitInput | null {
   const bar = (k: CurKey) => (wantsBars(f) ? c(k) : undefined)
   const current = {
     saddleHeight: c('saddleHeight'), stemLength: bar('stemLength'), stemAngle: bar('stemAngle'),
-    spacers: bar('spacers'), saddleTilt: c('saddleTilt'), hoodTurn: bar('hoodTurn'),
+    spacers: bar('spacers'), saddleTilt: c('saddleTilt'), saddleBack: ownsBike(f) === false ? undefined : c('saddleBack'), hoodTurn: bar('hoodTurn'),
     barReach: ownsBike(f) === false ? undefined : partNum('barReach', f.cur.barReach),
     // older saved forms kept the crank with the optional set-up
     // parts on the bike only count when it is the rider's own bike
@@ -321,12 +362,13 @@ export function toInput(f: Form): FitInput | null {
     seatpostSetback: ownsBike(f) === false ? undefined : num(f.post ?? '') ?? undefined,
     saddleLength: ownsBike(f) === false || !f.saddle ? undefined : SADDLE_LENGTHS[f.saddle],
   }
-  const any = Object.values(current).some((x) => x !== undefined)
+  const feet = ownsBike(f) !== false && f.clip ? { clip: true, shoe: num(f.shoe ?? '') ?? undefined, ball: barProblem('ball', f.cur.ball ?? '') === null ? c('ball') : undefined } : {}
+  const any = Object.values({ ...current, ...feet }).some((x) => x !== undefined)
   return {
     body,
     goal: f.goal,
     frame: { stack, reach, hta, sta },
-    current: any ? current : undefined,
+    current: any ? { ...current, ...feet } : undefined,
     adapt: adaptFrom(f.adapt ?? EMPTY_ADAPT),
     handsTarget: refHands(f) ?? undefined,
   }

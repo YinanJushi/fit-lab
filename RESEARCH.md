@@ -19,6 +19,7 @@ The big picture first. The 2024 systematic review by Husband et al. screened 16,
 | Stem, angle, spacers | `cockpit.ts` | S | Search all stock combinations for the hand position closest to the target | No formula exists. Online calculators use frame stack/reach plus a target position, with coefficients that disagree ([overview](https://www.theproscloset.com/blogs/news/whats-the-best-bike-fit-calculator)) |
 | Bar width | `recommendBarWidth` | B | ≈ acromion-to-acromion width, 20 mm steps; aero one size narrower | [Competitive Cyclist](https://www.competitivecyclist.com/bulletin/how-to-choose-and-set-handlebar-width-and-hood-angle-comfort-and-control-checklist); Phil Burt ([Cycling Weekly](https://www.cyclingweekly.com/products/tech-question-were-used-to-racers-on-narrow-bars-but-are-they-more-comfortable-too)) |
 | Crank length | `CRANK_INSEAM_RATIO` | A, disputed | 0.20 × inseam, nearest stock size | Martin & Spirduso 2001 (~20 % of leg length for maximal power); Husband et al. 2024: no clear recommendation |
+| Cleat fore and aft | `cleatBand` | B | Base joint of the big toe 7–16 mm ahead of the pedal axle, by shoe size | One fitter's table; see "Cleats" below. Husband et al. 2024: no clear recommendation |
 | Leg length difference | notes only | B | No number: move the cleat first, shim only a confirmed structural difference | [BikeRadar](https://bikeradar.com/advice/fitness-and-training/how-to-deal-with-different-length-legs); fitter practice. No published shim formula |
 | Upright options (back, grip, joint limits) | `ADAPT_*` | B | Torso ≥ 50° (comfort range), shoulder 80° (low end of range) | Same sources as the profiles |
 | Hand on the hoods | `HOOD_FORWARD`, `HOOD_UP` | S | 25 mm ahead of and 30 mm above the bar's reach point | Riders on the hoods sit about an inch ahead of the bar ([Bike Forums](https://www.bikeforums.net/23258528-post29.html)); hood placement alone moves reach ~20 mm ([road.cc](https://road.cc/content/feature/why-your-bike-doesnt-fit-312971)). Checked against the 100–110 mm stems makers fit to size 56 / M for 175–180 cm riders. Before this offset the solver asked for a 140 mm stem on that bike (bug found in an outside review, Dec 2026) |
@@ -129,9 +130,40 @@ The set-up a rider already rides is the starting point; the body model only says
 | Saddle: keep or change | Keep when the current height is within the result's saddle range (see the table above). Outside, the first step is at most 5 mm towards the range (`SADDLE_STEP`) | A (formulas) / B (5 mm steps, common fitter advice) |
 | Cockpit: keep or change | The fit is re-run with inseam ±10 mm, torso and arm ±20 mm and flexibility ±1 (`MEASURE_ERROR`); the hands' spread over those runs is the range (about 27 × 57 mm for a 175 cm endurance rider). Keep when the current hands are within it plus 5 mm of solver grid noise (`BAND_TOLERANCE`). Outside, the change that brings the hands into the range with the least work: moving spacers and flipping the stem are free, another length or angle means a new stem. Never a ±17° stem, a 60 or 140 mm one or 40 mm of spacers unless already fitted; when the model's own answer needs parts at their limits, only the free changes are offered | S |
 | Ordinary parts fall short | More than half way there: offered, and the rider is told it stops short. Less: keep, and adjust by feel, since the model or the frame is more likely off than the set-up | S |
-| One step for what hurts (`nextStep`) | The first fix of each symptom in `symptoms.ts`, with numbers from the current set-up. Saddle before bars (saddle height is the only item with research consensus). Knee front: saddle +5 mm; knee back or rocking hips: −5 mm; both: no saddle change. When the saddle is already past the range that way, it is not moved further: front knee gets the saddle 5 mm back, back of the knee 5 mm forward (the next fix in `symptoms.ts`). Low back: a negative stem is flipped first if that lifts the bar no more than 30 mm (`MAX_BAR_RISE`, S), else 10 mm of spacers moved from above the stem; neck and shoulders: stem 10 mm shorter. A step that would change nothing (stem already 60 mm, 40 mm of spacers) is never offered, and what is listed under it (`restOf`) leaves out that step and any move that pushes the saddle further out of its range. "Done" writes the new figure into the rider's set-up. How far the bar moves is the same stem geometry as everywhere else | B (rules) / geometry |
+| One step for what hurts (`nextStep`) | The first fix of each symptom in `symptoms.ts`, with numbers from the current set-up. Saddle before bars (saddle height is the only item with research consensus). Knee front: saddle +5 mm; knee back or rocking hips: −5 mm; both: no saddle change. When the saddle is already past the range that way, it is not moved further: front knee gets the saddle 5 mm back, back of the knee 5 mm forward (the next fix in `symptoms.ts`). Low back: a negative stem is flipped first if that lifts the bar no more than 30 mm (`MAX_BAR_RISE`, S), else 10 mm of spacers moved from above the stem; neck and shoulders: stem 10 mm shorter. A step that would change nothing (stem already 60 mm, 40 mm of spacers) is never offered. How far the bar moves is the same stem geometry as everywhere else | B (rules) / geometry |
 
-Symptoms outrank the range: a rider in pain gets the symptom step even when the range says keep.
+| Saddle fore and aft (`foreCheck`) | Nose behind the BB, measured with a plumb line. Range: from the lower to the higher of the two measured groups used for the saddle position (see `startSta`), plus one SD (2.3 % of saddle height) on both sides; about 29–93 mm for a 175 cm rider. Outside: to the nearest edge, 5 mm at a time; more than the rails' 15 mm gets a note about the seatpost. Raising the saddle on a leaning post also moves it back by the raise × cos(seat angle), which is counted | A (both groups, the SD) / S (one range from both) / geometry |
+
+After riding, symptoms outrank the range: a rider in pain gets the symptom step even when the range says keep.
+
+### First the whole list, then what the rider feels (`tune.ts`, `relief.ts`)
+
+Every owner gets the same list by the formulas, in this order: cleats, saddle height, saddle fore and aft, saddle angle, bars, hoods. Cleats are first because moving them changes how far the leg has to reach. Nobody is asked about pain before riding.
+
+| After two or three rides | What comes next | Grade |
+|---|---|---|
+| It rides fine | The next part on the list. With nothing left the bike stays as it is | S |
+| Something hurts | One change: the first fix in `symptoms.ts` for the first symptom. A fix that would push the saddle further out of its range is passed over. A saddle already out of its range in the direction of the fix is brought to the edge, in moves of 5 mm. Pains that pull the saddle both ways: the saddle stays, anything else is done first | B (fixes) / S (order, one at a time) |
+
+After a change made for a pain the rider says how that went. Better: that symptom is done with, and the rest of the list follows, without the parts already seen to. No change: the next fix, from the set-up as it is now. Worse: the change is put back first, then the next fix. All fixes tried: a bike fitter, or a doctor. This is trial and error as fitters do it (grade **S** as a rule); no study tests such a loop.
+
+### Cleats (`cleat.ts`)
+
+For riders who clip in: how far the joint at the base of the big toe (first metatarsophalangeal) sits ahead of the pedal's axle, crank forward and level, shoe level.
+
+| EU size | 36–38 | 39–41 | 42–43 | 44–45 | 46–47 | 48–50 |
+|---|---|---|---|---|---|---|
+| mm ahead | 7–9 | 8–10 | 9–11 | 10–12 | 11–14 | 12–16 |
+
+- Grade **B**, and weak for a B: one experienced fitter's table, given as a starting point for road riders ([Hogg 2014](https://bicyclingaustralia.com.au/news/sitting-pretty-diy-bike-fit-part-3-cleat-position/)). He gives heel-droppers 2–3 mm more and toe-pointers less; the app does not ask about that.
+- Studies do not back one position. Twelve competitive cyclists with the cleat at the joint, 15 mm ahead and 15 mm behind: no difference in physiology, forces, muscle activity or sprint, only in joint angles ([Chartogne et al. 2023](https://doi.org/10.1080/14763141.2022.2034927)). A cleat under the arch brought no substantial advantage ([Paton 2009](https://doi.org/10.1123/ijspp.4.4.517)). Husband et al. 2024: no clear recommendation. So the page calls it a range, and comfort decides.
+- The size alone is not enough: feet of one size have the joint in different places, so the rider feels for it and marks the shoe. Size unknown: 7–16 mm, the whole table (S).
+- Sideways position and rotation do not follow from the size: by feel.
+- Saddle after the cleats: at the bottom of the stroke the foot moves along its own sole, so each 10 mm back takes 2.8 mm (foot level) to 5.9 mm (toe 20° down) off the reach of the leg at a 73.5° seat angle. The app uses 0.44 (`SADDLE_PER_CLEAT`), only for a saddle that was in its range, only within it and 5 mm at most, and leaves out less than 3 mm. Geometry; the middle and the 3 mm are S.
+
+### Measuring twice
+
+Inseam and saddle height are read twice, since the formulas multiply an inseam error by 0.88: 10 mm there is 9 mm of saddle. Readings within 10 mm (inseam, the error already in `MEASURE_ERROR`) or 5 mm (saddle, one step) are averaged; further apart, the rider measures again. One reading can be kept on purpose, and a figure from the camera has its own check. Grade **S** for both limits.
 
 The page lists every change once, worked out from the set-up as it was found, at most one line per part. The 5 mm step (table above) only says how to stage the saddle: the whole amount is one line, done in several moves.
 

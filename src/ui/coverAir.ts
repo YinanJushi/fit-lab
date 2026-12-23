@@ -89,11 +89,11 @@ export function grains(rider: Rider, N: number) {
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.BufferAttribute(home, 3))
   g.setAttribute('seed', new THREE.BufferAttribute(seed, 4))
-  const u = { t: { value: 0 }, size: { value: 1 }, came: { value: 20 }, left: { value: 20 }, still: { value: 0 }, mouse: { value: new THREE.Vector3() }, ...wordsUniforms() }
+  const u = { t: { value: 0 }, size: { value: 1 }, came: { value: 20 }, left: { value: 20 }, still: { value: 0 }, ...wordsUniforms() }
   const mat = new THREE.ShaderMaterial({
     uniforms: u,
     vertexShader: `
-      attribute vec4 seed; uniform float t, size, came, left, still; uniform vec3 mouse; varying vec3 c; varying float keep;
+      attribute vec4 seed; uniform float t, size, came, left, still; varying vec3 c; varying float keep;
       void main(){
         vec3 h = position;
         // each grain lands as the front of the wind passes its place
@@ -105,8 +105,6 @@ export function grains(rider: Rider, N: number) {
         float g = clamp((h.x - left) / (4.0 + seed.y * 3.0), 0.0, 1.0);
         p.x -= g * g * (11.0 + seed.x * 8.0) + g * 0.6;
         p.y += sin(g * 5.0 + seed.z * 6.28) * g * 1.3 + g * (seed.w - 0.3) * 1.6; p.z += (seed.y - 0.5) * g * 5.0;
-        vec2 m = p.xy - mouse.xy; float q = exp(-dot(m, m) / 0.55) * mouse.z;
-        p.xy += normalize(m + 1e-4) * q * (0.5 + seed.x * 0.7); p.x -= q * 0.4; p.z += q * (seed.y * 2.4 - 0.6);
         float dust = 0.0;
         if (seed.w > 0.86 && still < 0.5 && k >= 1.0 && g <= 0.0) {
           float f = fract(t * (0.3 + seed.x * 0.3) + seed.z); dust = f * smoothstep(0.0, 5.0, h.x - came);
@@ -114,7 +112,7 @@ export function grains(rider: Rider, N: number) {
         }
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        float loose = max(max(1.0 - k, g), max(q, dust));
+        float loose = max(max(1.0 - k, g), dust);
         gl_PointSize = min(size * (0.8 + seed.x * 0.5) * mix(0.62, 1.4, loose) * (1.0 - dust * 0.75) * ${DIST.toFixed(1)} / max(0.4, -mv.z), size * 7.0);
         if (k <= 0.0 || g >= 1.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         keep = 1.0 - k;

@@ -4,14 +4,15 @@ import side from '../assets/bike-side.webp'
 
 const AT = { bb: [791, 842], seat: [589, 160], nose: [702, 160], stem: [1208, 236], bar: [1256, 218], spacer: [1166, 268] }
 
-export type Mark = 'saddleHeight' | 'saddleSetback' | 'stemLength' | 'stemAngle' | 'spacers' | 'barStack' | 'barReach'
+export type Mark = 'saddleHeight' | 'saddleSetback' | 'stemLength' | 'stemAngle' | 'spacers' | 'barStack' | 'barReach' | 'saddleBack'
 
 const { bb, seat, nose, bar } = AT
 /** `ext` = thin lines from the part to the mark. `near`: the picture moves in on the stem. */
+const BACK = { d: `M${nose[0]} 90H${bb[0]}M${nose[0]} 64v52M${bb[0]} 64v52`, ext: `M${nose[0]} 116V${nose[1] - 6}M${bb[0]} 116V${bb[1]}` }
 // eslint-disable-next-line react-refresh/only-export-components
 export const MARKS: Record<Mark, { d: string; ext?: string; near?: boolean }> = {
   saddleHeight: { d: `M${bb}L${seat}M${bb[0] - 36} ${bb[1]}h72M${seat[0] - 60} ${seat[1]}h120` },
-  saddleSetback: { d: `M${nose[0]} 90H${bb[0]}M${nose[0]} 64v52M${bb[0]} 64v52`, ext: `M${nose[0]} 116V${nose[1] - 6}M${bb[0]} 116V${bb[1]}` },
+  saddleSetback: BACK, saddleBack: BACK,
   stemLength: { d: 'M1139 190L1235 158M1133 173l12 34M1229 141l12 34', ext: `M1147 212L1158 244M1243 180L${bar[0] - 2} ${bar[1] - 6}`, near: true },
   stemAngle: { d: `M1160 250L1122 122M1160 250L${bar}M1137 172A81 81 0 0 1 1237 224`, near: true },
   spacers: { d: 'M1112 254L1121 288M1096 259l32 -9M1105 293l32 -9', near: true },

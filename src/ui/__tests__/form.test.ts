@@ -41,7 +41,7 @@ describe('example data', () => {
     expect(result.customBikes).toEqual(f.customBikes)
     expect(result.bike).toEqual(EMPTY_FORM.bike)
     expect(toInput(result)?.adapt).toBeUndefined()
-    expect(toInput(result)?.current).toBeUndefined()
+    expect(toInput(result)?.current?.saddleHeight).toBeUndefined()
     expect(result.step).toBe(1)
   })
 })

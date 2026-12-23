@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { adviceFor, conflicting, SOURCE_URL, SYMPTOMS } from '../symptoms'
+import { conflicting, SOURCE_URL, SYMPTOMS } from '../symptoms'
+
+const first = (s: string) => SYMPTOMS.find((r) => r.symptom === s)!.fixes[0]
 
 describe('post-ride feedback', () => {
   it('front knee pain points to a higher saddle first', () => {
-    expect(adviceFor(['knee_front'])[0].fixes[0]).toBe('saddle_up')
+    expect(first('knee_front')).toBe('saddle_up')
   })
   it('rear knee pain and hip rocking point to a lower saddle', () => {
-    expect(adviceFor(['knee_back'])[0].fixes[0]).toBe('saddle_down')
-    expect(adviceFor(['hip_rock'])[0].fixes[0]).toBe('saddle_down_rock')
+    expect(first('knee_back')).toBe('saddle_down')
+    expect(first('hip_rock')).toBe('saddle_down_rock')
   })
   it('every rule cites a source that has a link', () => {
     for (const r of SYMPTOMS) {

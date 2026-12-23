@@ -2,11 +2,12 @@
 // actually ridden, so it is the starting point: the body model only says whether it is clearly off.
 // "Clearly" means outside what the model gives across ordinary measuring error (MEASURE_ERROR and
 // one flexibility step); inside that band the honest advice is to keep what they have.
-import { FORMULA_AGREE, LEMOND_FACTOR, MAX_BAR_RISE, SADDLE_STEP, SPACER_MAX, SPACER_STACKS, STEM_ANGLES, STEM_LENGTHS, STEM_MAX, STEM_MIN, DEFAULT_BAR_REACH } from './constants'
+import { FORMULA_AGREE, LEMOND_FACTOR, NOSE_SETBACK_SD, REFERENCE_CRANK, SADDLE_LENGTHS, MAX_BAR_RISE, SADDLE_STEP, SPACER_MAX, SPACER_STACKS, STEM_ANGLES, STEM_LENGTHS, STEM_MAX, STEM_MIN, DEFAULT_BAR_REACH } from './constants'
 import { handPosition, stemClampPoint } from './cockpit'
 import { computeFit } from './fit'
+import { measuredSetbacks, saddleHeight } from './saddle'
 import { MEASURE_ERROR } from './sizes'
-import { conflicting, type Symptom, type SymptomRule } from './symptoms'
+import { conflicting, type Symptom } from './symptoms'
 import type { BodyData, CockpitParams, FitInput, FitResult, Point } from './types'
 
 /** Below this the solver's 10 mm stem / 5 mm spacer grid cannot tell positions apart. S */
@@ -78,6 +79,29 @@ export function saddleCheck(input: FitInput): SaddleCheck | null {
     off,
     step: off === 0 ? 0 : -Math.sign(off) * Math.min(SADDLE_STEP, Math.abs(off)),
   }
+}
+
+export interface ForeCheck {
+  /** nose behind the crank's centre, mm; undefined = not measured */
+  now?: number
+  band: Range
+  keep: boolean
+  /** signed mm outside the band (+ = too far back) */
+  off: number
+}
+
+/**
+ * Saddle fore and aft: from one measured group of riders to the other (A, see measuredSetbacks), and one SD
+ * of how much riders of one build differ on both sides (NOSE_SETBACK_SD). Taking both as one range is S.
+ */
+export function foreCheck(input: FitInput): ForeCheck {
+  const c = input.current, crank = c?.crankLength ?? REFERENCE_CRANK, h = saddleHeight(input.body.inseam, c?.crankLength)
+  const half = (c?.saddleLength ?? SADDLE_LENGTHS.regular) / 2, sd = NOSE_SETBACK_SD * h
+  const s = measuredSetbacks(input.body, h, crank).map((x) => x - half)
+  const band: Range = [Math.round(Math.min(...s) - sd), Math.round(Math.max(...s) + sd)]
+  const now = c?.saddleBack
+  const off = now === undefined ? 0 : Math.round(outside(now, band))
+  return { now, band, keep: now !== undefined && off === 0, off }
 }
 
 /** Current cockpit as given, or null when stem, angle or spacers is missing. */
@@ -159,18 +183,6 @@ function barMove(input: FitInput, from: CockpitParams, to: CockpitParams): Point
  * Rules are the first fix of each symptom in symptoms.ts (grade B); the effect on the bar is geometry.
  * Null when no ticked symptom has a numbered first step (cleats, saddle shape, gloves …).
  */
-/** What is left to try for a symptom once `step` is shown: neither the step again, nor the move that would push the saddle further out of its range. */
-export function restOf(rule: SymptomRule, step: NextStep | null, input?: FitInput): string[] {
-  const off = input ? saddleCheck(input)?.off ?? 0 : 0
-  const bad = off > 0 ? ['saddle_up'] : off < 0 ? ['saddle_down', 'saddle_down_rock'] : []
-  const said: Partial<Record<StepKind, string[]>> = {
-    saddle_up: ['saddle_up'], saddle_down: ['saddle_down', 'saddle_down_rock'], saddle_back: ['saddle_back'], saddle_fwd: ['saddle_forward'],
-    flip_stem: ['bars_higher'], spacers_up: ['bars_higher'], stem_shorter: ['reach_shorter'],
-  }
-  const done = step?.symptom === rule.symptom ? said[step.kind] ?? [] : []
-  return rule.fixes.filter((f) => !bad.includes(f) && !done.includes(f))
-}
-
 export function nextStep(picked: Symptom[], input: FitInput): NextStep | null {
   if (conflicting(picked)) return { symptom: 'knee_front', kind: 'conflict' }
   const symptom = ORDER.find((s) => picked.includes(s))

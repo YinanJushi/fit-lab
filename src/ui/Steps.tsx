@@ -1,6 +1,7 @@
 // The screens before the result: welcome, two measurements, how you ride, your bike.
 import { useState, type ReactNode } from 'react'
 import { analyticsOn } from '../analytics'
+import { CLEAT_TABLE } from '../engine/cleat'
 import { PART_LIMITS, unitFix } from '../engine/limits'
 import type { Flexibility, Goal } from '../engine/types'
 import { useT, type Key } from '../i18n'
@@ -8,7 +9,7 @@ import { AdaptPanel } from './Extras'
 import { BikeMeasure, MARKS, type Mark } from './BikeSide'
 import { BikePicker, PartsNow } from './BikePicker'
 import {
-  BAR_FIELDS, HOOD_PICKS, BODY_OPTIONAL, BODY_REQUIRED, RANGES, addSure, barProblem, bodyDoubt, bodyKey, fieldHow, fieldLabel, num, saddleProblem, status, sureKey, wantsBars, type CurKey, type FieldKey, type Form,
+  BAR_FIELDS, HOOD_PICKS, BODY_OPTIONAL, BODY_REQUIRED, RANGES, addSure, barProblem, bodyDoubt, bodyKey, fieldHow, fieldLabel, num, putTake, saddleProblem, status, sureKey, sureOnce, takes, twiceProblem, wantsBars, type CurKey, type FieldKey, type Form, type TwiceKey,
 } from './form'
 import { useHistory } from './history'
 import { hoodWord, tiltWord } from './TuneScreen'
@@ -17,10 +18,12 @@ import { bodyNum, LenInput, useUnits } from './units'
 
 type Set = (p: Partial<Form>) => void
 
-export function Home({ form, set, onOwn, onBuy, onPhoto, onTransfer, onSaves, onLast }: {
+export function Home({ form, set, onOwn, onBuy, onPhoto, onTransfer, onSaves, onLast, onCheck }: {
   form: Form; set: Set; onOwn: () => void; onBuy: () => void; onPhoto: () => void; onTransfer: () => void; onSaves: () => void
   /** the answers for a result are still here */
   onLast?: () => void
+  /** a change is waiting for the rider's word on how it rides */
+  onCheck?: () => void
 }) {
   const t = useT()
   const { list } = useHistory()
@@ -41,9 +44,11 @@ export function Home({ form, set, onOwn, onBuy, onPhoto, onTransfer, onSaves, on
       </div>
       <div className="photo" data-art><RiderHero /></div>
       <div className="cta">
-        <button className="primary" onClick={onOwn}>{t('s.home.own')}</button>
-        <button className="secondary" onClick={onBuy}>{t('s.home.buy')}</button>
+        {onCheck && <button className="primary" onClick={onCheck}>{t('s.home.check')}</button>}
+        <button className={onCheck ? 'secondary' : 'primary'} onClick={onOwn}>{t('s.home.own')}</button>
+        {!onCheck && <button className="secondary" onClick={onBuy}>{t('s.home.buy')}</button>}
         <div className="links">
+          {onCheck && <button className="link" onClick={onBuy}>{t('s.home.buy')}</button>}
           {onLast && <button className="link" onClick={onLast}>{t('s.home.last')}</button>}
           {list.length > 0 && <button className="link" onClick={onSaves}>{t('s.home.saves')}</button>}
           <button className="link" onClick={onPhoto}>{t('s.home.photo')}</button>
@@ -58,30 +63,48 @@ export function Home({ form, set, onOwn, onBuy, onPhoto, onTransfer, onSaves, on
   )
 }
 
+/** The second reading of a figure that everything rests on, in the same row as the first. */
+function Again({ k, form, set, err }: { k: TwiceKey; form: Form; set: Set; err: boolean }) {
+  const t = useT()
+  const [a, b] = takes(form, k)
+  if ((num(a) ?? 0) < 300) return null
+  return <LenInput cm={k === 'inseam'} step="any" className="again" value={b} onValue={(v) => set(putTake(form, k, 1, v))} placeholder={t('s.twice')} aria-label={`${t(k === 'inseam' ? 'f.inseam' : 'cur.saddleHeight')}, ${t('s.twice')}`} aria-invalid={err} />
+}
+/** What to say about the two readings; nothing while the second is still being typed. */
+function useTwice(form: Form, k: TwiceKey, tried: boolean) {
+  const t = useT(), u = useUnits()
+  const p = twiceProblem(form, k), [a, b] = takes(form, k).map(num)
+  if (p === 'again') return tried ? t(k === 'inseam' ? 's.twice.inseam' : 's.twice.saddle') : ''
+  if (p !== 'apart' || (!tried && b! < a! * 0.7)) return ''
+  return t('s.twice.apart', { n: k === 'inseam' ? `${bodyNum(u, Math.abs(a! - b!))} ${t(u.units === 'in' ? 'unit.in' : 'unit.cm')}` : u.len(Math.abs(a! - b!)) })
+}
+
 /** One big number. `tried`: Continue was pressed, so an empty required box says so. */
-function BodyField({ k, form, set, onFocus, tried, optional, use }: { k: FieldKey; form: Form; set: Set; onFocus?: () => void; tried: boolean; optional?: boolean; use?: Key }) {
+function BodyField({ k, form, set, onFocus, tried, optional, use, twice }: { /** asked for two readings */ twice?: boolean; k: FieldKey; form: Form; set: Set; onFocus?: () => void; tried: boolean; optional?: boolean; use?: Key }) {
   const t = useT()
   const u = useUnits()
   const unit = t(u.units === 'in' ? 'unit.in' : 'unit.cm')
   const st = status(k, form.v[k])
   const d = bodyDoubt(form, k)
-  const put = (v: string) => set({ v: { ...form.v, [k]: v } })
+  const put = (v: string) => set(twice ? putTake(form, 'inseam', 0, v) : { v: { ...form.v, [k]: v } })
+  const second = useTwice(form, 'inseam', tried)
   const [lo, hi] = RANGES[k]
   const msg = st.kind === 'invalid' ? t('err.positive')
     : st.kind === 'empty' ? (tried && !optional ? t('err.empty', { f: t(fieldLabel(k)) }) : '')
     : d?.kind === 'unit' ? t('s.err.unit', { v: `${bodyNum(u, d.mm)} ${unit}` })
     : d ? t('s.err.odd', { lo: bodyNum(u, d.lo), hi: `${bodyNum(u, d.hi)} ${unit}` })
     : k === 'height' && st.kind === 'range' ? t('err.range', { min: bodyNum(u, lo), max: `${bodyNum(u, hi)} ${unit}` })
-    : ''
+    : twice ? second : ''
   return (
     <div className={`num ${msg ? 'warn' : ''}`}>
       <label>
         <span className="lbl">{t(fieldLabel(k))}</span>
         {k !== 'height' && <small>{t(fieldHow(k))}{use && <><br />{t(use)}</>}</small>}
         <span className="inp">
-          <LenInput cm value={form.v[k]} onValue={put} onFocus={onFocus} step="any" id={`f-${k}`}
+          <LenInput cm value={twice ? takes(form, 'inseam')[0] : form.v[k]} onValue={put} onFocus={onFocus} step="any" id={`f-${k}`}
             placeholder={optional ? t('s.auto') : undefined}
             aria-invalid={msg !== ''} aria-describedby={msg ? `e-${k}` : undefined} />
+          {twice && <Again k="inseam" form={form} set={set} err={msg !== ''} />}
           <i>{unit}</i>
         </span>
       </label>
@@ -90,6 +113,7 @@ function BodyField({ k, form, set, onFocus, tried, optional, use }: { k: FieldKe
           {msg}
           {d?.kind === 'unit' && <> <button type="button" className="link" onClick={() => put(String(d.mm))}>{t('s.err.unit.fix')}</button></>}
           {d?.kind === 'odd' && <> <button type="button" className="link" onClick={() => set(addSure(form, bodyKey(form, k)))}>{t('s.err.sure')}</button></>}
+          {twice && !d && msg === second && twiceProblem(form, 'inseam') === 'again' && <> <button type="button" className="link" onClick={() => set(sureOnce(form, 'inseam'))}>{t('s.twice.once')}</button></>}
         </p>
       )}
     </div>
@@ -101,7 +125,7 @@ export function BodyStep({ form, set, tried, onExample, onMeasure, owner, focus,
   const t = useT()
   const [more, setMore] = useState(() => BODY_OPTIONAL.some((k) => form.v[k] !== ''))
   const field = (k: FieldKey, use?: Key) => (
-    <BodyField key={k} k={k} form={form} set={set} onFocus={() => setFocus(k)} tried={tried} optional={use !== undefined} use={use} />
+    <BodyField key={k} k={k} form={form} set={set} onFocus={() => setFocus(k)} tried={tried} optional={use !== undefined} use={use} twice={owner && k === 'inseam'} />
   )
   return (
     <>
@@ -131,6 +155,46 @@ export function BodyStep({ form, set, tried, onExample, onMeasure, owner, focus,
         <button className="link" onClick={onMeasure}>{t('s.home.photo')}</button>
         {form.v.height === '' && <button className="link" onClick={onExample}>{t('example')}</button>}
       </div>
+    </>
+  )
+}
+
+/** Clipped in or not, what size of shoe, and where the pedal sits under it now. */
+export function FeetStep({ form, set, tried }: { form: Form; set: Set; tried: boolean }) {
+  const t = useT(), u = useUnits()
+  const ball = form.cur.ball ?? '', [lo, hi] = PART_LIMITS.ball
+  const bad = barProblem('ball', ball) === 'invalid' ? t('err.range', { min: u.num(lo), max: u.len(hi) }) : ''
+  return (
+    <>
+      <h2 tabIndex={-1} id="q-clip">{t('s.clip')}</h2>
+      <div className="opts" role="group" aria-labelledby="q-clip">
+        {[true, false].map((c) => (
+          <button key={String(c)} aria-pressed={form.clip === c} onClick={() => set({ clip: c })}>{t(c ? 's.clip.yes' : 's.clip.no')}<small>{t(c ? 's.clip.yes.d' : 's.clip.no.d')}</small></button>
+        ))}
+      </div>
+      {tried && form.clip === undefined && <p className="msg" role="alert">{t('s.pick')}</p>}
+      {form.clip && (
+        <div className="reveal">
+          <p className="q" id="q-shoe">{t('s.shoe')} <small>{t('s.shoe.d')}</small></p>
+          <div className="chips" role="group" aria-labelledby="q-shoe">
+            {[...CLEAT_TABLE.map(({ sizes: [a, b] }) => [String(a), `${a}–${b}`]), ['', t('s.shoe.none')]].map(([v, name]) => (
+              <button key={v} type="button" className={`chip ${form.shoe === v ? 'on' : ''}`} aria-pressed={form.shoe === v} onClick={() => set({ shoe: v })}>{name}</button>
+            ))}
+          </div>
+          {tried && form.shoe === undefined && <p className="msg" role="alert">{t('s.pick')}</p>}
+          <div className={`num ${bad ? 'warn' : ''}`}>
+            <label>
+              <span className="lbl">{t('cur.ball')}</span>
+              <small>{t('cur.ball.how')}</small>
+              <span className="inp">
+                <LenInput value={ball} placeholder={t('s.optional')} onValue={(v) => set({ cur: { ...form.cur, ball: v } })} aria-invalid={bad !== ''} aria-describedby={bad ? 'e-ball' : undefined} />
+                <i>{u.label}</i>
+              </span>
+            </label>
+            {bad && <p className="msg" id="e-ball" role="alert">{bad}</p>}
+          </div>
+        </div>
+      )}
     </>
   )
 }
@@ -195,15 +259,18 @@ export function NowStep({ form, set, tried, focus, setFocus, flat }: { form: For
   const [more] = useState(form.v.torso !== '' || form.v.arm !== '')
   const seat = saddleProblem(form)
   const usual = seat && { lo: u.num(seat.band[0]), hi: u.len(seat.band[1]) }
+  const second = useTwice(form, 'saddleHeight', tried)
   const cur = (k: CurKey & Mark, needed?: boolean): ReactNode => {
-    const bad = needed ? barProblem(k, form.cur[k] ?? '') : null
+    const two = k === 'saddleHeight'
+    const bad = needed || k === 'saddleBack' ? barProblem(k, form.cur[k] ?? '') : null
     const n = num(form.cur[k] ?? ''), cm = k === 'stemLength' && bad === 'invalid' && n !== null ? unitFix(n, PART_LIMITS.stemLength) : null
     const d = cm !== null ? { kind: 'unit' as const, mm: cm } : k === 'saddleHeight' && !seat?.sure ? seat?.doubt : undefined
     // an empty box, or a minus sign still waiting for its number, only complains once Continue was pressed
-    const blank = !bad || (!tried && (bad === 'empty' || k === 'stemAngle')) ? '' : k === 'spacers' && bad === 'empty' ? t('s.bars.zero') : bad === 'empty' ? t('err.empty', { f: t(`cur.${k}` as Key) }) : ''
-    const [lo, hi] = PART_LIMITS[k as 'stemLength' | 'stemAngle' | 'spacers'] ?? [0, 0]
+    const blank = !bad || !needed || (!tried && (bad === 'empty' || k === 'stemAngle')) ? '' : k === 'spacers' && bad === 'empty' ? t('s.bars.zero') : bad === 'empty' ? t('err.empty', { f: t(`cur.${k}` as Key) }) : ''
+    const [lo, hi] = PART_LIMITS[k as 'stemLength' | 'stemAngle' | 'spacers' | 'saddleBack'] ?? [0, 0]
     const limit = bad === 'invalid' && n !== null && (tried || k !== 'stemAngle' || Math.abs(n) >= 45) ? t('err.range', k === 'stemAngle' ? { min: `${lo}°`, max: `${hi}°` } : { min: u.num(lo), max: u.len(hi) }) : ''
-    const msg = d ? (d.kind === 'unit' ? t('s.err.unit', { v: u.len(d.mm) }) : t(d.kind === 'no' ? 's.err.seat' : 's.err.seat.far', usual!)) : limit || blank
+    const msg = d ? (d.kind === 'unit' ? t('s.err.unit', { v: u.len(d.mm) }) : t(d.kind === 'no' ? 's.err.seat' : 's.err.seat.far', usual!)) : limit || blank || (two ? second : '')
+    const put = (v: string) => set(two ? putTake(form, 'saddleHeight', 0, v) : { cur: { ...form.cur, [k]: v } })
     const err = msg ? { 'aria-invalid': true, 'aria-describedby': `e-${k}` } : {}
     return (
       <div className={`num ${msg ? 'warn' : ''}`} key={k} onFocus={() => setFocus(k)}>
@@ -216,16 +283,18 @@ export function NowStep({ form, set, tried, focus, setFocus, flat }: { form: For
               <input type="text" inputMode="text" autoComplete="off" placeholder="-6" value={form.cur[k]} {...err}
                 onChange={(e) => set({ cur: { ...form.cur, [k]: e.target.value.replace(/[−–—]/g, '-').replace(/[^\d.+-]/g, '') } })} />
             ) : (
-              <LenInput value={form.cur[k]} placeholder={needed ? undefined : t('s.optional')} onValue={(v) => set({ cur: { ...form.cur, [k]: v } })} {...err} />
+              <LenInput value={two ? takes(form, 'saddleHeight')[0] : form.cur[k] ?? ''} placeholder={needed ? undefined : t('s.optional')} onValue={put} {...err} />
             )}
+            {two && <Again k="saddleHeight" form={form} set={set} err={msg !== ''} />}
             <i>{k === 'stemAngle' ? '°' : u.label}</i>
           </span>
         </label>
         {msg && (
           <p className="msg" id={`e-${k}`} role="alert">
             {msg}
-            {d?.kind === 'unit' && <> <button type="button" className="link" onClick={() => set({ cur: { ...form.cur, [k]: String(d.mm) } })}>{t('s.err.unit.fix')}</button></>}
+            {d?.kind === 'unit' && <> <button type="button" className="link" onClick={() => put(String(d.mm))}>{t('s.err.unit.fix')}</button></>}
             {d?.kind === 'far' && <> <button type="button" className="link" onClick={() => set(addSure(form, sureKey(form)))}>{t('s.err.sure')}</button></>}
+            {two && !d && msg === second && twiceProblem(form, 'saddleHeight') === 'again' && <> <button type="button" className="link" onClick={() => set(sureOnce(form, 'saddleHeight'))}>{t('s.twice.once')}</button></>}
           </p>
         )}
       </div>
@@ -241,6 +310,7 @@ export function NowStep({ form, set, tried, focus, setFocus, flat }: { form: For
       </div>
       <details className="fold" open={more}>
         <summary>{t('s.fine.more')}<small>{t(bars ? 's.fine.more.d' : 's.fine.more.seat')}</small></summary>
+        {cur('saddleBack')}
         <Dial label={t('s.part.tilt')} how={t('s.tilt.ask')} value={form.cur.saddleTilt ?? ''} onOpen={() => setFocus('saddleTilt')} onPick={(v) => set({ cur: { ...form.cur, saddleTilt: v } })}
           picks={[-3, -1, 0, 1, 2, 4, 6].map((n) => [String(n), tiltWord(t, n)])} />
         {bars && <Dial label={t('s.part.hoods')} how={t('s.hood.ask')} value={form.cur.hoodTurn ?? ''} onOpen={() => setFocus('hoodTurn')} onPick={(v) => set({ cur: { ...form.cur, hoodTurn: v } })}

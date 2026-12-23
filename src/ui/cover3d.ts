@@ -64,15 +64,14 @@ function stage(host: HTMLElement, on: { drawn: () => void; title: () => void; se
   nose.position.set(8, 3, 1)
   const dust = grains(rider, phone ? 46000 : 85000)
   // the photo shows between two fronts: the wind that brought it and the wind that takes it
-  const pu = { t: { value: rider.tex }, came: { value: 20 }, left: { value: 20 }, o: { value: 1 }, mouse: { value: V(0, 0, 0) } }
+  const pu = { t: { value: rider.tex }, came: { value: 20 }, left: { value: 20 }, o: { value: 1 } }
   const photo = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShaderMaterial({
     uniforms: pu, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     vertexShader: 'varying vec2 u; varying vec2 w; void main(){ u = uv; w = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec2 u; varying vec2 w; uniform sampler2D t; uniform float came, left, o; uniform vec3 mouse;
+    fragmentShader: `varying vec2 u; varying vec2 w; uniform sampler2D t; uniform float came, left, o;
       void main(){
         vec4 c = texture2D(t, u);
-        vec2 m = w - mouse.xy; float hole = 1.0 - smoothstep(0.2, 0.75, exp(-dot(m, m) / 0.55) * mouse.z);
-        gl_FragColor = vec4(c.rgb, c.a * smoothstep(0.0, 0.9, w.x - came) * smoothstep(0.0, 0.9, left - w.x) * o * hole);
+        gl_FragColor = vec4(c.rgb, c.a * smoothstep(0.0, 0.9, w.x - came) * smoothstep(0.0, 0.9, left - w.x) * o);
         #include <colorspace_fragment>
       }`,
   }))
@@ -112,7 +111,6 @@ function stage(host: HTMLElement, on: { drawn: () => void; title: () => void; se
 
   let clock = 0, roll = 0, tapped = -99, t = END, away = -1, raf = 0, last = 0, said = 0, dead = false, paused = true
   let held: { x: number; from: number; moved: boolean } | null = null, turn = 0, spun = 0
-  const p = { x: 99, y: 99, on: 0 }
   /** the wind dies down when nobody has touched the page for a while, and comes back at a touch */
   let stirred = 0, breath = 1
   const REST = import.meta.env.DEV && (window as unknown as { rest?: number }).rest || 40000
@@ -143,12 +141,9 @@ function stage(host: HTMLElement, on: { drawn: () => void; title: () => void; se
     pu.came.value = hidden ? 20 : came
     pu.left.value = left
     pu.o.value = 1 - off
-    const rest = again || leaving ? 0 : seg(IN[1], IN[1] + 0.4, t)
     dust.u.t.value = clock * 1.6
     dust.u.came.value = hidden ? 30 : came
     dust.u.left.value = left
-    dust.u.mouse.value.set(p.x, p.y, p.on * rest)
-    pu.mouse.value.copy(dust.u.mouse.value)
 
     // the bike stands on the side of the front where the rider is not
     model.clip.normal.set(leaving ? 1 : -1, 0, 0)
@@ -236,16 +231,13 @@ function stage(host: HTMLElement, on: { drawn: () => void; title: () => void; se
   }
   const go = () => { cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(tick) }
 
-  // ---- a tap sends the rider off and back; a drag looks round; the pointer parts the grains ----
+  // ---- a tap sends the rider off and back; a drag looks round ----
   const mine = (e: Event) => raf !== 0 && away < 0 && !!(e.target as Element | null)?.closest?.('[data-art]')
   const asleep = () => !paused && !dead && breath < 0.02
   const down = (e: PointerEvent) => { stir(); if (mine(e)) held = { x: e.clientX, from: turn, moved: false } }
   const stir = () => { stirred = performance.now(); if (!raf && asleep()) go() }
   const move = (e: PointerEvent) => {
     stir()
-    p.on = e.pointerType === 'mouse' && !held && mine(e) ? 1 : 0
-    p.x = (e.clientX - box.cx) / box.unit
-    p.y = (box.cy - e.clientY) / box.unit
     if (!held) return
     const dx = e.clientX - held.x
     if (Math.abs(dx) > 6) held.moved = true

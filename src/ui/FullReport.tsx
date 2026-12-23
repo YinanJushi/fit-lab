@@ -2,9 +2,11 @@
 // The page and the PDF are the same sheet; the browser's "Save as PDF" prints it.
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Bike } from '../data/bikes'
+import { cleatCheck } from '../engine/cleat'
 import { hoodCheck, tiltCheck } from '../engine/details'
 import { computeFit } from '../engine/fit'
 import { proReport, type ProKey } from '../engine/report'
+import { foreCheck } from '../engine/owner'
 import { evaluateSizes } from '../engine/sizes'
 import { recommendTires, type BikeKind } from '../engine/tires'
 import type { FitInput, FitResult, WarningCode } from '../engine/types'
@@ -17,7 +19,7 @@ import { useHistory } from './history'
 import { planOf } from './plan'
 import { sizeLabel } from './sizeLabel'
 import { hoodWord, tiltWord } from './TuneScreen'
-import { tuneOf } from './tune'
+import { itemsOf, modeOf, noseThen, tuneOf } from './tune'
 import { Sources } from './Sources'
 import { clearAll } from './storage'
 import { useUnits } from './units'
@@ -61,7 +63,19 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   const u = useUnits()
   const { list } = useHistory()
   const r: FitResult = useMemo(() => computeFit(input), [input])
-  const plan = useMemo(() => planOf(input, r, owner), [input, r, owner])
+  /** what is still to do, when the list was made from how the bike feels */
+  const todo = useMemo(() => {
+    if (!owner || modeOf(form) === 'rule') return null
+    const l = tuneOf(form)
+    return itemsOf(form, l).filter((i) => !l.did.includes(i.key))
+  }, [form, owner])
+  const nose = useMemo(() => (owner ? noseThen(form) : null), [form, owner])
+  const plan = useMemo(() => {
+    const seat = todo?.find((i) => i.key === 'saddle'), front = todo?.find((i) => i.key === 'cockpit')
+    // the saddle goes along with the cleats: in range before and after, so the check alone would leave it
+    const follow = owner && !todo ? itemsOf(form, tuneOf(form)).find((i) => i.key === 'saddle' && !tuneOf(form).did.includes('saddle')) : undefined
+    return planOf(input, r, owner, todo ? { saddle: seat?.key === 'saddle' ? seat.to : undefined, bars: front?.key === 'cockpit' ? front.to : undefined } : undefined, nose ?? undefined, follow?.key === 'saddle' && follow.follows ? follow.to : undefined)
+  }, [input, r, owner, todo, nose, form])
   const pro = useMemo(() => proReport(input, plan.fit), [input, plan])
   const tires = recommendTires(kind, input.goal, maxTire)
   const estimated = estimatedFields(form)
@@ -183,13 +197,26 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   // the fine settings: what the rider has, and the range from fitters' guides (engine/details.ts)
   const detail = (k: 'saddleTilt' | 'hoodTurn', name: Key, word: (n: number) => string, check: typeof tiltCheck, range: string): Line => {
     const w = owner ? was(k, input.current?.[k]) : undefined, c = check(w)
+    // it was not put on the list, so it is not to be turned now
+    if (w !== undefined && !c.keep && todo && !did?.did.includes(k === 'saddleTilt' ? 'tilt' : 'hoods') && !todo.some((i) => i.key === (k === 'saddleTilt' ? 'tilt' : 'hoods'))) return { k: t(name), to: word(w), now: word(w), change: t('rep.leave') }
     return { k: t(name), to: w !== undefined && c.keep ? word(w) : range, now: w === undefined ? undefined : word(w), change: w === undefined ? undefined : c.keep ? t('rep.same') : t('rep.turn'), hot: w !== undefined && !c.keep }
+  }
+  const feet = owner ? cleatCheck(input) : null
+  if (feet) {
+    const w = was('ball', input.current?.ball), [lo, hi] = feet.band, band = `${mm(lo)}–${mm(hi)}`
+    const set = cleatCheck({ ...input, current: { ...input.current, ball: w } })!, go = !todo || !!did?.did.includes('cleat')
+    lines.push({ k: t('s.part.cleat'), note: `${t('rep.cleat')}${w === undefined ? '' : ` · ${t('rep.band', { lo: mm(lo), hi: mm(hi) })}`}`, to: w === undefined ? band : mm(go ? w + set.by : w), now: w === undefined ? undefined : mm(w), change: w === undefined ? undefined : go ? diff(set.by) : t('rep.leave'), hot: go && w !== undefined && set.by !== 0 })
+  }
+  if (owner) {
+    const w = was('saddleBack', input.current?.saddleBack), [lo, hi] = foreCheck(input).band, moved = todo ? todo.some((i) => i.key === 'fore') || !!did?.did.includes('fore') : w !== undefined && nose !== null && !foreCheck({ ...input, current: { ...input.current, saddleBack: w } }).keep
+    lines.push({ k: t('s.part.fore'), note: `${t('rep.fore')}${w === undefined ? '' : ` · ${t('rep.band', { lo: mm(lo), hi: mm(hi) })}`}`, to: w === undefined || nose === null ? `${mm(lo)}–${mm(hi)}` : mm(nose), now: w === undefined ? undefined : mm(w), change: w === undefined || nose === null ? undefined : diff(nose - w), hot: moved && w !== undefined })
   }
   lines.push(detail('saddleTilt', 's.part.tilt', (n) => tiltWord(t, n), tiltCheck, t('s.tilt.range')))
   if (!owner || wantsBars(form)) lines.push(detail('hoodTurn', 's.part.hoods', (n) => t(hoodWord(n)), hoodCheck, t('s.hood.straight')))
   const rail = Math.round(r.railWithSuggested ?? r.railOffset)
   const others: Cell[] = [
-    { k: t('r.rail'), note: t('rep.rail'), v: rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'rep.back' : 'rep.fwd', { n: u.num(Math.abs(rail)) }) },
+    // an owner's own figure stands in the table above
+    ...(owner ? [] : [{ k: t('r.rail'), note: t('rep.rail'), v: rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'rep.back' : 'rep.fwd', { n: u.num(Math.abs(rail)) }) }]),
     {
       k: t('r.seatpost'), v: mm(r.seatpostSuggested ?? r.seatpostSetback),
       note: r.seatpostSuggested !== null ? t('rep.swap', { n: u.num(r.seatpostSetback) }) : r.seatpostOwn ? t('rep.yours') : t('rep.post'),
@@ -207,7 +234,8 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   // ---- the fitter's measurements ----
   const given = pro.rows.filter((p) => p.key !== 'saddleAngle' && !(bars.state === 'none' && COCKPIT.includes(p.key)))
   const measures: Cell[] = given.map((p) => {
-    const tag = hideStem && COCKPIT.includes(p.key) ? t('rep.limit') : p.status === 'estimated' ? t('s.est') : ''
+    const own = nose !== null && (p.key === 'saddleSetback' || p.key === 'handlebarReach')
+    const tag = hideStem && COCKPIT.includes(p.key) ? t('rep.limit') : p.status === 'estimated' && !own ? t('s.est') : ''
     const v = p.value === null ? t('rep.feel')
       : Array.isArray(p.value) ? `${mm(p.value[0])} / ${mm(p.value[1])}` : p.unit === 'deg' ? `${p.value}°` : mm(p.value)
     return { id: MARK[p.key], k: t(`pro.${p.key}` as Key), note: termNote(t, `pro.${p.key}.en` as Key), v, tag }
@@ -259,6 +287,7 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
           ))}
         </tbody>
       </table>
+      {todo && <p className="fine">{t('rep.held')}</p>}
       {owner && !bars.now && bars.to && <p className="fine">{t('rep.bars.model')}</p>}
       {warningsEl}
 
