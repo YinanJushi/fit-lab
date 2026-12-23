@@ -60,10 +60,30 @@ h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
 .shop path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .shop .halo { stroke: #0005; stroke-width: 4.4; }
 .shop .was { stroke-dasharray: .5 5; }
+.shop .now.body { stroke-width: 3; }
+.shop .was.body { stroke: #fffc; stroke-dasharray: .5 6; }
+.shop .dots { fill: #fff; stroke: none; }
+.shop .bolt { stroke-width: 3; animation: bolt .9s ease-in-out infinite alternate; }
+@keyframes bolt { to { stroke-width: 7; opacity: .55; } }
 /* how much of the screen stays open above the sheet */
 :root { --open: min(30dvh, 300px); }
 .over { position: relative; z-index: 1; pointer-events: none; overflow: clip; }
 .plain { position: relative; z-index: 1; background: var(--bg); }
+/* the moving cover: behind the page, in front of the workshop */
+.cover3d { position: fixed; inset: 0; z-index: 0; visibility: hidden; pointer-events: none; }
+.cover-live .cover3d { visibility: visible; }
+.cover3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover-live .plain:has(> .home), .cover-live .home { background: none; }
+.cover-live .photo svg { visibility: hidden; }
+.photo { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+/* the words step aside while the parts fly by, and come up when the bike is whole */
+.home h1 > span { transition: opacity .3s, transform .3s var(--ease); }
+.home .head > p { transition: opacity .3s; }
+.opening .home h1 > span, .opening .home .head > p { opacity: 0; transition-duration: .2s; }
+.opening .home h1 > span { transform: translateY(.5em); }
+.blown .home > * { opacity: 0; transform: translateX(-60px); transition: opacity .22s, transform .3s cubic-bezier(.5, 0, .9, .5); }
+.flown .flow > .wrap { animation: rise .75s .62s var(--ease) backwards; }
+@keyframes rise { from { transform: translateY(80vh); } }
 .flow { flex: 1; display: flex; flex-direction: column; }
 .stage { height: var(--open); flex: none; position: relative; }
 .stage > svg { width: 100%; height: 100%; display: block; background: var(--accent); }
@@ -86,7 +106,7 @@ h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
 }
 .flow .bar { flex: none; }
 .flow .body { padding-top: 16px; }
-.ask .foot { padding-top: 10px; }
+.ask .foot { padding-top: 6px; }
 
 /* a picture beside the questions; on a phone the page shows its own, smaller one */
 .duo { flex: 1; display: flex; flex-direction: column; }
@@ -137,6 +157,7 @@ h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 6px; }
 html[lang='en'] .home h1 { font-size: clamp(2.3rem, 11.4vw, 3.2rem); }
 .home h1 span { display: block; }
 .home .head p { font-size: 1.06rem; margin-top: 8px; }
+.home .secondary { background: var(--accent); }
 .photo { flex: 1; min-height: 0; position: relative; }
 .photo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .bak > .home { animation: say .35s var(--ease) backwards; }
@@ -237,6 +258,20 @@ details[open] > summary::after { transform: translateY(4px) rotate(225deg); }
 .say { animation: say .4s .1s var(--ease) backwards; }
 @keyframes say { from { opacity: 0; transform: translateY(8px); } }
 .by { font-size: .75rem; color: var(--muted); }
+.fix .note { margin-top: 10px; }
+.tag { position: absolute; right: 14px; top: calc(20px + env(safe-area-inset-top)); padding: 3px 10px; border-radius: 99px; background: #fff; color: var(--ink); font-size: .8rem; }
+.hands { position: absolute; left: 0; right: 0; top: calc(17px + env(safe-area-inset-top)); margin: 0; padding: 0; list-style: none; display: flex; justify-content: center; gap: 6px; }
+.hands li { padding: 5px 14px; border-radius: 99px; background: #1118; color: #fff; font-weight: 600; font-size: .95rem; transition: background .25s, color .25s, transform .25s var(--ease); }
+.hands li.on { background: #fff; color: var(--ink); transform: scale(1.12); }
+.seg { display: flex; margin: 12px 0 8px; padding: 4px; border-radius: 14px; background: #efefee; max-width: 360px; }
+.seg button { flex: 1; min-height: 44px; border: 0; border-radius: 11px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.seg button[aria-pressed='true'] { background: #fff; box-shadow: 0 1px 4px #0002; }
+.ba { display: flex; align-items: center; gap: 14px; min-height: 44px; font-weight: 600; max-width: 460px; }
+.ba input { flex: 1; min-width: 0; height: 44px; margin: 0; background: none; appearance: none; -webkit-appearance: none; touch-action: pan-y; cursor: grab; }
+.ba input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--v), #dcdcda var(--v)); }
+.ba input::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--v), #dcdcda var(--v)); }
+.ba input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -12px; border-radius: 50%; background: var(--ink); border: 4px solid #fff; box-shadow: 0 1px 6px #0004; }
+.ba input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); border: 4px solid #fff; box-shadow: 0 1px 6px #0004; }
 .fix .body { padding-top: 0; }
 .dial { margin: 18px 0; }
 .dial .lbl { font-weight: 700; }
@@ -399,8 +434,12 @@ td.d { font-weight: 700; }
   .flow { display: grid; grid-template-columns: 56% 1fr; }
   .flow .stage { --open: 100dvh; position: sticky; top: 0; height: 100dvh; }
   .stage .back { left: 24px; top: 24px; }
+  .tag { right: 24px; top: 32px; }
+  .hands { top: 28px; }
   .flow > .wrap { padding: 0 56px; margin: 0; border-radius: 0;  }
   .flow > .wrap { animation: none; }
+  .flown .flow > .wrap { animation: aside .8s .55s var(--ease) backwards; }
+  @keyframes aside { from { transform: translateX(105%); } }
   .flow > .wrap::after { content: none; }
   .flow > .wrap > * { width: 100%; max-width: 540px; }
   .ask > .wrap > .bar { margin-top: 44px; }
@@ -432,7 +471,7 @@ td.d { font-weight: 700; }
   .duo .foot { padding-bottom: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; transition: none !important; }
+  *, *::before, *::after { animation-duration: .01s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
 
 /* ================= the report: one sheet for the screen and for paper ================= */

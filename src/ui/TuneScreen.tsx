@@ -1,5 +1,5 @@
 // The owner's result: first the whole list, then one change at a time in the 3D workshop.
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { cockpitCheck } from '../engine/owner'
 import { SADDLE_STEP } from '../engine/constants'
 import { computeFit } from '../engine/fit'
@@ -10,7 +10,7 @@ import { RiderHero, RiderStage, type StageDir } from './RiderPhoto'
 import { shopLook } from './shopLook'
 import { asFound, doneItem, hoodNow, itemsOf, nextOf, skipItem, tiltNow, tuneOf, undoItem, type TuneItem, type TuneKey } from './tune'
 import { useUnits, type UnitFmt } from './units'
-import { Look } from './World'
+import { compare, Look, usePhase } from './World'
 
 const BackIcon = () => (
   <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M14 4L7 11l7 7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -89,7 +89,7 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onHo
   const next = nextOf(items, tune)
   const r = useMemo(() => computeFit(input), [input])
   const bars = useMemo(() => cockpitCheck(input), [input])
-  const look = useMemo(() => shopLook(form, r.saddleHeight, null, next ? 'whole' : 'side'), [form, r, next])
+  const look = useMemo(() => shopLook(form, r.saddleHeight, null, 'ride', true), [form, r])
   /** false: only the saddle was asked about and the frame is unknown, so there are no other figures */
   const full = useMemo(() => toInput(form) !== null, [form])
   const left = items.filter((i) => !tune.did.includes(i.key) && !tune.skip.includes(i.key)).length
@@ -107,7 +107,7 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onHo
   const more = full ? <button className="link" onClick={onReport}>{t('s.report')}</button> : null
   return (
     <div className="flow fix end">
-      <Stage onBack={onBack}>{flat && <RiderHero />}</Stage><Look look={look} />
+      <Stage onBack={onBack}>{flat ? <RiderHero /> : <small className="tag">{t('s.sketch')}</small>}</Stage><Look look={look} />
       <div className="wrap">
         <div className="body">
           <h2 tabIndex={-1}>{next ? t(tune.did.length ? 's.plan.left' : left === 1 ? 's.plan.one' : 's.plan', { n: left }) : t(tune.did.length ? 's.end' : tune.skip.length ? 's.end.skip' : 's.end.none')}</h2>
@@ -157,6 +157,12 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onHo
   )
 }
 
+/** Undo, move, do up: lights up with the hands in the picture. */
+function Hands() {
+  const t = useT(), p = usePhase()
+  return <ol className="hands" aria-hidden="true">{(['s.hand.1', 's.hand.2', 's.hand.3'] as const).map((k, i) => <li key={k} className={p === i + 1 ? 'on' : undefined}>{t(k)}</li>)}</ol>
+}
+
 /** One part: what, how much, how. Done or not, the way out is back to the list. */
 export function FixScreen({ form, input, at, update, onBack, flat }: { form: Form; input: FitInput; at: TuneKey; update: (f: (form: Form) => Form) => void; onBack: () => void; flat: boolean }) {
   const t = useT()
@@ -166,20 +172,30 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
   // the part stays on screen while the page slides away, whatever its state has become
   const n = Math.max(0, items.findIndex((i) => i.key === at)), item = items[n] as TuneItem | undefined
   const did = tune.did.includes(at)
-  const look = useMemo(() => shopLook(did ? form : asFound(form, tune), computeFit(input).saddleHeight, item ?? null, 'whole'), [form, tune, input, item, did])
+  const [riding, setRiding] = useState(false), [mixed, setMixed] = useState(100)
+  const look = useMemo(() => shopLook(did ? form : asFound(form, tune), computeFit(input).saddleHeight, item ?? null, 'whole', riding), [form, tune, input, item, did, riding])
   if (!item) return null
+  // the saddle's height and the bars change how someone sits; a degree of tilt does not show
+  const shows = !flat && !did && (item.key === 'cockpit' || (item.key === 'saddle' && item.now !== undefined))
   const w = describe(item, form, t, u)
   const act = (f: (form: Form) => Form) => { update(f); onBack() }
   return (
     <div className="flow fix">
       {/* the photo's arrow cannot show a tilt or a turn: those keep the still workshop */}
-      <Stage onBack={onBack}>{flat && (item.key === 'saddle' || item.key === 'cockpit') && <RiderStage part={item.key} dir={w.dir} />}</Stage><Look look={look} />
+      <Stage onBack={onBack}>{flat && (item.key === 'saddle' || item.key === 'cockpit') && <RiderStage part={item.key} dir={w.dir} />}{!flat && (riding ? <small className="tag">{t('s.sketch')}</small> : look.tool && <Hands />)}</Stage><Look look={look} />
       <div className="wrap">
         <div className="body">
           <h2 className="what" tabIndex={-1}>{w.part}{items.length > 1 && <small>{t('s.plan.at', { i: n + 1, n: items.length })}</small>}<span className="big">{w.big}</span></h2>
           {w.lines.map((l) => <p className="fromto" key={l}>{l}</p>)}
           {w.note && <p className="note">{w.note}</p>}
-          <p className="muted">{w.how}</p>
+          {shows && (
+            <div className="seg" role="group">
+              {[false, true].map((r) => <button key={String(r)} aria-pressed={riding === r} onClick={() => { setRiding(r); setMixed(100) }}>{t(r ? 's.see.ride' : 's.see.how')}</button>)}
+            </div>
+          )}
+          {riding && shows
+            ? <label className="ba"><span>{t('s.before')}</span><input type="range" min={0} max={100} value={mixed} aria-label={t('s.ba')} style={{ '--v': `${mixed}%` } as CSSProperties} onChange={(e) => { setMixed(+e.target.value); compare(+e.target.value / 100) }} /><span>{t('s.after')}</span></label>
+            : <p className="muted">{w.how}</p>}
         </div>
         <div className="foot">
           {did

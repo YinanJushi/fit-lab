@@ -23,7 +23,16 @@ describe('what the 3D workshop shows', () => {
   })
   it('shows stem, angle and spacers together', () => {
     const l = shopLook(cur, 715, { key: 'cockpit', now: { stemLength: 110, stemAngle: -6, spacers: 20 }, to: { stemLength: 90, stemAngle: 6, spacers: 10 }, off: { x: 20, y: 0 } }, 'whole')
-    expect(l).toEqual({ view: 'stem', from: { saddle: 715, stem: 110, angle: -6, spacers: 20, ...flat }, to: { saddle: 715, stem: 90, angle: 6, spacers: 10, ...flat } })
+    expect(l).toEqual({ view: 'stem', tool: 'cockpit', from: { saddle: 715, stem: 110, angle: -6, spacers: 20, ...flat }, to: { saddle: 715, stem: 90, angle: 6, spacers: 10, ...flat } })
+  })
+  it('brings the key only when a part moves, and puts the rider on instead when asked', () => {
+    const item = { key: 'saddle', now: 715, to: 720, off: 5, times: 1 } as const
+    expect(shopLook(cur, 720, item, 'whole').tool).toBe('saddle')
+    expect(shopLook(form({}), 702, { key: 'saddle', to: 702, off: 0, times: 1 }, 'whole').tool).toBeUndefined()
+    const l = shopLook(cur, 720, item, 'whole', true)
+    expect(l).toMatchObject({ view: 'ride', from: { saddle: 715 }, to: { saddle: 720 } })
+    expect(l.tool).toBeUndefined()
+    expect(l.rider!.thigh).toBeGreaterThan(350)
   })
   it('looks at the spacers when only they change', () => {
     const now = { stemLength: 110, stemAngle: -6, spacers: 20 }

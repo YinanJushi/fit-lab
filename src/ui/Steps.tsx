@@ -39,7 +39,7 @@ export function Home({ form, set, onOwn, onBuy, onPhoto, onTransfer, onSaves, on
         <h1 tabIndex={-1}><span>{t('s.home.1')}</span> <span>{t('s.home.2')}</span></h1>
         <p>{t('s.home.sub')}</p>
       </div>
-      <div className="photo"><RiderHero /></div>
+      <div className="photo" data-art><RiderHero /></div>
       <div className="cta">
         <button className="primary" onClick={onOwn}>{t('s.home.own')}</button>
         <button className="secondary" onClick={onBuy}>{t('s.home.buy')}</button>

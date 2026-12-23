@@ -1,10 +1,12 @@
 // The 3D workshop that stands behind every step. It is opened once; each screen only says what to
 // look at (<Look>), and the camera travels there. Without 3D a still picture takes its place.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import tall from '../assets/world-tall.webp'
 import wide from '../assets/world-wide.webp'
 import { useT } from '../i18n'
-import type { Shop } from './shop3d'
+import { coverDone } from './Cover'
+import type { Spot } from './cover3d'
+import type { Phase, Shop } from './shop3d'
 import type { ShopLook } from './shopLook'
 
 const engine = () => import('./shop3d')
@@ -13,7 +15,21 @@ const saving = () => (navigator as { connection?: { saveData?: boolean } }).conn
 
 let shop: Shop | null = null
 let latest: ShopLook | null = null
-const show = (look: ShopLook | null) => { latest = look; shop?.show(look) }
+let from: Spot | null = null
+/** The next look is reached from the cover: its bike is on this spot. */
+export const arriveFrom = (s: Spot | null) => { from = s }
+const show = (look: ShopLook | null) => {
+  latest = look
+  shop?.show(look)
+  if (look && from) { shop?.enter(from); from = null }
+}
+
+/** The slider between how the bike was and how it will be. */
+export const compare = (t: number | null) => shop?.compare(t)
+let phase: Phase = 0
+const ears = new Set<() => void>()
+/** What the hands in the picture are doing right now. */
+export const usePhase = () => useSyncExternalStore((f) => { ears.add(f); return () => ears.delete(f) }, () => phase)
 
 /** What the workshop shows while this is on the page. */
 export function Look({ look }: { look: ShopLook }) {
@@ -34,12 +50,15 @@ export function World({ start, on, onFlat }: { start: ShopLook; on: boolean; onF
     let gone = false
     const fail = () => { if (!gone) { setState('flat'); onFlat() } }
     if (saving()) { fail(); return }
-    engine()
-      .then((m) => (gone ? null : m.openShop(host.current!, svg.current!, () => latest ?? start, () => gone, fail)))
+    // while the cover plays, the model is only fetched
+    const m0 = engine()
+    coverDone.then(() => m0)
+      .then((m) => (gone ? null : m.openShop(host.current!, svg.current!, () => latest ?? start, () => gone, fail, (p) => { phase = p; ears.forEach((f) => f()) })))
       .then((s) => {
         if (!s) return
         if (gone) { s.dispose(); return }
         shop = s
+        if (import.meta.env.DEV) (window as unknown as { shop: Shop }).shop = s
         if (!latest) s.show(null)
         setState('ready')
       })

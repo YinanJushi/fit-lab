@@ -19,7 +19,8 @@ import { transferred, transferReady, TransferBike, TransferDrawing, TransferRepo
 import { askLook } from './ui/shopLook'
 import { BackButton, FixScreen, PlanScreen, Stage } from './ui/TuneScreen'
 import { makeUnits, UnitsContext } from './ui/units'
-import { Look, World } from './ui/World'
+import { Cover, leaveCover } from './ui/Cover'
+import { arriveFrom, Look, World } from './ui/World'
 
 const STORAGE_KEY = 'fitlab.v1'
 
@@ -57,6 +58,8 @@ export default function App() {
   const main = useRef<HTMLElement>(null)
   /** 3D cannot run here: still pictures do the job */
   const [flat, setFlat] = useState(false)
+  /** the first question is reached on the wind from the cover: its sheet waits for the camera */
+  const [flown, setFlown] = useState(false)
   const { add } = useHistory()
 
   const bikesReady = useBikesReady()
@@ -106,6 +109,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [show])
   const go = (to: number, toSide: Side = '') => {
+    if (to !== BODY || side) setFlown(false)
     const v = { step: to, side: toSide }
     window.history.pushState({ v, n: depth.current + 1 }, '')
     show(v, depth.current + 1)
@@ -162,7 +166,15 @@ export default function App() {
     })
   /** shopping: drop the picked bike and go back to the list */
   const unpick = () => set({ bike: { ...form.bike, brand: '', model: '', year: undefined, size: '' }, v: { ...form.v, stack: '', reach: '', hta: '', sta: '' } })
-  const start = (own: boolean) => { setForm((f) => setOwns(f, own)); go(BODY) }
+  const start = (own: boolean) => {
+    const on = () => { setForm((f) => setOwns(f, own)); go(BODY) }
+    // the wind takes the cover first; the first question comes up once it is on its way
+    const spot = shown === '0' ? leaveCover() : null
+    arriveFrom(spot)
+    if (!spot) { on(); return }
+    setFlown(true)
+    window.setTimeout(on, 240)
+  }
   const open = (f: Form) => { setForm({ ...f, lang: form.lang, units: form.units }); go(RESULT) }
 
   const next = () => {
@@ -214,7 +226,7 @@ export default function App() {
   const mark = (focus || 'saddleHeight') as Mark
   /** a step in front of the workshop: the open stage, then the sheet with the words */
   const flow = (look: Parameters<typeof askLook>[0], page: ReactNode, kind = '') => (
-    <div className={`flow ${kind}`}><Stage onBack={back} />{page}<Look look={askLook(look, form, focus)} /></div>
+    <div className={`flow ${kind}`}><Stage onBack={back}>{look === 'ride' && !flat && <small className="tag">{t('s.sketch')}</small>}</Stage>{page}<Look look={askLook(look, form, focus)} /></div>
   )
   const step3d = (look: Parameters<typeof askLook>[0], page: ReactNode, label: string) => flow(look,
     <div className="wrap">{bar}
@@ -306,7 +318,8 @@ export default function App() {
     <LangContext.Provider value={t}>
       <UnitsContext.Provider value={units}>
         <World start={askLook('home', form, '')} on={world} onFlat={() => setFlat(true)} />
-        <main className={`screen ${world ? 'over' : 'plain'} ${dir}`} key={shown} ref={main} {...swipe}>{screen()}</main>
+        <Cover on={shown === '0'} />
+        <main className={`screen ${world ? 'over' : 'plain'} ${dir}${flown && shown === '1' ? ' flown' : ''}`} key={shown} ref={main} {...swipe}>{screen()}</main>
       </UnitsContext.Provider>
     </LangContext.Provider>
   )

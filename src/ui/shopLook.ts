@@ -1,12 +1,24 @@
 // What the 3D workshop shows behind each screen: where the camera goes and how the parts stand.
+import { PROFILES } from '../engine/profiles'
 import { saddleHeight } from '../engine/saddle'
+import { TAPE_MEAN } from '../engine/constants'
+import { estimateBody, type EstimatedKey } from '../engine/proportions'
 import { num, type Form } from './form'
+import { riderBody, type RiderBody } from './riderPose'
 import { hoodNow, tiltNow, type TuneItem } from './tune'
 
 /** the parts that can move: lengths in mm, angles in degrees (tilt: nose down, hood: turned in) */
 export interface Rig { saddle: number; stem: number; angle: number; spacers: number; tilt: number; hood: number }
-export type ShopView = 'hero' | 'whole' | 'side' | 'drop' | 'frame' | 'height' | 'seat' | 'tilt' | 'stem' | 'angle' | 'spacers' | 'hoods'
-export interface ShopLook { view: ShopView; from: Rig; to: Rig }
+export type ShopView = 'ride' | 'hero' | 'whole' | 'side' | 'drop' | 'frame' | 'height' | 'seat' | 'tilt' | 'stem' | 'angle' | 'spacers' | 'hoods'
+/** the part whose bolt the key undoes */
+export type ShopTool = TuneItem['key']
+export interface ShopLook {
+  view: ShopView; from: Rig; to: Rig
+  /** someone is riding: their bones, sized for the pictured bike */
+  rider?: RiderBody
+  /** show how the change is made: key, bolt, part */
+  tool?: ShopTool
+}
 
 /** What the pictured bike can show; its frame is one fixed size, the rider's is not. */
 const RANGE: Record<keyof Rig, [number, number]> = { saddle: [660, 815], stem: [70, 140], angle: [-17, 17], spacers: [0, 40], tilt: [-12, 12], hood: [-15, 15] }
@@ -24,13 +36,26 @@ function lookAt(view: ShopView, a: Rig, b: Rig = a): ShopLook {
   return { view, from, to }
 }
 
+/** The rider's bones for the picture; figures not given yet are an average body's. `d`: how far the picture's saddle is moved into range. */
+function riderOf(f: Form, saddle: number, d: number): RiderBody {
+  const ok = (x: number | null, lo: number, hi: number, or: number) => (x !== null && x >= lo && x <= hi ? x : or)
+  const height = ok(num(f.v.height), 1400, 2100, 1750)
+  const inseam = ok(num(f.v.inseam), 600, 1100, Math.round(TAPE_MEAN.inseam * height))
+  const part = (k: EstimatedKey, lo: number, hi: number) => ok(num(f.v[k]), lo, hi, estimateBody(k, height, inseam))
+  return riderBody({ height, inseam, torso: part('torso', 350, 800), arm: part('arm', 450, 950), shoulderWidth: 400, flexibility: 1 }, saddle + d)
+}
+/** The same look with the rider on the bike, pedalling. `saddle`: the height calculated for them. */
+export function ridden(look: ShopLook, f: Form, saddle: number, real: number): ShopLook {
+  return { view: 'ride', from: look.from, to: look.to, rider: riderOf(f, saddle, look.to.saddle - real) }
+}
+
 const now = (f: Form, saddle: number): Rig => ({
   saddle: num(f.cur.saddleHeight) ?? saddle, stem: num(f.cur.stemLength) ?? 100, angle: num(f.cur.stemAngle) ?? -6, spacers: num(f.cur.spacers) ?? 10,
   tilt: tiltNow(f) ?? 0, hood: hoodNow(f) ?? 0,
 })
 
 /** `item` is the change on screen; null when there is none (riding first, or all done). */
-export function shopLook(f: Form, saddle: number, item: TuneItem | null, view: ShopView): ShopLook {
+export function shopLook(f: Form, saddle: number, item: TuneItem | null, view: ShopView, riding = false): ShopLook {
   const from = now(f, saddle)
   const to: Rig = { ...from }
   if (item?.key === 'saddle') { view = item.now === undefined ? 'height' : 'seat'; to.saddle = item.to }
@@ -42,7 +67,9 @@ export function shopLook(f: Form, saddle: number, item: TuneItem | null, view: S
     to.spacers = item.to.spacers
     view = to.stem === from.stem && to.angle === from.angle ? 'spacers' : 'stem'
   }
-  return lookAt(view, from, to)
+  const look = lookAt(view, from, to)
+  if (riding) return ridden(look, f, saddle, to.saddle)
+  return item && KEYS.some((k) => from[k] !== to[k]) ? { ...look, tool: item.key } : look
 }
 
 /** How each position looks, for the picture only: the figures come later, from the engine. */
@@ -60,5 +87,10 @@ export function askLook(step: 'home' | 'body' | 'ride' | 'bike' | 'now' | 'size'
   }
   const rig: Rig = { saddle, tilt: 0, hood: 0, ...(f.goal ? POSE[f.goal] : { stem: 100, angle: -6, spacers: 10 }) }
   if (step === 'ride' && f.goal && f.flex !== null) rig.spacers += (2 - f.flex) * 5
-  return lookAt(step === 'home' ? 'hero' : step === 'body' ? (focus === 'inseam' ? 'height' : 'side') : step === 'ride' ? 'drop' : step === 'bike' ? 'frame' : 'whole', rig)
+  if (step === 'ride') {
+    const look = ridden(lookAt('ride', rig), f, saddle, saddle)
+    if (f.goal) { const [lo, hi] = PROFILES[f.goal].torsoAngle; look.rider!.lean = (lo + hi) / 2 }
+    return look
+  }
+  return lookAt(step === 'home' ? 'hero' : step === 'body' ? (focus === 'inseam' ? 'height' : 'side') : step === 'bike' ? 'frame' : 'whole', rig)
 }
