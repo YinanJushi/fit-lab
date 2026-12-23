@@ -2,17 +2,15 @@
 // clip is found and the medians are used, so no photo has to be timed by hand. Markerless pose
 // detection (MediaPipe) runs in the browser, frame by frame; the video is not uploaded.
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { analyseRide, MIN_CYCLES, type RideAnalysis, type RideFrame } from '../engine/rideVideo'
 import { pickSide, type Lm, type SidePoints } from '../engine/photoCheck'
 import { KNEE_FLEXION_DYNAMIC, VIDEO_ANGLE_MARGIN } from '../engine/constants'
-import type { FitInput } from '../engine/types'
+import type { Goal } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { CheckRow } from './CheckRow'
 import { useHistory, type HistoryEntry } from './history'
 import { RideDetails } from './MyFits'
 import { loadVideoLandmarker } from './pose'
-import { RiderGuide } from './RiderPhoto'
 
 /** Frames analysed per second of video, and how much of the clip is used. */
 const FPS = 25
@@ -20,36 +18,34 @@ const SKIP = 2 // s at the start, while the rider settles
 const SPAN = 16 // s analysed
 const MAX_SIDE = 960 // px: the model works on a frame scaled down to this
 
-type Phase = 'intro' | 'working' | 'done' | 'error'
+type Phase = 'working' | 'done' | 'error'
 
-export default function RideVideo({ input, bikeName, onClose }: { input: FitInput; bikeName: string; onClose: () => void }) {
+export default function RideVideo({ file, goal, heightMm, bikeName }: { file: File; goal: Goal; heightMm: number; bikeName: string }) {
   const t = useT()
   const { list, add } = useHistory()
-  const [phase, setPhase] = useState<Phase>('intro')
+  const [phase, setPhase] = useState<Phase>('working')
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<Key | null>(null)
   const [res, setRes] = useState<RideAnalysis | null>(null)
   const [saved, setSaved] = useState<HistoryEntry | null>(null)
   const view = useRef<HTMLCanvasElement>(null)
-  const cancelled = useRef(false)
-  const heightMm = input.body.height
   // the video before this one, for the change between them
   const prev = list.find((e) => e.kind === 'ride' && e.id !== saved?.id)
 
-  useEffect(() => () => { cancelled.current = true }, [])
+  // a new file mounts this afresh; leaving the page stops the work
+  useEffect(() => {
+    const run = { gone: false }
+    void analyse(run)
+    return () => { run.gone = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file])
 
-  const fail = (k: Key) => {
-    setError(k)
-    setPhase('error')
-  }
-
-  const analyse = async (file?: File) => {
-    if (!file) return
-    cancelled.current = false
-    setSaved(null)
-    setRes(null)
-    setProgress(0)
-    setPhase('working')
+  const analyse = async (run: { gone: boolean }) => {
+    const fail = (k: Key) => {
+      if (run.gone) return
+      setError(k)
+      setPhase('error')
+    }
     const url = URL.createObjectURL(file)
     const video = document.createElement('video')
     video.muted = true
@@ -79,7 +75,7 @@ export default function RideVideo({ input, bikeName, onClose }: { input: FitInpu
       const frames: RideFrame[] = []
       const n = Math.max(1, Math.floor((end - start) * FPS))
       for (let i = 0; i < n; i++) {
-        if (cancelled.current) return
+        if (run.gone) return
         const tSec = start + i / FPS
         await seek(video, tSec)
         g.drawImage(video, 0, 0, c.width, c.height)
@@ -94,13 +90,14 @@ export default function RideVideo({ input, bikeName, onClose }: { input: FitInpu
         })
         if (i % 5 === 0) setProgress(i / n)
       }
-      const r = analyseRide(frames, FPS, input.goal, heightMm)
+      const r = analyseRide(frames, FPS, goal, heightMm)
       if (!r) return fail('rv.err.rhythm')
       // the picture: the stroke closest to the median knee reading, with the joints drawn on
       await seek(video, frames[r.sample].t)
       g.drawImage(video, 0, 0, c.width, c.height)
       const p = frames[r.sample].p
       if (p) drawSide(g, p, c.width)
+      if (run.gone) return
       setRes(r)
       setPhase('done')
       requestAnimationFrame(() => {
@@ -121,82 +118,49 @@ export default function RideVideo({ input, bikeName, onClose }: { input: FitInpu
   const save = () => {
     if (!res) return
     const e = add({
-      kind: 'ride', goal: input.goal, bike: bikeName, checks: res.checks,
+      kind: 'ride', goal, bike: bikeName, checks: res.checks,
       ride: { cycles: res.cycles, cadence: res.cadence, kneeTop: res.kneeTop, ankle: res.ankle, hipClosed: res.hipClosed },
     })
     setSaved(e)
   }
 
-  const close = () => {
-    cancelled.current = true
-    onClose()
-  }
+  return (
+    <div className="cam-body">
+      {phase === 'error' && error && <p className="warning" role="alert">{t(error)}</p>}
 
-  return createPortal(
-    <div className="modal" role="dialog" aria-modal="true" aria-label={t('rv.title')}>
-      <div className="modal-card rv">
-        <header>
-          <h2>{t('rv.title')}</h2>
-          <button className="ghost-btn" onClick={close}>{t('cam.close')}</button>
-        </header>
+      {phase === 'working' && (
+        <>
+          <p className="muted" role="status">{t('rv.working')}</p>
+          <progress max={1} value={progress} aria-label={t('rv.working')} />
+          <p className="muted small">{t('rv.working.d')}</p>
+        </>
+      )}
 
-        {(phase === 'intro' || phase === 'error') && (
-          <div className="cam-body">
-            {phase === 'error' && error && <p className="warning">{t(error)}</p>}
-            <div className="pc-frame"><RiderGuide /></div>
-            <ul className="pc-tips">
-              <li>{t('rv.step1')}</li>
-              <li>{t('rv.step2')}</li>
-              <li>{t('rv.step3')}</li>
-            </ul>
-            <p className="pc-privacy">{t('rv.limits', { m: VIDEO_ANGLE_MARGIN })} {t('rv.privacy')}</p>
-            <label className="primary file-btn">
-              {t('rv.pick')}
-              <input type="file" accept="video/*" hidden onChange={(e) => { void analyse(e.target.files?.[0]); e.target.value = '' }} />
-            </label>
-          </div>
-        )}
-
-        {phase === 'working' && (
-          <div className="cam-body">
-            <p className="muted">{t('rv.working')}</p>
-            <progress max={1} value={progress} aria-label={t('rv.working')} />
-            <p className="muted small">{t('rv.working.d')}</p>
-          </div>
-        )}
-
-        {phase === 'done' && res && (
-          <div className="cam-body">
-            <canvas ref={view} className="cam-shot" aria-label={t('rv.sample')} />
-            <p className="muted small">{t('rv.summary', { n: res.cycles, rpm: res.cadence })}</p>
-            {res.issues.map((i) => <p key={i} className="warning">{t(`rv.issue.${i}` as Key, { n: MIN_CYCLES })}</p>)}
-            {res.blocking ? (
-              <p className="tip">{t('rv.retake')}</p>
-            ) : (
-              <>
-                <div className="tl-checks">{res.checks.map((c) => <CheckRow key={c.key} c={c} />)}</div>
-                <p className="coords-note">{t('rv.kneeBand', { lo: KNEE_FLEXION_DYNAMIC[0], hi: KNEE_FLEXION_DYNAMIC[1], a: Math.round(res.knee.lo), b: Math.round(res.knee.hi) })}</p>
-                <div className="rows">
-                  <div className="row"><span className="k">{t('rv.kneeTop')}</span><span className="v">{Math.round(res.kneeTop)}°</span></div>
-                  <div className="row"><span className="k">{t('rv.ankle')}</span><span className="v">{Math.round(res.ankle)}°</span></div>
-                  <div className="row"><span className="k">{t('rv.hip')}</span><span className="v">{Math.round(res.hipClosed)}°</span></div>
-                </div>
-                <p className="coords-note">{t('rv.refOnly')}</p>
-                {saved?.kind === 'ride' && <RideDetails entry={saved} prev={prev?.kind === 'ride' ? prev : undefined} />}
-              </>
-            )}
-            <div className="actions-inline">
-              {!res.blocking && <button className="primary" onClick={save} disabled={saved !== null}>{saved ? t('hist.saved') : t('rv.save')}</button>}
-              <label className="secondary file-btn">
-                {t('rv.again')}
-                <input type="file" accept="video/*" hidden onChange={(e) => { void analyse(e.target.files?.[0]); e.target.value = '' }} />
-              </label>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
+      {phase === 'done' && res && (
+        <>
+          <canvas ref={view} className="cam-shot" aria-label={t('rv.sample')} />
+          <p className="muted small">{t('rv.summary', { n: res.cycles, rpm: res.cadence })}</p>
+          {res.issues.map((i) => <p key={i} className="warning">{t(`rv.issue.${i}` as Key, { n: MIN_CYCLES })}</p>)}
+          {res.blocking ? (
+            <p className="tip">{t('rv.retake')}</p>
+          ) : (
+            <>
+              <div className="tl-checks">{res.checks.map((c) => <CheckRow key={c.key} c={c} />)}</div>
+              <p className="coords-note">{t('rv.limits', { m: VIDEO_ANGLE_MARGIN })}</p>
+              <p className="coords-note">{t('rv.kneeBand', { lo: KNEE_FLEXION_DYNAMIC[0], hi: KNEE_FLEXION_DYNAMIC[1], a: Math.round(res.knee.lo), b: Math.round(res.knee.hi) })}</p>
+              <div className="rows">
+                <div className="row"><span className="k">{t('rv.kneeTop')}</span><span className="v">{Math.round(res.kneeTop)}°</span></div>
+                <div className="row"><span className="k">{t('rv.ankle')}</span><span className="v">{Math.round(res.ankle)}°</span></div>
+                <div className="row"><span className="k">{t('rv.hip')}</span><span className="v">{Math.round(res.hipClosed)}°</span></div>
+              </div>
+              <p className="coords-note">{t('rv.refOnly')}</p>
+              {saved?.kind === 'ride' && <RideDetails entry={saved} prev={prev?.kind === 'ride' ? prev : undefined} />}
+              <button className="primary" onClick={save} disabled={saved !== null}>{saved ? t('hist.saved') : t('rv.save')}</button>
+            </>
+          )}
+        </>
+      )}
+    </div>
   )
 }
 

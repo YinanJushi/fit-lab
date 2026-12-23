@@ -4,26 +4,24 @@
 // advice is given, and the rider can drag a joint marker onto the right spot. Pose detection runs
 // in the browser; the photo is never uploaded or stored.
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import {
   assessBottom, assessPhoto, bottomAngles, facing, MAX_SPREAD,
   type Check, type PhotoIssue, type SidePoints,
 } from '../engine/photoCheck'
-import type { FitInput, Goal } from '../engine/types'
+import type { Goal } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { CheckRow } from './CheckRow'
 import { useHistory } from './history'
-import { detectCarefully, fileToCanvas, loadLandmarker, type Detection } from './pose'
-import { RiderGuide } from './RiderPhoto'
+import { detectCarefully, fileToCanvas, type Detection } from './pose'
 
-type Phase = 'empty' | 'working' | 'done' | 'error'
+type Phase = 'working' | 'done' | 'error'
 /** Joints the rider can drag; heel and toe are not used with a single photo. */
 const DRAGGABLE = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'] as const
 
-export function PhotoFit({ goal, heightMm, bikeName }: { goal: Goal; heightMm: number; bikeName: string }) {
+export default function PhotoFit({ file, goal, heightMm, bikeName }: { file: File; goal: Goal; heightMm: number; bikeName: string }) {
   const t = useT()
   const { add } = useHistory()
-  const [phase, setPhase] = useState<Phase>('empty')
+  const [phase, setPhase] = useState<Phase>('working')
   const [error, setError] = useState<Key | null>(null)
   const [det, setDet] = useState<Detection | null>(null)
   const [points, setPoints] = useState<SidePoints | null>(null)
@@ -33,35 +31,29 @@ export function PhotoFit({ goal, heightMm, bikeName }: { goal: Goal; heightMm: n
   const view = useRef<HTMLCanvasElement>(null)
   const drag = useRef<(typeof DRAGGABLE)[number] | null>(null)
 
-  // start loading the model while the rider sets up
+  // a new file mounts this afresh, so it is read once
   useEffect(() => {
-    loadLandmarker().catch(() => {})
-  }, [])
-
-  const analyse = async (file?: File) => {
-    if (!file) return
-    setSaved(false)
-    setEdited(false)
-    setError(null)
-    setPhase('working')
-    try {
+    let gone = false
+    const read = async () => {
       const c = document.createElement('canvas')
-      await fileToCanvas(file, c)
-      photo.current = c
-      const d = await detectCarefully(c)
-      if (!d) {
+      try {
+        await fileToCanvas(file, c)
+        const d = await detectCarefully(c)
+        if (gone) return
+        if (!d) { setError('pc.err.joints'); setPhase('error'); return }
+        photo.current = c
+        setDet(d)
+        setPoints(d.points)
+        setPhase('done')
+      } catch {
+        if (gone) return
+        setError('pc.err.load')
         setPhase('error')
-        setError('pc.err.joints')
-        return
       }
-      setDet(d)
-      setPoints(d.points)
-      setPhase('done')
-    } catch {
-      setPhase('error')
-      setError('pc.err.load')
     }
-  }
+    void read()
+    return () => { gone = true }
+  }, [file])
 
   const quality = points && det
     ? assessPhoto(points, { ...det, spread: edited ? 0 : det.spread })
@@ -129,47 +121,28 @@ export function PhotoFit({ goal, heightMm, bikeName }: { goal: Goal; heightMm: n
   }
 
   return (
-    <div className="photo-fit">
-      <div className={`pc-slot ${phase}`}>
-        <div className={`pc-frame ${phase === 'done' ? 'has-photo' : 'in-page'}`}>
-          {phase === 'done' ? (
-            <canvas
-              ref={view} className="pc-canvas"
-              onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-              aria-label={t('pc.drag')}
-            />
-          ) : (
-            <RiderGuide />
-          )}
-          {phase === 'working' && <p className="pc-busy">{t('pc.working')}</p>}
-        </div>
-        {phase === 'done' ? (
-          <p className="muted small">
-            {t('pc.drag')}{' '}
-            {edited && det && (
-              <button className="link-inline" onClick={() => { setPoints(det.points); setEdited(false) }}>{t('pc.reset')}</button>
-            )}
-          </p>
-        ) : (
-          <ul className="pc-tips">
-            <li>{t('pc.tip.1')}</li>
-            <li>{t('pc.tip.2')}</li>
-            <li>{t('pc.tip.3')}</li>
-          </ul>
+    <>
+      <div className="pc-slot">
+        {phase === 'done' && (
+          <>
+            <div className="pc-frame has-photo">
+              <canvas
+                ref={view} className="pc-canvas"
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+                aria-label={t('pc.drag')}
+              />
+            </div>
+            <p className="muted small">
+              {t('pc.drag')}{' '}
+              {edited && det && (
+                <button className="link-inline" onClick={() => { setPoints(det.points); setEdited(false) }}>{t('pc.reset')}</button>
+              )}
+            </p>
+          </>
         )}
-        {phase === 'error' && error && <p className="warning">{t(error)}</p>}
-        <label className={`${phase === 'done' ? 'secondary' : 'primary'} file-btn`}>
-          {phase === 'done' ? t('pc.replace') : t('pc.choose')}
-          <input
-            type="file" accept="image/*" hidden
-            onChange={(e) => {
-              void analyse(e.target.files?.[0])
-              e.target.value = ''
-            }}
-          />
-        </label>
+        {phase === 'working' && <p className="muted" role="status">{t('pc.working')}</p>}
+        {phase === 'error' && error && <p className="warning" role="alert">{t(error)}</p>}
       </div>
-      <p className="pc-privacy">{t('pc.privacy')}</p>
 
       {quality && det && (
         <section className="pc-results" aria-live="polite">
@@ -206,33 +179,7 @@ export function PhotoFit({ goal, heightMm, bikeName }: { goal: Goal; heightMm: n
           )}
         </section>
       )}
-    </div>
-  )
-}
-
-/** The photo check as a dialog on the result page, using the rider's own numbers. */
-export default function PhotoCheck({ input, bikeName, onClose }: {
-  input: FitInput
-  bikeName: string
-  onClose: () => void
-}) {
-  const t = useT()
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
-  return createPortal(
-    <div className="modal" role="dialog" aria-modal="true" aria-label={t('pc.title')}>
-      <div className="modal-card">
-        <header>
-          <h2>{t('pc.title')}</h2>
-          <button className="ghost-btn" onClick={onClose}>{t('cam.close')}</button>
-        </header>
-        <PhotoFit goal={input.goal} heightMm={input.body.height} bikeName={bikeName} />
-      </div>
-    </div>,
-    document.body,
+    </>
   )
 }
 

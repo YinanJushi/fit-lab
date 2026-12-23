@@ -12,8 +12,7 @@ import { FullReport } from './ui/FullReport'
 import { bikeReady, bodyReady, EMPTY_FORM, exampleForm, frameReady, ownerInput, ownsBike, setOwns, syncSavedBike, toInput, toRider, wantsBars, type Form } from './ui/form'
 import { numbersOf, useHistory } from './ui/history'
 import { MyFits } from './ui/MyFits'
-import { QuickPhoto } from './ui/QuickPhoto'
-import { RiderGuide } from './ui/RiderPhoto'
+import { Measure, MeasurePicture, type MeasureWhat } from './ui/Measure'
 import { BikeStep, BodyStep, Home, NowStep, RideStep } from './ui/Steps'
 import { load, save } from './ui/storage'
 import { transferred, transferReady, TransferBike, TransferDrawing, TransferReport, TransferResult } from './ui/Transfer'
@@ -53,6 +52,8 @@ export default function App() {
   const [savedAs, setSavedAs] = useState('')
   /** the number being typed; the picture beside it shows where it is measured */
   const [focus, setFocus] = useState('')
+  /** what the camera page is measuring */
+  const [what, setWhat] = useState<MeasureWhat>('')
   const main = useRef<HTMLElement>(null)
   /** 3D cannot run here: still pictures do the job */
   const [flat, setFlat] = useState(false)
@@ -143,7 +144,7 @@ export default function App() {
   const swipe = {
     onTouchStart: (e: React.TouchEvent) => {
       const p = e.touches[0]
-      const own = (e.target as Element).closest('input, select, canvas, .modal, .chips, table')
+      const own = (e.target as Element).closest('input, select, canvas, .chips, table')
       touch.current = e.touches.length > 1 || own || p.clientX < 28 || step === HOME ? null : { x: p.clientX, y: p.clientY }
     },
     onTouchEnd: (e: React.TouchEvent) => {
@@ -195,6 +196,8 @@ export default function App() {
   /** from the list to one part of it */
   const openPart = (k: TuneKey) => { setForm((f) => ({ ...f, tune: { ...tuneOf(f), at: k } })); go(RESULT, 'fix') }
 
+  const measure = (w: MeasureWhat) => { setWhat(w); go(step, 'photo') }
+
   const steps: (number | Side)[] = side ? ['transfer', 'transfer-bike'] : owns ? (wantsBars(form) ? [BODY, RIDE, BIKE, NOW] : [BODY, NOW]) : [BODY, RIDE]
   const at = steps.indexOf(side || step) + 1
   const bar = (
@@ -226,12 +229,19 @@ export default function App() {
   )
 
   const screen = () => {
-    if (side === 'photo') return duo(<RiderGuide />,
+    if (side === 'photo') return duo(<MeasurePicture what={what} />,
       <div className="wrap">{top(false)}
-        <QuickPhoto
-          height={form.v.height} goal={form.goal}
+        <Measure
+          what={what} onWhat={setWhat} known={step === RESULT} bikeName={step === RESULT ? bikeName : ''}
+          height={form.v.height} goal={form.goal ?? (step === RESULT ? mine?.goal ?? null : null)}
           onHeight={(height) => set({ v: { ...form.v, height } })}
-          onGoal={(goal) => set({ goal })} onFullFit={() => start(true)}
+          onGoal={(goal) => set({ goal })} onTune={() => start(true)} onShop={() => start(false)}
+          onBody={(m) => {
+            set({ v: { ...form.v, inseam: String(m.inseam), ...Object.fromEntries((['torso', 'arm', 'shoulderWidth'] as const).filter((k) => m[k] > 0).map((k) => [k, String(m[k])])) } })
+            if (step !== BODY) return false
+            back()
+            return true
+          }}
         />
         <p className="by"><a href="https://unsplash.com/photos/LFv9vVBLmwM" target="_blank" rel="noreferrer">{t('s.credit')}</a></p>
       </div>, 'hot')
@@ -252,9 +262,9 @@ export default function App() {
         <FullReport owner={owns !== false} input={input} kind={form.bike.type} maxTire={bike?.maxTire} bike={bike} size={form.bike.size} form={form} />
       </div>
     )
-    if (side === 'feel' && mine) return flow('size', <div className="wrap"><div className="body"><Feel input={mine} bikeName={bikeName} size={form.bike.size} onDone={(cur) => setForm((f) => ({ ...f, cur: { ...f.cur, ...cur } }))} /></div></div>, 'ask')
+    if (side === 'feel' && mine) return flow('size', <div className="wrap"><div className="body"><Feel input={mine} bikeName={bikeName} size={form.bike.size} onDone={(cur) => setForm((f) => ({ ...f, cur: { ...f.cur, ...cur } }))} onLook={() => measure('ride')} /></div></div>, 'ask')
     if (step === HOME) return (
-      <Home form={form} set={set} onOwn={() => start(true)} onBuy={() => start(false)} onPhoto={() => go(HOME, 'photo')}
+      <Home form={form} set={set} onOwn={() => start(true)} onBuy={() => start(false)} onPhoto={() => measure('')}
         onTransfer={() => go(HOME, 'transfer')} onSaves={() => go(HOME, 'saves')}
         onLast={(owns ? bikeReady(form) : owns === false && input) ? () => go(RESULT) : undefined} />
     )
@@ -285,6 +295,7 @@ export default function App() {
       </div>, 'ask')
     if (step === BODY) return step3d('body',
       <BodyStep owner={owns !== false} form={form} set={set} tried={tried} focus={focus || 'height'} setFocus={setFocus}
+        onMeasure={() => measure('body')}
         onExample={() => setForm((f) => ({ ...exampleForm(f), owns: f.owns, step: BODY }))} />, t('next'))
     if (step === RIDE) return step3d('ride', <RideStep form={form} set={set} tried={tried} />, t(owns ? 'next' : 's.see.bikes'))
     if (step === BIKE) return step3d('bike', <BikeStep form={form} set={set} tried={tried} />, t('next'))

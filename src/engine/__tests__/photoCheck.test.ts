@@ -87,6 +87,11 @@ describe('photo check', () => {
     expect(c.find((x) => x.key === 'shoulder')?.advice).toBe('reach_shorter')
     expect(c.find((x) => x.key === 'elbow')?.advice).toBe('reach_shorter')
   })
+  it('gives no stem advice when shoulder and elbow ask for opposite changes', () => {
+    const c = assessBottom({ kneeFlexion: 30, torso: 22, shoulder: 99, elbowFlexion: 35 }, 'endurance', 1750)
+    expect(c.filter((x) => x.status !== 'ok').map((x) => x.key)).toEqual(['torso', 'shoulder', 'elbow'])
+    expect(c.map((x) => x.advice).filter(Boolean)).toEqual(['bars_higher'])
+  })
 
   it('measures KOPS in mm using the shank length as the ruler', () => {
     const p = rider({ knee: 30, torso: 45, shoulder: 90, elbow: 20 })

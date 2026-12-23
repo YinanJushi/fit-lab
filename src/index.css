@@ -329,11 +329,6 @@ td.d { font-weight: 700; }
 .sym-rule { margin: 14px 0; font-size: .88rem; color: var(--muted); }
 
 /* ---- photo, video, camera ---- */
-.modal { position: fixed; inset: 0; z-index: 200; background: #000a; display: grid; place-items: center; padding: 12px; }
-.modal-card { background: var(--bg); width: min(560px, 100%); max-height: 94dvh; overflow: auto; overscroll-behavior: contain; border-radius: 18px; padding: 18px; }
-.modal-card.wide { width: min(920px, 100%); }
-.modal-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.modal-card h2 { font-size: 1.35rem; }
 .cam-body { display: grid; gap: 12px; margin-top: 12px; }
 .cam-steps, .pc-tips, .pc-warns { margin: 4px 0; padding-left: 20px; display: grid; gap: 6px; }
 .cam-view { position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 3 / 4; }
@@ -353,6 +348,10 @@ td.d { font-weight: 700; }
 .pc-busy { position: absolute; inset: auto 0 0; padding: 8px; text-align: center; color: #fff; background: #000c; font-weight: 600; }
 .pc-privacy { font-size: .85rem; color: var(--muted); margin-top: 12px; }
 .pc-results { margin-top: 18px; }
+.photo-fit > .file-btn { margin-top: 16px; }
+.photo-fit .in-page { max-height: 18dvh; }
+.pc-results h3 { margin-top: 18px; }
+.quick .in-page .pc-frame { margin-top: 16px; }
 .pc-conf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .pc-conf small { flex-basis: 100%; color: var(--muted); }
 .pc-cant p { color: var(--muted); font-size: .92rem; }
@@ -422,6 +421,7 @@ td.d { font-weight: 700; }
   .duo { display: grid; grid-template-columns: 56% 1fr; }
   .duo .side { display: grid; place-items: center; position: sticky; top: 0; height: 100dvh; background: #ececea; overflow: hidden; }
   .duo .side.hot { background: var(--accent); }
+  .duo .quick .in-page { display: none; }
   .side > svg { width: 100%; height: 100%; }
   .side :is(.bike-measure, .drawing) { mix-blend-mode: multiply; overflow: visible; margin: 0; }
   .side .figure { height: 82%; width: auto; }
@@ -491,7 +491,7 @@ td.d { font-weight: 700; }
 }
 @media print {
   @page { size: A4; margin: 12mm 14mm; }
-  .top, .modal, .no-print { display: none !important; }
+  .top, .no-print { display: none !important; }
   :root { font-size: 11.5px; }
   .screen, .wrap { display: block; min-height: 0; max-width: none; padding: 0; animation: none !important; }
   .sheet { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

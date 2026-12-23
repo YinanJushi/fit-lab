@@ -1,5 +1,5 @@
 // The screens before the result: welcome, two measurements, how you ride, your bike.
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { analyticsOn } from '../analytics'
 import { PART_LIMITS, unitFix } from '../engine/limits'
 import type { Flexibility, Goal } from '../engine/types'
@@ -8,14 +8,12 @@ import { AdaptPanel } from './Extras'
 import { BikeMeasure, MARKS, type Mark } from './BikeSide'
 import { BikePicker, PartsNow } from './BikePicker'
 import {
-  BAR_FIELDS, HOOD_PICKS, BODY_OPTIONAL, BODY_REQUIRED, RANGES, addSure, barProblem, bodyDoubt, bodyKey, fieldHow, fieldLabel, num, saddleProblem, status, sureKey, validField, wantsBars, type CurKey, type FieldKey, type Form,
+  BAR_FIELDS, HOOD_PICKS, BODY_OPTIONAL, BODY_REQUIRED, RANGES, addSure, barProblem, bodyDoubt, bodyKey, fieldHow, fieldLabel, num, saddleProblem, status, sureKey, wantsBars, type CurKey, type FieldKey, type Form,
 } from './form'
 import { useHistory } from './history'
 import { hoodWord, tiltWord } from './TuneScreen'
 import { BodyFigure, RiderHero } from './RiderPhoto'
 import { bodyNum, LenInput, useUnits } from './units'
-
-const CameraMeasure = lazy(() => import('./CameraMeasure'))
 
 type Set = (p: Partial<Form>) => void
 
@@ -99,21 +97,11 @@ function BodyField({ k, form, set, onFocus, tried, optional, use }: { k: FieldKe
 }
 
 /** Owners give two numbers; torso and arm are asked with the bars, where they count. Shoppers can add them here. */
-export function BodyStep({ form, set, tried, onExample, owner, focus, setFocus }: { owner: boolean; focus: string; setFocus: (k: string) => void; form: Form; set: Set; tried: boolean; onExample: () => void }) {
+export function BodyStep({ form, set, tried, onExample, onMeasure, owner, focus, setFocus }: { owner: boolean; focus: string; setFocus: (k: string) => void; form: Form; set: Set; tried: boolean; onExample: () => void; onMeasure: () => void }) {
   const t = useT()
-  const [cam, setCam] = useState(false)
-  /** the camera needs the height first */
-  const [asked, setAsked] = useState(false)
   const [more, setMore] = useState(() => BODY_OPTIONAL.some((k) => form.v[k] !== ''))
   const field = (k: FieldKey, use?: Key) => (
-    <BodyField key={k} k={k} form={form} set={set} onFocus={() => setFocus(k)} tried={tried || (asked && k === 'height')} optional={use !== undefined} use={use} />
-  )
-  const camera = (
-    <button className="link" onClick={() => {
-      if (validField('height', form.v.height)) { setCam(true); return }
-      setAsked(true)
-      document.getElementById('f-height')?.focus()
-    }}>{t('cam.open')}</button>
+    <BodyField key={k} k={k} form={form} set={set} onFocus={() => setFocus(k)} tried={tried} optional={use !== undefined} use={use} />
   )
   return (
     <>
@@ -140,24 +128,9 @@ export function BodyStep({ form, set, tried, onExample, owner, focus, setFocus }
         </details>
       )}
       <div className="links">
-        {camera}
+        <button className="link" onClick={onMeasure}>{t('s.home.photo')}</button>
         {form.v.height === '' && <button className="link" onClick={onExample}>{t('example')}</button>}
       </div>
-      {cam && (
-        <Suspense fallback={null}>
-          <CameraMeasure
-            heightMm={num(form.v.height) ?? 1750}
-            onClose={() => setCam(false)}
-            onApply={(m) => set({
-              v: {
-                ...form.v,
-                inseam: String(m.inseam), torso: String(m.torso), shoulderWidth: String(m.shoulderWidth),
-                ...(m.arm > 0 ? { arm: String(m.arm) } : {}),
-              },
-            })}
-          />
-        </Suspense>
-      )}
     </>
   )
 }

@@ -172,6 +172,10 @@ export function assessBottom(a: BottomAngles, goal: Goal, heightMm: number): Che
   const es = status(a.elbowFlexion, er)
   checks.push({ key: 'elbow', value: a.elbowFlexion, range: er, status: es, advice: es === 'low' ? 'reach_shorter' : es === 'high' ? 'reach_longer' : undefined })
 
+  // one asks for a shorter reach and the other for a longer one: no stem does both, so neither is advised
+  const reach = checks.filter((c) => c.advice === 'reach_shorter' || c.advice === 'reach_longer')
+  if (new Set(reach.map((c) => c.advice)).size > 1) for (const c of reach) c.advice = undefined
+
   return checks
 }
 

@@ -2,6 +2,7 @@
 // browser: the picture is never uploaded or stored.
 import { useEffect, useRef, useState } from 'react'
 import { combineMeasurements, LM, measurementsFromPose, type PoseMeasurements, type PoseProblem, type PoseResult } from '../engine/bodyFromPose'
+import { checkProportion } from '../engine/proportions'
 import { useUnits } from './units'
 import { loadLandmarker } from './pose'
 import { useT, type Key } from '../i18n'
@@ -16,7 +17,6 @@ const GAP = 200
 interface Props {
   heightMm: number
   onApply: (m: PoseMeasurements) => void
-  onClose: () => void
 }
 
 const BONES: [number, number][] = [
@@ -26,7 +26,7 @@ const BONES: [number, number][] = [
   [25, LM.lAnkle], [26, LM.rAnkle], [LM.lAnkle, LM.lHeel], [LM.rAnkle, LM.rHeel],
 ]
 
-export default function CameraMeasure({ heightMm, onApply, onClose }: Props) {
+export default function CameraMeasure({ heightMm, onApply }: Props) {
   const t = useT()
   const u = useUnits()
   const [phase, setPhase] = useState<Phase>('intro')
@@ -45,7 +45,9 @@ export default function CameraMeasure({ heightMm, onApply, onClose }: Props) {
     stream.current = null
     if (timer.current) window.clearInterval(timer.current)
   }
-  useEffect(() => () => stopCamera(), [])
+  /** left the page while the camera was still being asked for: switch it off again */
+  const gone = useRef(false)
+  useEffect(() => { gone.current = false; return () => { gone.current = true; stopCamera() } }, [])
   // start loading the model while the user reads the instructions
   useEffect(() => {
     loadLandmarker().catch(() => {})
@@ -65,6 +67,7 @@ export default function CameraMeasure({ heightMm, onApply, onClose }: Props) {
         video: { facingMode: mode, width: { ideal: 1280 }, height: { ideal: 1280 } },
         audio: false,
       })
+      if (gone.current) { s.getTracks().forEach((tr) => tr.stop()); return }
       stream.current = s
       setPhase('camera')
       requestAnimationFrame(() => {
@@ -191,104 +194,101 @@ export default function CameraMeasure({ heightMm, onApply, onClose }: Props) {
     }
   }
 
-  const close = () => {
-    stopCamera()
-    onClose()
-  }
-
-  const m = result?.m
+  // a figure that does not go with the height comes from a bad picture: it is not offered.
+  // The legs decide: when they are off, so is the rest.
+  const fits = (k: 'inseam' | 'torso' | 'arm' | 'shoulderWidth', v: number) => v > 0 && checkProportion(k, v, heightMm).kind === 'ok'
+  const raw = result?.m
+  const m = raw && fits('inseam', raw.inseam) ? {
+    ...raw,
+    torso: fits('torso', raw.torso) ? raw.torso : 0,
+    arm: fits('arm', raw.arm) ? raw.arm : 0,
+    shoulderWidth: fits('shoulderWidth', raw.shoulderWidth) ? raw.shoulderWidth : 0,
+  } : null
   return (
-    <div className="modal" role="dialog" aria-modal="true" aria-label={t('cam.title')}>
-      <div className="modal-card">
-        <header>
-          <h2>{t('cam.title')}</h2>
-          <button className="ghost-btn" onClick={close}>{t('cam.close')}</button>
-        </header>
+    <div className="camera">
+      {phase === 'intro' && (
+        <div className="cam-body">
+          <ol className="cam-steps">
+            <li>{t('cam.step1')}</li>
+            <li>{t('cam.step2')}</li>
+            <li>{t('cam.step3')}</li>
+          </ol>
+          <p className="tip">{t('rv.privacy')}</p>
+          <button className="primary" onClick={() => startCamera()}>{t('cam.start')}</button>
+          <label className="secondary file-btn">
+            {t('cam.upload')}
+            <input type="file" accept="image/*,video/*" hidden onChange={(e) => fromFile(e.target.files?.[0])} />
+          </label>
+        </div>
+      )}
 
-        {phase === 'intro' && (
-          <div className="cam-body">
-            <ol className="cam-steps">
-              <li>{t('cam.step1')}</li>
-              <li>{t('cam.step2')}</li>
-              <li>{t('cam.step3')}</li>
-            </ol>
-            <p className="tip">{t('cam.privacy')}</p>
-            <button className="primary" onClick={() => startCamera()}>{t('cam.start')}</button>
-            <label className="secondary file-btn">
-              {t('cam.upload')}
-              <input type="file" accept="image/*,video/*" hidden onChange={(e) => fromFile(e.target.files?.[0])} />
-            </label>
+      {(phase === 'camera' || phase === 'countdown' || phase === 'burst') && (
+        <div className="cam-body">
+          <div className="cam-view">
+            <video ref={video} playsInline muted className={facing === 'user' ? 'mirror' : ''} />
+            <div className="cam-guide" aria-hidden="true" />
+            {phase === 'countdown' && <div className="cam-count">{count > 0 ? count : '•'}</div>}
+            {phase === 'burst' && <div className="cam-count small">{t('cam.hold', { i: shotN, n: BURST })}</div>}
           </div>
-        )}
+          <p className="muted">{t('cam.hint')}</p>
+          {phase !== 'burst' && <div className="actions-inline">
+            {phase === 'camera' ? (
+              <button className="primary" onClick={countdown}>{t('cam.timer')}</button>
+            ) : null}
+            <button className="secondary" onClick={takePhoto}>{t('cam.now')}</button>
+            <button
+              className="secondary"
+              onClick={() => {
+                const next = facing === 'user' ? 'environment' : 'user'
+                setFacing(next)
+                void startCamera(next)
+              }}
+            >
+              {t('cam.flip')}
+            </button>
+          </div>}
+        </div>
+      )}
 
-        {(phase === 'camera' || phase === 'countdown' || phase === 'burst') && (
-          <div className="cam-body">
-            <div className="cam-view">
-              <video ref={video} playsInline muted className={facing === 'user' ? 'mirror' : ''} />
-              <div className="cam-guide" aria-hidden="true" />
-              {phase === 'countdown' && <div className="cam-count">{count > 0 ? count : '•'}</div>}
-              {phase === 'burst' && <div className="cam-count small">{t('cam.hold', { i: shotN, n: BURST })}</div>}
+      <canvas ref={shot} className={phase === 'result' ? 'cam-shot' : 'cam-shot hidden'} />
+
+      {phase === 'working' && <p className="muted center">{t('cam.working')}</p>}
+
+      {phase === 'result' && result && (
+        <div className="cam-body">
+          {result.problems.map((p) => (
+            <p className="warning" key={p}>{t(`cam.problem.${p}` as Key)}</p>
+          ))}
+          {m ? (
+            <div className="rows">
+              <div className="row"><span className="k">{t('f.inseam')}</span><span className="v">{u.len(m.inseam)}</span></div>
+              <div className="row"><span className="k">{t('f.torso')}</span><span className="v">{m.torso > 0 ? u.len(m.torso) : '—'}</span></div>
+              <div className="row"><span className="k">{t('f.arm')}</span><span className="v">{m.arm > 0 ? u.len(m.arm) : '—'}</span></div>
+              <div className="row"><span className="k">{t('f.shoulderWidth')}</span><span className="v">{m.shoulderWidth > 0 ? u.len(m.shoulderWidth) : '—'}</span></div>
             </div>
-            <p className="muted">{t('cam.hint')}</p>
-            {phase !== 'burst' && <div className="actions-inline">
-              {phase === 'camera' ? (
-                <button className="primary" onClick={countdown}>{t('cam.timer')}</button>
-              ) : null}
-              <button className="secondary" onClick={takePhoto}>{t('cam.now')}</button>
-              <button
-                className="secondary"
-                onClick={() => {
-                  const next = facing === 'user' ? 'environment' : 'user'
-                  setFacing(next)
-                  void startCamera(next)
-                }}
-              >
-                {t('cam.flip')}
-              </button>
-            </div>}
-          </div>
-        )}
-
-        <canvas ref={shot} className={phase === 'result' ? 'cam-shot' : 'cam-shot hidden'} />
-
-        {phase === 'working' && <p className="muted center">{t('cam.working')}</p>}
-
-        {phase === 'result' && result && (
-          <div className="cam-body">
-            {result.problems.map((p) => (
-              <p className="warning" key={p}>{t(`cam.problem.${p}` as Key)}</p>
-            ))}
-            {m ? (
-              <div className="rows">
-                <div className="row"><span className="k">{t('f.inseam')}</span><span className="v">{u.len(m.inseam)}</span></div>
-                <div className="row"><span className="k">{t('f.torso')}</span><span className="v">{u.len(m.torso)}</span></div>
-                <div className="row"><span className="k">{t('f.arm')}</span><span className="v">{m.arm > 0 ? u.len(m.arm) : '—'}</span></div>
-                <div className="row"><span className="k">{t('f.shoulderWidth')}</span><span className="v">{u.len(m.shoulderWidth)}</span></div>
-              </div>
-            ) : (
-              <p className="tip">{t('cam.problem.retry')}</p>
+          ) : (
+            <p className="tip">{t(raw ? 'cam.problem.odd' : 'cam.problem.retry')}</p>
+          )}
+          {m && <p className="muted">{result.used > 1 ? t('cam.frames', { n: result.used }) + ' ' : ''}{t('cam.estimate')}</p>}
+          <div className="actions-inline">
+            {m && (
+              <button className="primary" onClick={() => onApply(m)}>{t('cam.use')}</button>
             )}
-            {m && <p className="muted">{result.used > 1 ? t('cam.frames', { n: result.used }) + ' ' : ''}{t('cam.estimate')}</p>}
-            <div className="actions-inline">
-              {m && (
-                <button className="primary" onClick={() => { onApply(m); close() }}>{t('cam.use')}</button>
-              )}
-              <button className="secondary" onClick={() => { setResult(null); setPhase('intro') }}>{t('cam.retake')}</button>
-            </div>
+            <button className="secondary" onClick={() => { setResult(null); setPhase('intro') }}>{t('cam.retake')}</button>
           </div>
-        )}
+        </div>
+      )}
 
-        {phase === 'error' && (
-          <div className="cam-body">
-            <p className="warning">{err ? t(err) : ''}</p>
-            <label className="secondary file-btn">
-              {t('cam.upload')}
-              <input type="file" accept="image/*,video/*" hidden onChange={(e) => fromFile(e.target.files?.[0])} />
-            </label>
-            <button className="secondary" onClick={() => setPhase('intro')}>{t('cam.retake')}</button>
-          </div>
-        )}
-      </div>
+      {phase === 'error' && (
+        <div className="cam-body">
+          <p className="warning">{err ? t(err) : ''}</p>
+          <label className="secondary file-btn">
+            {t('cam.upload')}
+            <input type="file" accept="image/*,video/*" hidden onChange={(e) => fromFile(e.target.files?.[0])} />
+          </label>
+          <button className="secondary" onClick={() => setPhase('intro')}>{t('cam.retake')}</button>
+        </div>
+      )}
     </div>
   )
 }
