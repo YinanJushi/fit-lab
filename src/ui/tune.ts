@@ -1,12 +1,12 @@
 // The rider's own bike, as a list: everything that needs changing at once, then one part at a time.
 // Order and amounts come from the keep-or-change checks in the engine; this only remembers what is done.
-import { cleatCheck, SADDLE_PER_CLEAT, SADDLE_WORTH } from '../engine/cleat'
+import { cleatCheck, SADDLE_PER_CLEAT } from '../engine/cleat'
 import { hoodCheck, tiltCheck } from '../engine/details'
 import { cockpitCheck, foreCheck, saddleCheck, type Range } from '../engine/owner'
 import { leadFor, triedKey } from '../engine/relief'
 import type { Symptom } from '../engine/symptoms'
 import { computeFit } from '../engine/fit'
-import { SADDLE_STEP } from '../engine/constants'
+import { SADDLE_STEP, WORTH } from '../engine/constants'
 import type { CockpitParams, FitInput } from '../engine/types'
 import { BAR_FIELDS, num, ownerInput, sureOnce, type CurKey, type Form } from './form'
 
@@ -25,6 +25,8 @@ export interface Tune {
   key: string
   /** the part on screen */
   at?: TuneKey
+  /** the saddle is on its way: moved at least once, not there yet */
+  begun?: true
 }
 
 /** What the rider said after riding: these places hurt, or it rides well and stays as it is. Not set: not ridden
@@ -53,7 +55,7 @@ export const modeOf = (a: Asked): Mode =>
 export type TuneItem = Part & { why?: { symptom: Symptom; fix: string }; back?: true }
 type Part =
   /** `now` is missing when the rider did not give a height: `to` is then the calculated one.
-   *  `times`: how many moves of at most SADDLE_STEP it takes */
+   *  `times`: how many moves of at most SADDLE_STEP it still takes (movesFor) */
   | { key: 'saddle'; now?: number; to: number; off: number; times: number; /** only because the cleats moved */ follows?: true }
   /** mm the joint of the big toe sits ahead of the pedal's axle; `by`: how far the cleat goes back on the shoe.
    *  Not measured: only the range */
@@ -62,7 +64,7 @@ type Part =
   | { key: 'tilt'; now?: number; to: number }
   /** saddle along its rails: mm the nose sits behind the crank; `by`: how far to move it (+ = back).
    *  Not measured and nothing hurts: only the range */
-  | { key: 'fore'; now?: number; to?: number; by: number; band: Range }
+  | { key: 'fore'; now?: number; to?: number; by: number; band: Range; /** not measured: where to begin */ start?: number }
   /** cleats, gloves, another saddle: words only. `of`: the part to put back whose old figure is not known */
   | { key: 'care'; of?: TuneKey }
   | { key: 'hoods'; now?: number; to: number }
@@ -85,7 +87,15 @@ export const hoodNow = (f: Form) => num(f.cur.hoodTurn ?? '')
 const put = (cur: Cur, from: Cur, keys: TuneKey[]): Cur => ({ ...cur, ...Object.fromEntries(keys.flatMap((k) => SETS[k]).map((k) => [k, from[k] ?? ''])) })
 
 /** The set-up to judge: parts already changed count as they were, so the list stays the same length. */
-export const asFound = (f: Form, t: Tune): Form => ({ ...f, cur: put(f.cur, t.before, t.did) })
+export const asFound = (f: Form, t: Tune): Form => ({ ...f, cur: put(f.cur, t.before, t.begun ? [...t.did, 'saddle'] : t.did) })
+
+/** Moves of at most SADDLE_STEP for this distance; what would be left at the end is not worth one of its own. */
+const movesFor = (d: number) => Math.max(1, Math.ceil((Math.abs(d) - WORTH + 1) / SADDLE_STEP))
+/** Where the saddle goes this time, before the next ride. */
+export const saddleNext = (i: Extract<TuneItem, { key: 'saddle' }>): number =>
+  i.now === undefined || i.back ? i.to : i.now + Math.sign(i.to - i.now) * Math.min(SADDLE_STEP, Math.abs(i.to - i.now))
+/** A look at something the rider has not measured: nothing says it is wrong. (The cleats set the saddle, so they stay a step.) */
+export const isLook = (i: TuneItem): boolean => !i.why && !i.back && (i.key === 'fore' || i.key === 'tilt' || i.key === 'hoods') && i.now === undefined
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180)
 
@@ -98,14 +108,14 @@ function byRule(input: FitInput): TuneItem[] {
   const s = saddleCheck(input)
   // a height that is fine as it is goes along with the cleats: one step at most, and as far as its range lets it
   const goes = !s ? 0 : s.keep ? Math.min(s.band[1], Math.max(s.band[0], s.now - Math.max(-SADDLE_STEP, Math.min(SADDLE_STEP, Math.round((feet?.by ?? 0) * SADDLE_PER_CLEAT))))) - s.now : -s.off
-  const follows = s?.keep === true && Math.abs(goes) >= SADDLE_WORTH, seat = !s ? 0 : s.keep && !follows ? 0 : goes
+  const follows = s?.keep === true && Math.abs(goes) >= WORTH, seat = !s ? 0 : s.keep && !follows ? 0 : goes
   if (!s) out.push({ key: 'saddle', to: Math.round(computeFit(input).saddleHeight), off: 0, times: 1 })
-  else if (seat !== 0) out.push({ key: 'saddle', now: s.now, to: s.now + seat, off: -seat, times: Math.ceil(Math.abs(seat) / SADDLE_STEP), ...(follows ? { follows } : {}) })
+  else if (seat !== 0) out.push({ key: 'saddle', now: s.now, to: s.now + seat, off: -seat, times: movesFor(seat), ...(follows ? { follows } : {}) })
   // the post leans back: a saddle that goes up also goes back
   const given = input.current?.saddleBack
   const shifted = given === undefined ? given : Math.round(given + seat * cos(input.frame.sta))
   const fore = foreCheck({ ...input, current: { ...input.current, saddleBack: shifted } })
-  if (!fore.keep) out.push({ key: 'fore', now: fore.now, to: fore.now === undefined ? undefined : fore.now - fore.off, by: -fore.off, band: fore.band })
+  if (!fore.keep) out.push({ key: 'fore', now: fore.now, to: fore.now === undefined ? undefined : fore.now - fore.off, by: -fore.off, band: fore.band, ...(fore.now === undefined ? { start: fore.start } : {}) })
   const tilt = tiltCheck(input.current?.saddleTilt)
   if (!tilt.keep) out.push({ key: 'tilt', now: tilt.now, to: tilt.to })
   const c = cockpitCheck(input)
@@ -158,7 +168,7 @@ export function planItems(input: FitInput, a: Asked = {}): TuneItem[] {
   const l = leadFor(a.ache as Symptom[], a.tried ?? [], input)
   if (!l || l === 'conflict') return []
   const why = { symptom: l.symptom, fix: l.fix }, m = l.move
-  if (m.part === 'saddle') return [{ key: 'saddle', now: m.now, to: m.to, off: m.now === undefined ? 0 : m.now - m.to, times: m.now === undefined ? 1 : Math.ceil(Math.abs(m.now - m.to) / SADDLE_STEP), why }]
+  if (m.part === 'saddle') return [{ key: 'saddle', now: m.now, to: m.to, off: m.now === undefined ? 0 : m.now - m.to, times: m.now === undefined ? 1 : movesFor(m.now - m.to), why }]
   if (m.part === 'fore') return [{ key: 'fore', now: m.now, to: m.to, by: m.by, band: foreCheck(input).band, why }]
   if (m.part === 'tilt') return [{ key: 'tilt', now: m.now, to: m.to, why }]
   if (m.part === 'cockpit') return [{ key: 'cockpit', now: m.now, to: m.to, off: handsOff(m.now, m.to), why }]
@@ -173,6 +183,7 @@ export function itemsOf(f: Form, t: Tune): TuneItem[] {
     // cleats left where they are: the saddle has nothing to follow
     .filter((i) => !(i.key === 'saddle' && i.follows && t.skip.includes('cleat')))
     .map((i): TuneItem => {
+    if (i.key === 'saddle' && t.begun && !t.did.includes('saddle')) { const now = num(f.cur.saddleHeight) ?? i.now; return { ...i, now, off: now === undefined ? 0 : now - i.to, times: now === undefined ? 1 : movesFor(now - i.to) } }
     if (!t.did.includes(i.key)) return i
     const c = (k: CurKey, or: number) => num(f.cur[k] ?? '') ?? or
     if (i.key === 'saddle') { const to = c('saddleHeight', i.to); return { ...i, to, off: i.now === undefined ? 0 : i.now - to, times: 1 } }
@@ -194,7 +205,8 @@ export function doneItem(f: Form, item: TuneItem): Form {
   // back to how it was: the list starts afresh with the next thing to try
   if (item.back) return known({ ...f, cur: { ...f.cur, ...f.back?.before }, back: undefined, tune: undefined })
   const t = tuneOf(f), k = item.key
-  const cur: Cur = item.key === 'saddle' ? { ...f.cur, saddleHeight: String(item.to) }
+  const seat = item.key === 'saddle' ? saddleNext(item) : null, more = item.key === 'saddle' && seat !== null && Math.abs(item.to - seat) >= WORTH
+  const cur: Cur = seat !== null ? { ...f.cur, saddleHeight: String(seat) }
     : item.key === 'cockpit' ? { ...f.cur, stemLength: String(item.to.stemLength), stemAngle: String(item.to.stemAngle), spacers: String(item.to.spacers) }
     : item.key === 'care' ? f.cur
     // not measured before: checked now, but there is still no figure to write down
@@ -204,7 +216,10 @@ export function doneItem(f: Form, item: TuneItem): Form {
     : item.key === 'tilt' ? { ...f.cur, saddleTilt: String(item.to) } : { ...f.cur, hoodTurn: String(item.to) }
   // the bike may have been changed elsewhere (after a ride): "before" is how this part was just now
   const trial: Trial = { key: k, ...item.why, before: Object.fromEntries(SETS[k].map((c) => [c, f.cur[c] ?? ''])) }
-  return known({ ...f, cur, trial, tune: { ...t, before: put(t.before, f.cur, [k]), did: [...drop(t.did, k), k], skip: drop(t.skip, k) } })
+  const begun = k === 'saddle' && t.begun, before = begun ? t.before : put(t.before, f.cur, [k])
+  // one move of several: ride first, the rest stays on the list
+  if (more) return known({ ...f, cur, trial, tune: { ...t, before, begun: true, skip: drop(t.skip, k) } })
+  return known({ ...f, cur, trial, tune: { ...t, before, begun: k === 'saddle' ? undefined : t.begun, did: [...drop(t.did, k), k], skip: drop(t.skip, k) } })
 }
 
 export function skipItem(f: Form, item: TuneItem): Form {
@@ -212,28 +227,44 @@ export function skipItem(f: Form, item: TuneItem): Form {
   // not for this rider: the next thing on the list for what hurts
   if (item.why) return { ...f, tried: [...(f.tried ?? []), triedKey(item.why)], tune: undefined }
   const t = tuneOf(f)
+  // part of the way is far enough for this rider: that is where it stays
+  if (item.key === 'saddle' && t.begun) return { ...f, tune: { ...t, begun: undefined, did: [...t.did, item.key] } }
   return { ...f, tune: { ...t, skip: [...drop(t.skip, item.key), item.key] } }
 }
 
 /** Puts one part back to how it was. */
 export function undoItem(f: Form, k: TuneKey): Form {
   const t = tuneOf(f)
-  return { ...f, cur: put(f.cur, t.before, [k]), trial: f.trial?.key === k ? undefined : f.trial, tune: { ...t, did: drop(t.did, k), skip: drop(t.skip, k) } }
+  return { ...f, cur: put(f.cur, t.before, [k]), trial: f.trial?.key === k ? undefined : f.trial, tune: { ...t, begun: k === 'saddle' ? undefined : t.begun, did: drop(t.did, k), skip: drop(t.skip, k) } }
 }
 
 /** Where the nose is now: the post leans back, so a saddle that went up also went back. Null: not measured. */
-export function noseNow(f: Form): number | null {
+const noseAt = (f: Form): number | null => {
   const t = tuneOf(f), input = ownerInput(f), back = num(f.cur.saddleBack ?? '')
   const was = num(t.before.saddleHeight ?? ''), is = num(f.cur.saddleHeight)
-  if (!input || back === null || was === null || is === null || !t.did.includes('saddle') || t.did.includes('fore')) return back
-  return Math.round(back + (is - was) * cos(input.frame.sta))
+  if (!input || back === null || was === null || is === null || !(t.did.includes('saddle') || t.begun) || t.did.includes('fore')) return back
+  return back + (is - was) * cos(input.frame.sta)
+}
+export function noseNow(f: Form): number | null {
+  const n = noseAt(f)
+  return n === null ? n : Math.round(n)
+}
+/** The list is over or the figures change under it: the nose is written down where the saddle's height has left it. */
+export function settled(f: Form): Form {
+  const nose = f.tune ? noseNow({ ...f, tune: { ...f.tune, key: keyOf(f) } }) : null
+  return { ...f, tune: undefined, cur: nose === null ? f.cur : { ...f.cur, saddleBack: String(nose) } }
+}
+/** New figures typed in: only what was typed changes, and the list starts from there. */
+export function typed(f: Form, cur: Cur): Form {
+  const g = settled(f), own = Object.entries(cur).filter(([k, v]) => v !== f.cur[k as CurKey])
+  return { ...g, cur: { ...g.cur, ...Object.fromEntries(own) } }
 }
 /** Where it ends up once the list is done. */
 export function noseThen(f: Form): number | null {
-  const t = tuneOf(f), l = itemsOf(f, t), fore = l.find((i) => i.key === 'fore'), now = noseNow(f), input = ownerInput(f)
+  const t = tuneOf(f), l = itemsOf(f, t), fore = l.find((i) => i.key === 'fore'), now = noseAt(f), input = ownerInput(f)
   if (fore?.key === 'fore' && fore.to !== undefined) return fore.to
   const seat = l.find((i) => i.key === 'saddle' && !t.did.includes('saddle'))
-  return now === null || !input || seat?.key !== 'saddle' || seat.now === undefined ? now : Math.round(now + (seat.to - seat.now) * cos(input.frame.sta))
+  return now === null || !input || seat?.key !== 'saddle' || seat.now === undefined ? noseNow(f) : Math.round(now + (seat.to - seat.now) * cos(input.frame.sta))
 }
 
 /** The rider says where it hurts: that comes first, with what was already seen to kept apart from it. */
@@ -260,9 +291,12 @@ export function checkIn(f: Form, answer: Answer, where: Symptom[] = []): Form {
   const tr = f.trial, t = tuneOf(f)
   if (modeOf(f) !== 'pain' || !Array.isArray(f.ache) || !tr?.symptom) {
     if (where.length > 0) return hurts(f, where)
-    return nextOf(itemsOf(f, t), t) ? { ...f, trial: undefined } : { ...f, trial: undefined, tune: undefined, byRule: undefined, ache: 'good' }
+    return nextOf(itemsOf(f, t), t) ? { ...f, trial: undefined } : { ...settled(f), trial: undefined, byRule: undefined, ache: 'good' }
   }
-  const nose = answer === 'worse' && tr.key === 'saddle' ? null : noseNow(f)
+  // not there yet: nothing is known until the last move
+  if (answer === 'same' && t.begun) return { ...f, trial: undefined }
+  // worse with the saddle: where the nose is once this move is undone
+  const nose = noseNow(answer === 'worse' && tr.key === 'saddle' ? { ...f, cur: { ...f.cur, ...tr.before } } : f)
   const cur = nose === null ? f.cur : { ...f.cur, saddleBack: String(nose) }
   const next: Form = { ...f, cur, tune: undefined, trial: undefined, back: answer === 'worse' ? { key: tr.key, before: tr.before } : undefined }
   if (answer !== 'good') return { ...next, tried: [...(f.tried ?? []), triedKey({ symptom: tr.symptom, fix: tr.fix! })] }

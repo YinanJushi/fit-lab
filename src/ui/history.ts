@@ -6,6 +6,7 @@ import type { FitResult, Goal } from '../engine/types'
 import type { NextStep } from '../engine/owner'
 import type { Symptom } from '../engine/symptoms'
 import type { Form } from './form'
+import { read as stored } from './storage'
 import type { Answer, TuneKey } from './tune'
 
 const KEY = 'fitlab.history.v1'
@@ -55,14 +56,20 @@ export const numbersOf = (r: FitResult, cockpitHidden = false, saddleOnly = fals
   ...(saddleOnly ? { saddleOnly: true } : {}),
 })
 
+/** An entry with everything its row on the page needs. */
+export function whole(e: unknown): e is HistoryEntry {
+  const x = e as HistoryEntry | null
+  if (typeof x !== 'object' || x === null || typeof x.id !== 'string' || Number.isNaN(Date.parse(x.date))) return false
+  return x.kind === 'fit' ? typeof x.form === 'object' && x.form !== null && typeof x.numbers === 'object' && x.numbers !== null
+    : x.kind === 'check' ? Array.isArray(x.checks)
+    : x.kind === 'ride' ? Array.isArray(x.checks) && typeof x.ride === 'object' && x.ride !== null
+    : x.kind === 'adjust' ? Array.isArray(x.symptoms)
+    : x.kind === 'trial' && typeof x.part === 'string'
+}
+
 function read(): HistoryEntry[] {
-  try {
-    const raw = localStorage.getItem(KEY)
-    const list = raw ? (JSON.parse(raw) as HistoryEntry[]) : []
-    return Array.isArray(list) ? list : []
-  } catch {
-    return []
-  }
+  const list = stored(KEY)
+  return Array.isArray(list) ? list.filter(whole) : []
 }
 
 function write(list: HistoryEntry[]) {
@@ -101,5 +108,7 @@ export function useHistory() {
     return entry
   }, [])
   const remove = useCallback((id: string) => write(read().filter((e) => e.id !== id)), [])
-  return { list, add, remove }
+  /** Deleted by mistake: back where it was. */
+  const restore = useCallback((e: HistoryEntry) => write([...read(), e].sort((a, b) => Date.parse(b.date) - Date.parse(a.date))), [])
+  return { list, add, remove, restore }
 }

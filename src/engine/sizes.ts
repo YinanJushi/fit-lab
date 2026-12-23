@@ -3,7 +3,8 @@
 // solver runs per size.
 import { DEFAULT_BAR_REACH, MISMATCH_ERROR, PREFERRED_MAX_ANGLE } from './constants'
 import { classifyMismatch, cockpitPenalty, handPosition, solveCockpit } from './cockpit'
-import { computeFit } from './fit'
+import { wantedHands } from './fit'
+import { sizedRider, stemForHeight } from './sizing'
 import { PROFILES } from './profiles'
 import type { CockpitParams, FitInput, FrameGeometry, FrameMismatch, Point } from './types'
 
@@ -42,15 +43,8 @@ export function referenceHands(frame: FrameGeometry, cockpit: CockpitParams, bar
 
 /** Hands the rider wants, from the same maths computeFit uses (a reference bike's, when given). */
 export function targetHands(rider: RiderInput, anyFrame: FrameGeometry): Point {
-  return computeFit({ ...rider, frame: anyFrame }).geometry.targetHands
+  return wantedHands({ ...rider, frame: anyFrame })
 }
-
-/**
- * The rider a frame size is picked for. A size follows the body; how high the bars sit is set with stem and
- * spacers. Ranking a comfort position by its bar height sent average riders two sizes up, so comfort
- * takes the endurance rider's size and gets its height from the parts. S
- */
-const sized = (rider: RiderInput): RiderInput => (rider.goal === 'comfort' && !rider.handsTarget ? { ...rider, goal: 'endurance' } : rider)
 
 function rate(target: Point, f: LabelledFrame, rider: RiderInput): SizeRow {
   const barReach = rider.current?.barReach ?? DEFAULT_BAR_REACH
@@ -70,13 +64,6 @@ function rate(target: Point, f: LabelledFrame, rider: RiderInput): SizeRow {
 const GOOD_PENALTY = 20
 /** Solver misses below this are grid noise (10 mm stem steps, 5 mm spacers), not a worse fit. */
 const ERROR_NOISE = 5
-
-/**
- * How much longer or shorter an everyday stem is for this rider than for one of 175 cm. Makers fit longer
- * stems to bigger sizes: 80 mm at 162 cm to 120 mm at 190 cm on Giant's Defy and TCR charts, 1.4 mm per cm.
- * One length for everyone sent short riders to frames too small and tall ones too large. B, slope read off the charts
- */
-const stemForHeight = (height: number) => Math.max(-25, Math.min(25, 0.14 * (height - 1750)))
 
 /**
  * How unusual the cockpit this size needs is, measured from the middle of the goal's everyday
@@ -116,7 +103,7 @@ export const CLOSE_SCORE = 10
 /** Rate each size; the lowest-score usable one is marked `best`, near-equal others `close`. Order follows the input. */
 export function evaluateSizes(frames: LabelledFrame[], who: RiderInput): SizeRow[] {
   if (frames.length === 0) return []
-  const rider = sized(who)
+  const rider = sizedRider(who)
   const target = targetHands(rider, frames[0])
   const rows = frames.map((f) => rate(target, f, rider))
   const ok = rows.filter(usable)
@@ -142,7 +129,7 @@ export function matchBikes<B extends { sizes: LabelledFrame[] }>(
   who: RiderInput,
   limit = 30,
 ): BikeMatch<B>[] {
-  const rider = sized(who)
+  const rider = sizedRider(who)
   const out: BikeMatch<B>[] = []
   for (const bike of bikes) {
     if (bike.sizes.length === 0) continue
@@ -168,38 +155,31 @@ export function matchBikes<B extends { sizes: LabelledFrame[] }>(
  */
 export const MEASURE_ERROR = { inseam: 10, torso: 20, arm: 20 } as const
 
-export type StabilityKey = keyof typeof MEASURE_ERROR | 'flexibility'
-
 export interface SizeFlip {
-  key: StabilityKey
-  /** signed change tried: mm, or flexibility steps */
+  key: keyof typeof MEASURE_ERROR
+  /** signed change tried, mm */
   delta: number
   /** best size with that change, null when no size is usable */
   size: string | null
 }
 
 /**
- * Would the pick change within ordinary measuring error? Re-runs the ranking with each body field
- * moved by its error either way, and flexibility one step either way, and lists every change of
- * best size. Empty when the pick holds, or when the hands come from a reference bike (no body model).
+ * Would ordinary measuring error send the rider to quite another frame? Re-runs the ranking with each body
+ * figure moved by its error either way, and lists what lies two sizes off or more, or fits no size. (The
+ * neighbouring size is within reach for nearly everyone, so saying so told nobody anything.) Empty when the
+ * hands come from a reference bike: no body model.
  */
 export function sizeFlips(frames: LabelledFrame[], rider: RiderInput): SizeFlip[] {
   if (frames.length === 0 || rider.handsTarget !== undefined) return []
-  const bestOf = (r: RiderInput) => evaluateSizes(frames, r).find((x) => x.verdict === 'best')?.label ?? null
+  const bestOf = (r: RiderInput) => evaluateSizes(frames, r).findIndex((x) => x.verdict === 'best')
   const base = bestOf(rider)
   const out: SizeFlip[] = []
   for (const key of Object.keys(MEASURE_ERROR) as (keyof typeof MEASURE_ERROR)[]) {
     for (const sign of [1, -1]) {
       const delta = sign * MEASURE_ERROR[key]
-      const size = bestOf({ ...rider, body: { ...rider.body, [key]: rider.body[key] + delta } })
-      if (size !== base) out.push({ key, delta, size })
+      const at = bestOf({ ...rider, body: { ...rider.body, [key]: rider.body[key] + delta } })
+      if (at !== base && (at < 0 || base < 0 || Math.abs(at - base) >= 2)) out.push({ key, delta, size: at < 0 ? null : frames[at].label })
     }
-  }
-  for (const sign of [1, -1]) {
-    const f = rider.body.flexibility + sign
-    if (f < 0 || f > 3) continue
-    const size = bestOf({ ...rider, body: { ...rider.body, flexibility: f as 0 | 1 | 2 | 3 } })
-    if (size !== base) out.push({ key: 'flexibility', delta: sign, size })
   }
   return out
 }

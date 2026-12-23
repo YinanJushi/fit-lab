@@ -7,6 +7,7 @@ import {
   SPACER_MAX,
   SPACER_MIN,
   SPACER_STACKS,
+  STEEP,
   STEM_ANGLES,
   STEM_HALF_CLAMP,
   STEM_LENGTHS,
@@ -56,6 +57,9 @@ export function cockpitPenalty(
     + 1.5 * Math.max(0, Math.abs(p.stemAngle) - PREFERRED_MAX_ANGLE)
 }
 
+/** A part at the end of what is sold for road bikes. */
+export const atEnd = (p: CockpitParams) => p.stemLength <= STEM_MIN || p.stemLength >= STEM_MAX || Math.abs(p.stemAngle) >= STEEP || p.spacers >= SPACER_MAX
+
 /** Lower is better; used only to break near-ties. */
 function comfortPenalty(p: CockpitParams, prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem'>): number {
   let pen = 0
@@ -65,29 +69,44 @@ function comfortPenalty(p: CockpitParams, prefs: Pick<Profile, 'preferredSpacers
   return pen
 }
 
+/** Everywhere the hands may be: mm either way of the target. `stem`: the everyday length for this rider. */
+export interface Zone { x: number; y: number; stem: number }
+
+/** How far from an everyday cockpit, in mm-equivalents: which of the cockpits inside the zone is taken. S */
+const unusual = (p: CockpitParams, prefs: Pick<Profile, 'preferredSpacers'>, stem: number, far: number) =>
+  0.5 * Math.abs(p.stemLength - stem) + 3 * Math.max(0, Math.abs(p.stemAngle) - PREFERRED_MAX_ANGLE)
+  + 0.5 * Math.abs(p.spacers - (prefs.preferredSpacers[0] + prefs.preferredSpacers[1]) / 2) + 0.4 * far
+
+/** With a `zone`, `error` is what is left beyond it. `ordinary`: only parts short of the ends of the range. */
 export function solveCockpit(
   target: Point,
   frame: FrameGeometry,
   barReach: number = DEFAULT_BAR_REACH,
   tieTolerance: number = TIE_TOLERANCE,
   prefs: Pick<Profile, 'preferredSpacers' | 'preferredStem'> = PROFILES.endurance,
+  zone?: Zone,
+  ordinary = false,
 ): CockpitSolution {
   interface Candidate {
     p: CockpitParams
     hands: Point
     err: number
+    far: number
   }
   const all: Candidate[] = []
   for (const stemLength of STEM_LENGTHS)
     for (const stemAngle of STEM_ANGLES)
       for (const spacers of SPACER_STACKS) {
         const p = { stemLength, stemAngle, spacers }
+        if (ordinary && atEnd(p)) continue
         const hands = handPosition(frame, p, barReach)
-        all.push({ p, hands, err: Math.hypot(target.x - hands.x, target.y - hands.y) })
+        const dx = Math.abs(target.x - hands.x), dy = Math.abs(target.y - hands.y), far = Math.hypot(dx, dy)
+        all.push({ p, hands, far, err: zone ? Math.hypot(Math.max(0, dx - zone.x), Math.max(0, dy - zone.y)) : far })
       }
   const bestErr = Math.min(...all.map((c) => c.err))
   const near = all.filter((c) => c.err <= bestErr + tieTolerance)
-  near.sort((a, b) => comfortPenalty(a.p, prefs) - comfortPenalty(b.p, prefs) || a.err - b.err)
+  if (zone) near.sort((a, b) => unusual(a.p, prefs, zone.stem, a.far) - unusual(b.p, prefs, zone.stem, b.far))
+  else near.sort((a, b) => comfortPenalty(a.p, prefs) - comfortPenalty(b.p, prefs) || a.err - b.err)
   const chosen = near[0]
   const { stemLength, spacers } = chosen.p
   return {

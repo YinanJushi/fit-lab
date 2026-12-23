@@ -221,7 +221,7 @@ export function bodyDoubt(f: Form, k: FieldKey): BodyDoubt | null {
 export const bodyOk = (f: Form, k: FieldKey): boolean => validField(k, f.v[k]) && bodyDoubt(f, k) === null
 
 export function exampleForm(f: Form): Form {
-  return { ...EMPTY_FORM, ...EXAMPLE, lang: f.lang, units: f.units, customBikes: f.customBikes, twice: { inseam: ['840', '840'] }, clip: true, shoe: '42', step: 1 }
+  return { ...EMPTY_FORM, ...EXAMPLE, lang: f.lang, units: f.units, bars: f.bars, customBikes: f.customBikes, twice: { inseam: ['840', '840'] }, clip: true, shoe: '42', step: 1 }
 }
 
 /** Readings further apart than this are done again, mm. 10 is the inseam error the saddle's range already allows for
@@ -307,7 +307,7 @@ export function barProblem(k: CurKey, s: string): 'empty' | 'invalid' | null {
 
 /** A part typed by hand that no bike has: said beside the box, and left out of the sums. */
 export const partOk = (k: 'crankLength' | 'barReach', s: string | undefined): boolean => { const n = num(s ?? ''); return n === null || within(n, PART_LIMITS[k]) }
-const partNum = (k: 'crankLength' | 'barReach', s: string | undefined) => (partOk(k, s) ? num(s ?? '') ?? undefined : undefined)
+export const partNum = (k: 'crankLength' | 'barReach', s: string | undefined) => (partOk(k, s) ? num(s ?? '') ?? undefined : undefined)
 
 /** Is the saddle height typed possible for these legs? Null when it is, or when nothing was typed. `band`: the usual heights. */
 export function saddleProblem(f: Form): { doubt: SaddleDoubt; band: [number, number]; /** the rider measured again and stands by it */ sure: boolean } | null {
@@ -362,7 +362,7 @@ export function toInput(f: Form): FitInput | null {
     seatpostSetback: ownsBike(f) === false ? undefined : num(f.post ?? '') ?? undefined,
     saddleLength: ownsBike(f) === false || !f.saddle ? undefined : SADDLE_LENGTHS[f.saddle],
   }
-  const feet = ownsBike(f) !== false && f.clip ? { clip: true, shoe: num(f.shoe ?? '') ?? undefined, ball: barProblem('ball', f.cur.ball ?? '') === null ? c('ball') : undefined } : {}
+  const feet = ownsBike(f) === false || f.clip === undefined ? {} : !f.clip ? { clip: false } : { clip: true, shoe: num(f.shoe ?? '') ?? undefined, ball: barProblem('ball', f.cur.ball ?? '') === null ? c('ball') : undefined }
   const any = Object.values({ ...current, ...feet }).some((x) => x !== undefined)
   return {
     body,

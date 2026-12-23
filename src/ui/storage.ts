@@ -1,9 +1,10 @@
-export function load<T extends object>(key: string, fallback: T): T {
+/** What is stored under this key, whatever it is; undefined when there is nothing readable. */
+export function read(key: string): unknown {
   try {
     const raw = localStorage.getItem(key)
-    return raw ? { ...fallback, ...(JSON.parse(raw) as Partial<T>) } : fallback
+    return raw ? JSON.parse(raw) : undefined
   } catch {
-    return fallback
+    return undefined
   }
 }
 

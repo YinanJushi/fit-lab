@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_FORM, EXAMPLE, estimatedFields, toRider, type Form } from '../form'
-import { doneItem, itemsOf, nextOf, skipItem, startTune, tuneOf, undoItem } from '../tune'
+import { checkIn, doneItem, isLook, itemsOf, nextOf, skipItem, startTune, tuneOf, undoItem } from '../tune'
 import { typedToMm } from '../units'
 import { checkHeight, estimateBody } from '../../engine/proportions'
 import { evaluateSizes } from '../../engine/sizes'
@@ -12,6 +12,8 @@ const withCur = (cur: Partial<Form['cur']>): Form => {
 }
 const items = (f: Form) => itemsOf(f, tuneOf(f))
 const next = (f: Form) => nextOf(items(f), tuneOf(f))
+/** The next part to its end: a saddle goes in moves of 5 mm. */
+const whole = (f: Form): Form => { const k = next(f)!.key; let g = f; for (let i = next(g); i?.key === k; i = next(g)) g = doneItem(g, i); return g }
 
 describe('optional body measurements', () => {
   it('estimates blank ones from height and says which', () => {
@@ -43,13 +45,36 @@ describe('the list of changes', () => {
     expect(i).toMatchObject({ key: 'saddle', now: 700 })
     if (i.key !== 'saddle') return
     expect(i.to).toBeGreaterThan(700)
-    expect(i.times).toBe(Math.ceil((i.to - 700) / 5))
-    const d = doneItem(f, i)
+    expect(i.times).toBe(Math.max(1, Math.ceil((i.to - 702) / 5)))
+    const d = whole(f)
     expect(next(d)).toBeNull()
     // done stays in the list, with the same figures
     expect(items(d)).toHaveLength(1)
     expect(items(d)[0]).toMatchObject({ now: 700, to: i.to })
     expect(tuneOf(d).before.saddleHeight).toBe('700')
+  })
+  it('writes down each 5 mm move as it is made, not the whole way at once', () => {
+    let f = withCur(low)
+    const to = (next(f) as { to: number }).to
+    for (const seat of ['705', '710', '715']) {
+      f = doneItem(f, next(f)!)
+      expect(f.cur.saddleHeight).toBe(seat)
+      expect(items(f)).toHaveLength(1)
+      expect(next(f)).toMatchObject({ key: 'saddle', now: Number(seat), to })
+      expect(f.trial?.before.saddleHeight).toBe(String(Number(seat) - 5))
+      f = checkIn(f, 'good')
+    }
+    // halfway and happy: it stays there, and counts as done
+    const stay = skipItem(f, next(f)!)
+    expect([stay.cur.saddleHeight, tuneOf(stay).did, next(stay)]).toEqual(['715', ['saddle'], null])
+    expect(undoItem(f, 'saddle').cur.saddleHeight).toBe('700')
+    f = whole(f)
+    expect([f.cur.saddleHeight, tuneOf(f).did, tuneOf(f).before.saddleHeight]).toEqual([String(to), ['saddle'], '700'])
+  })
+  it('counts only what is known to be off as a step; the rest is a look', () => {
+    const f = withCur({ ...low, saddleTilt: '', saddleBack: '' })
+    expect(items(f).filter((i) => !isLook(i)).map((i) => i.key)).toEqual(['saddle'])
+    expect(items(f).filter(isLook).map((i) => i.key)).toEqual(['fore', 'tilt'])
   })
   it('is never longer than one step per part, and does not grow while it is worked through', () => {
     let f = withCur({ saddleHeight: '700', saddleBack: '0', saddleTilt: '-3', stemLength: '130', stemAngle: '-6', spacers: '0', hoodTurn: '-6' })
@@ -57,7 +82,7 @@ describe('the list of changes', () => {
     expect(all).toEqual(['saddle', 'fore', 'tilt', 'cockpit', 'hoods'])
     for (const k of all) {
       expect(next(f)!.key).toBe(k)
-      f = doneItem(f, next(f)!)
+      f = whole(f)
       expect(items(f).map((i) => i.key)).toEqual(all)
     }
     expect(next(f)).toBeNull()
@@ -65,19 +90,18 @@ describe('the list of changes', () => {
   it('passes a skipped step, and can still do it later', () => {
     const f = withCur(low), s = skipItem(f, next(f)!)
     expect(next(s)).toBeNull()
-    const d = doneItem(s, items(s)[0])
+    const d = whole(doneItem(s, items(s)[0]))
     expect([tuneOf(d).skip, tuneOf(d).did]).toEqual([[], ['saddle']])
   })
   it('undoes one part without touching the others', () => {
     let f = withCur({ ...low, saddleTilt: '-3' })
-    f = doneItem(f, next(f)!)
-    f = doneItem(f, next(f)!)
+    f = whole(whole(f))
     const u = undoItem(f, 'saddle')
     expect([u.cur.saddleHeight, u.cur.saddleTilt]).toEqual(['700', '0'])
     expect(next(u)!.key).toBe('saddle')
   })
   it('starts again when the answers change, and with an older save', () => {
-    const f = withCur(low), d = doneItem(f, next(f)!)
+    const f = withCur(low), d = whole(f)
     expect(tuneOf(d).did).toEqual(['saddle'])
     expect(tuneOf({ ...d, v: { ...d.v, inseam: '860' } }).did).toEqual([])
     const old = { ...f, tune: { did: ['saddle'], skip: [], ride: true, end: false, before: f.cur, past: [] } } as unknown as Form
@@ -85,7 +109,7 @@ describe('the list of changes', () => {
   })
   it('shows what is on the bike when a done part was changed again after a ride', () => {
     let f = withCur(low)
-    f = doneItem(f, next(f)!)
+    f = whole(f)
     f = { ...f, cur: { ...f.cur, saddleHeight: '736' } }
     expect(items(f)[0]).toMatchObject({ now: 700, to: 736 })
   })

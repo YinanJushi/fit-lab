@@ -1,6 +1,7 @@
 // Where the pedal meets the shoe, for riders who clip in. Shoe size only says how far the joint of the big toe
 // should sit ahead of the pedal's axle; the rider still has to feel for that joint, since feet of one size differ.
 // Sources and grades: RESEARCH.md, "Cleats".
+import { WORTH } from './constants'
 import type { FitInput } from './types'
 
 type Range = [number, number]
@@ -28,7 +29,8 @@ export function cleatCheck(input: FitInput): CleatCheck | null {
   if (!c?.clip) return null
   const band = cleatBand(c.shoe), now = c.ball
   // a cleat further back puts the foot, and the joint with it, further ahead of the axle
-  const by = now === undefined ? 0 : Math.round(now < band[0] ? band[0] - now : now > band[1] ? band[1] - now : 0)
+  const out = now === undefined ? 0 : now < band[0] ? band[0] - now : now > band[1] ? band[1] - now : 0
+  const by = Math.abs(out) < WORTH ? 0 : Math.round(out)
   return { now, band, keep: now !== undefined && by === 0, by }
 }
 
@@ -38,5 +40,3 @@ export function cleatCheck(input: FitInput): CleatCheck | null {
  * level, 0.59 with the toe 20° down (seat angle 73.5°). Geometry; taking the middle is S.
  */
 export const SADDLE_PER_CLEAT = 0.44
-/** A smaller change than this is not worth a step of its own, mm. S */
-export const SADDLE_WORTH = 3

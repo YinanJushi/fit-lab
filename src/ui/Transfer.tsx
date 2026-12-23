@@ -1,13 +1,13 @@
 // Move a pro fit report onto another bike, in three screens: the report's four numbers, the new
 // bike, what to set. Geometry only: the saddle and the bar centre stay where the report puts them.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { transferFit, TRANSFER_MATCH } from '../engine/transfer'
 import { SADDLE_LENGTHS, SPACER_MAX, STEM_MAX, STEM_MIN } from '../engine/constants'
 import { PART_LIMITS, within } from '../engine/limits'
 import { termNote, useT, type Key } from '../i18n'
 import { BikeMeasure, Drawing, type Mark } from './BikeSide'
 import { BikePicker, PartsNow } from './BikePicker'
-import { frameReady, REPORT_FIELDS, REPORT_OPTIONAL, num, type Form, type ReportKey, type SaddleType } from './form'
+import { frameReady, partNum, partOk, REPORT_FIELDS, REPORT_OPTIONAL, num, type Form, type ReportKey, type SaddleType } from './form'
 import { LenInput, useUnits } from './units'
 
 type Set = (p: Partial<Form>) => void
@@ -21,6 +21,10 @@ const good = (f: Form, k: ReportKey) => {
 }
 export const transferReady = (f: Form): boolean => [...REPORT_FIELDS, ...REPORT_OPTIONAL].every((k) => good(f, k))
 
+const partsOk = (f: Form) => partOk('crankLength', f.crank) && partOk('barReach', f.cur.barReach)
+/** The new bike is known, and nothing typed about its parts is impossible. */
+export const targetReady = (f: Form): boolean => frameReady(f) && partsOk(f)
+
 export function transferred(form: Form) {
   if (!transferReady(form) || !frameReady(form)) return null
   const v = (k: ReportKey) => val(form, k)
@@ -29,8 +33,8 @@ export function transferred(form: Form) {
       crank: v('crank') ?? undefined, handlebarReach: v('handlebarReach') ?? undefined,
       saddleLength: form.reportSaddle ? SADDLE_LENGTHS[form.reportSaddle] : undefined },
     { stack: num(form.v.stack)!, reach: num(form.v.reach)!, hta: num(form.v.hta)!, sta: num(form.v.sta)! },
-    { crank: num(form.crank ?? '') ?? undefined, seatpostSetback: num(form.post ?? '') ?? undefined,
-      saddleLength: form.saddle ? SADDLE_LENGTHS[form.saddle] : undefined, handlebarReach: num(form.cur.barReach ?? '') ?? undefined },
+    { crank: partNum('crankLength', form.crank), seatpostSetback: num(form.post ?? '') ?? undefined,
+      saddleLength: form.saddle ? SADDLE_LENGTHS[form.saddle] : undefined, handlebarReach: partNum('barReach', form.cur.barReach) },
   )
 }
 
@@ -48,7 +52,7 @@ function ReportField({ k, form, set, tried, onFocus }: { k: ReportKey; form: For
         <span className="lbl">{t(`tr.${k}` as Key)}</span>
         <small>{termNote(t, `tr.${k}.en` as Key) || t(`tr.${k}.d` as Key)}</small>
         <span className="inp">
-          <LenInput value={form.report?.[k] ?? ''} onValue={put} placeholder={need ? undefined : t('s.optional')}
+          <LenInput signed={k === 'saddleSetback'} value={form.report?.[k] ?? ''} onValue={put} placeholder={need ? undefined : t('s.optional')}
             aria-invalid={msg !== ''} aria-describedby={msg ? `e-${k}` : undefined} />
           <i>{u.label}</i>
         </span>
@@ -92,11 +96,12 @@ export function TransferReport({ form, set, tried, focus, setFocus }: { form: Fo
 
 export function TransferBike({ form, set, tried }: { form: Form; set: Set; tried: boolean }) {
   const t = useT()
+  const [open, setOpen] = useState(false)
   return (
     <>
       <h2 tabIndex={-1}>{t('tr.step2')}</h2>
       <BikePicker form={form} set={set} tried={tried} />
-      <details className="fold">
+      <details className="fold" open={open || !partsOk(form)} onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>{t('tr.parts')}<small>{t('tr.old.opt')}</small></summary>
         <PartsNow form={form} set={set} />
       </details>

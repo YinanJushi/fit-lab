@@ -1,22 +1,30 @@
 // Minimal offline support: the app is fully client-side, so cache what it loads.
 // BUILD is replaced with a new value on every production build (vite.config.ts), so each deploy
-// installs a new worker with its own cache and the previous deploy's files are deleted. The pose
-// model and its runtime (~10 MB) live in a cache of their own that survives deploys.
+// installs a new worker with its own cache. The previous deploy's files stay one round longer: a page
+// opened before the deploy still asks for them. NEED and MORE are filled in by the build too. The pose
+// model and its runtime (~24 MB) live in a cache of their own that survives deploys.
 const BUILD = '__BUILD__'
 const CACHE = `fitlab-${BUILD}`
 const MODELS = 'fitlab-models-v1'
-const CORE = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './rider.webp']
+const CORE = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './rider.webp', '__NEED__']
+const MORE = ['__MORE__']
+
+// this deploy's copy first, then the one before it
+const kept = async (req) => (await (await caches.open(CACHE)).match(req)) ?? caches.match(req)
 
 const isModel = (url) => /\/(models|mediapipe)\//.test(new URL(url).pathname)
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()))
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE).then(() => Promise.all(MORE.map((f) => c.add(f).catch(() => {}))))).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== MODELS).map((k) => caches.delete(k))))
+      .then((keys) => {
+        const old = keys.filter((k) => k.startsWith('fitlab-') && k !== CACHE && k !== MODELS).sort()
+        return Promise.all(old.slice(0, -1).map((k) => caches.delete(k)))
+      })
       .then(() => self.clients.claim()),
   )
 })
@@ -33,7 +41,7 @@ self.addEventListener('fetch', (e) => {
           caches.open(CACHE).then((c) => c.put('./', copy)).catch(() => {})
           return res
         })
-        .catch(() => caches.match('./').then((hit) => hit ?? Response.error())),
+        .catch(() => kept('./').then((hit) => hit ?? Response.error())),
     )
     return
   }
@@ -50,7 +58,7 @@ self.addEventListener('fetch', (e) => {
   }
   // app files: serve the cache at once, refresh in the background; offline with no copy is an error
   e.respondWith(
-    caches.match(req).then((hit) => {
+    kept(req).then((hit) => {
       const net = fetch(req)
         .then((res) => {
           // clone now: the page may read the body before the cache does

@@ -5,7 +5,7 @@ import { decode, open, preload } from './shopPack'
 
 /** The site's own bike: every part a group that turns about its own middle. Cut off by `clip`. */
 export async function coverBike(renderer: THREE.WebGLRenderer) {
-  const buf = await preload(), head = open(buf)
+  const buf = await preload('bike'), head = open(buf)
 
   // what the gloss reflects: an orange room with long white lamps
   const room = new THREE.Scene()
@@ -25,7 +25,6 @@ export async function coverBike(renderer: THREE.WebGLRenderer) {
   const bike = new THREE.Group()
   const geos: THREE.BufferGeometry[] = []
   for (const m of head.meshes) {
-    if (['shop', 'back', 'top', 'front', 'stand'].includes(m.part)) continue
     const g = decode(buf, m).geo
     geos.push(g)
     ;(parts[m.part] ??= new THREE.Group()).add(new THREE.Mesh(g, mats[m.mat] ?? mats.carbon))

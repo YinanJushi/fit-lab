@@ -73,7 +73,8 @@ export function riderPose(body: BodyData, goal: Goal, saddle: Point, crank: numb
   const shoulderAngle = adapt?.reducedUpperLimb
     ? Math.min(PROFILES[goal].shoulderAngle, ADAPT_SHOULDER_ANGLE)
     : PROFILES[goal].shoulderAngle
-  const flexDrop = (goal === 'race' || goal === 'aero' ? MAX_DROP_RACE : MAX_DROP_EVERYDAY)[body.flexibility] * Math.hypot(saddle.x, saddle.y)
+  const drops = goal === 'race' || goal === 'aero' ? MAX_DROP_RACE : MAX_DROP_EVERYDAY
+  const flexDrop = (body.flexibility === 1.5 ? (drops[1] + drops[2]) / 2 : drops[body.flexibility]) * Math.hypot(saddle.x, saddle.y)
   const goalDrop = (PROFILES[goal].maxDrop ?? Infinity) * Math.hypot(saddle.x, saddle.y)
   const maxDrop = Math.min(flexDrop, goalDrop)
   const hip = { ...saddle }

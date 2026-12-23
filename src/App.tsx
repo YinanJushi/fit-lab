@@ -2,20 +2,21 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { trackEvent } from './analytics'
 import { findBike, loadBikes, useBikesReady, type Bike, type BikeSize } from './data/bikes'
 import { computeFit } from './engine/fit'
-import { afresh, checkIn, cockpitAtLimit, hurts, tuneOf, type TuneKey } from './ui/tune'
+import { afresh, checkIn, cockpitAtLimit, hurts, settled, tuneOf, typed, type TuneKey } from './ui/tune'
 import { LangContext, makeT } from './i18n'
 import { MINE } from './ui/BikePicker'
 import { BikeMeasure, type Mark } from './ui/BikeSide'
 import { PickBike, SizeScreen } from './ui/BuyScreen'
 import { CheckIn, Feel } from './ui/Feel'
 import { FullReport } from './ui/FullReport'
-import { bikeReady, bodyReady, EMPTY_FORM, exampleForm, feetReady, frameReady, ownerInput, ownsBike, setOwns, syncSavedBike, toInput, sureOnce, toRider, twiceProblem, wantsBars, type Form } from './ui/form'
+import { bikeReady, bodyReady, EMPTY_FORM, exampleForm, feetReady, frameReady, ownerInput, ownsBike, setOwns, syncSavedBike, toInput, toRider, twiceProblem, wantsBars, type Form } from './ui/form'
 import { numbersOf, useHistory } from './ui/history'
 import { MyFits } from './ui/MyFits'
 import { Measure, MeasurePicture, type MeasureWhat } from './ui/Measure'
 import { BikeStep, BodyStep, FeetStep, Home, NowStep, RideStep } from './ui/Steps'
-import { load, save } from './ui/storage'
-import { transferred, transferReady, TransferBike, TransferDrawing, TransferReport, TransferResult } from './ui/Transfer'
+import { mendForm, reopened } from './ui/mend'
+import { read, save } from './ui/storage'
+import { targetReady, transferred, transferReady, TransferBike, TransferDrawing, TransferReport, TransferResult } from './ui/Transfer'
 import { askLook } from './ui/shopLook'
 import { BackButton, FixScreen, PlanScreen, Stage } from './ui/TuneScreen'
 import { makeUnits, UnitsContext } from './ui/units'
@@ -46,7 +47,7 @@ function reachable(step: number, f: Form): number {
 }
 
 export default function App() {
-  const [form, setForm] = useState<Form>(() => load(STORAGE_KEY, { ...EMPTY_FORM, lang: /^zh/i.test(navigator.language) ? 'zh' : 'en' }))
+  const [form, setForm] = useState<Form>(() => mendForm(read(STORAGE_KEY), { ...EMPTY_FORM, lang: /^zh/i.test(navigator.language) ? 'zh' : 'en' }))
   const [side, setSide] = useState<Side>('')
   const [dir, setDir] = useState<'' | 'fwd' | 'bak'>('')
   /** Continue was pressed with something missing: the screen shows what */
@@ -160,6 +161,8 @@ export default function App() {
   }
 
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }))
+  /** figures on the bike typed by hand: the list no longer starts where it did */
+  const put = (patch: Partial<Form>) => setForm((f) => ({ ...(patch.cur ? typed(f, patch.cur) : f), ...patch, ...(patch.cur ? { cur: typed(f, patch.cur).cur } : {}) }))
   const pickBike = (b: Bike, s: BikeSize) =>
     set({
       bike: { type: b.type, brand: b.brand, model: b.model, year: b.year, size: s.label },
@@ -176,7 +179,7 @@ export default function App() {
     setFlown(true)
     window.setTimeout(on, 240)
   }
-  const open = (f: Form) => { setForm({ ...f, lang: form.lang, units: form.units }); go(RESULT) }
+  const open = (f: Form) => { setForm(reopened(f, form)); go(RESULT) }
 
   /** the same place in the browser's history, another screen */
   const swap = (v: View) => { window.history.replaceState({ v, n: depth.current }, ''); show(v, depth.current) }
@@ -194,7 +197,7 @@ export default function App() {
   }
 
   const next = () => {
-    const ok = side === 'transfer' ? transferReady(form) : side === 'transfer-bike' ? frameReady(form)
+    const ok = side === 'transfer' ? transferReady(form) : side === 'transfer-bike' ? targetReady(form)
       : step === FEET ? feetReady(form) : step === BODY ? bodyReady(form) && (!owns || twiceProblem(form, 'inseam') === null) : step === RIDE ? rider !== null : step === BIKE ? frameReady(form) : bikeReady(form) && twiceProblem(form, 'saddleHeight') === null
     if (!ok) {
       setTried(true)
@@ -204,7 +207,7 @@ export default function App() {
     }
     if (side) { go(HOME, side === 'transfer' ? 'transfer-bike' : 'transfer-result'); return }
     // nothing changed since the list was made: what is ticked off stays ticked off
-    if (step === NOW) setForm((f) => ({ ...f, tune: tuneOf(f) }))
+    if (step === NOW) setForm((f) => { const t = tuneOf(f), g = t === f.tune ? f : settled(f); return { ...g, tune: tuneOf(g) } })
     go(step === BODY && owns ? FEET : step === BODY ? RIDE : step === FEET ? (wantsBars(form) ? RIDE : NOW) : step === RIDE && owns ? BIKE : step === BIKE ? NOW : RESULT)
   }
 
@@ -240,17 +243,24 @@ export default function App() {
     <div className="duo"><div className={`side ${look}`} aria-hidden="true">{picture}</div>{page}</div>
   )
   const mark = (focus || 'saddleHeight') as Mark
+  /** Enter in a number box goes on, as the button does */
+  const enter = (e: React.KeyboardEvent) => {
+    const el = e.target as Element
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || !(el instanceof HTMLInputElement) || !/^(text|number)$/.test(el.type) || el.closest('.save-bike')) return
+    e.preventDefault()
+    next()
+  }
   /** a step in front of the workshop: the open stage, then the sheet with the words */
   const flow = (look: Parameters<typeof askLook>[0], page: ReactNode, kind = '') => (
     <div className={`flow ${kind}`}><Stage onBack={back}>{(look === 'ride' || look === 'ache' || look === 'feet') && !flat && <small className="tag">{t('s.sketch')}</small>}</Stage>{page}<Look look={askLook(look, form, focus)} /></div>
   )
   const step3d = (look: Parameters<typeof askLook>[0], page: ReactNode, label: string) => flow(look,
-    <div className="wrap">{!side && bar}
+    <div className="wrap" onKeyDown={enter}>{!side && bar}
       <div className="body">{page}</div>
       <div className="foot"><button className="primary" onClick={next}>{label}</button></div>
     </div>, look === 'ride' || look === 'ache' || look === 'now' ? 'ask watch' : 'ask')
   const ask = (page: ReactNode, label: string) => (
-    <div className="wrap">{top(true)}
+    <div className="wrap" onKeyDown={enter}>{top(true)}
       <div className="body">{page}</div>
       <div className="foot"><button className="primary" onClick={next}>{label}</button></div>
     </div>
@@ -266,8 +276,8 @@ export default function App() {
           onGoal={(goal) => set({ goal })} onTune={() => start(true)} onShop={() => start(false)}
           onBody={(m) => {
             const v = { ...form.v, inseam: String(m.inseam), ...Object.fromEntries((['torso', 'arm', 'shoulderWidth'] as const).filter((k) => m[k] > 0).map((k) => [k, String(m[k])])) }
-            // the camera has its own way of checking a reading
-            set({ v, ...sureOnce({ ...form, v }, 'inseam') })
+            // an estimate: the legs are still to be measured once with a tape, as after any first reading
+            set({ v, twice: { ...form.twice, inseam: [v.inseam, ''] } })
             if (step !== BODY) return false
             back()
             return true
@@ -303,7 +313,7 @@ export default function App() {
     const at = form.tune?.at
     if (side === 'fix' && owns && mine && at) return <FixScreen form={form} input={mine} at={at} update={setForm} onBack={back} flat={flat} />
     if (step === RESULT && owns && mine) return (
-      <PlanScreen form={form} input={mine} onBack={back} onOpen={openPart} onReport={() => go(RESULT, 'report')} onFeel={() => go(RESULT, 'feel')} onCheck={() => go(RESULT, 'check')} onLook={() => measure('ride')} onRule={() => set({ byRule: true, tune: undefined })}
+      <PlanScreen form={form} input={mine} onBack={back} onOpen={openPart} onReport={() => go(RESULT, 'report')} onFeel={() => go(RESULT, 'feel')} onCheck={() => go(RESULT, 'check')} onLook={() => measure('ride')} onRule={() => setForm((f) => ({ ...settled(f), byRule: true }))}
         onHome={() => go(HOME)} onBars={() => { set({ bars: true }); go(rider && frameReady(form) ? NOW : RIDE); if (rider && frameReady(form)) setFocus('stemLength') }} onSave={saveFit} saved={saved} flat={flat} />
     )
     // a saved bike that is not in the database (typed in by hand) cannot be compared by size: choose again
@@ -316,7 +326,7 @@ export default function App() {
         </div>
         {known && (
           <div className="foot">
-            <button className="primary" onClick={() => go(RESULT, 'report')}>{t('s.buy.report')}</button>
+            <button className="primary" disabled={!bikesReady} onClick={() => go(RESULT, 'report')}>{t('s.buy.report')}</button>
             <div className="links">
               <button className="link" onClick={unpick}>{t('s.buy.other')}</button>
               <button className="link" disabled={saved} onClick={saveFit}>{t(saved ? 'hist.saved' : 'hist.save')}</button>
@@ -325,14 +335,14 @@ export default function App() {
           </div>
         )}
       </div>, 'ask')
-    if (step === FEET) return step3d('feet', <FeetStep form={form} set={set} tried={tried} />, t('next'))
+    if (step === FEET) return step3d('feet', <FeetStep form={form} set={put} tried={tried} />, t('next'))
     if (step === BODY) return step3d('body',
       <BodyStep owner={owns !== false} form={form} set={set} tried={tried} focus={focus || 'height'} setFocus={setFocus}
         onMeasure={() => measure('body')}
         onExample={() => setForm((f) => ({ ...exampleForm(f), owns: f.owns, step: BODY }))} />, t('next'))
     if (step === RIDE) return step3d('ride', <RideStep form={form} set={set} tried={tried} />, t(owns ? 'next' : 's.see.bikes'))
     if (step === BIKE) return step3d('bike', <BikeStep form={form} set={set} tried={tried} />, t('next'))
-    return step3d('now', <NowStep form={form} set={(p) => set(p.cur ? { ...p, tune: undefined } : p)} tried={tried} focus={mark} setFocus={setFocus} flat={flat} />, t('s.see.fix'))
+    return step3d('now', <NowStep form={form} set={put} tried={tried} focus={mark} setFocus={setFocus} flat={flat} />, t('s.see.fix'))
   }
 
   return (

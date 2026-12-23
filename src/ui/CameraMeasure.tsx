@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { combineMeasurements, LM, measurementsFromPose, type PoseMeasurements, type PoseProblem, type PoseResult } from '../engine/bodyFromPose'
 import { checkProportion } from '../engine/proportions'
 import { useUnits } from './units'
-import { loadLandmarker } from './pose'
+import { ModelNote } from './ModelNote'
+import { loadLandmarker, useModelShare } from './pose'
 import { useT, type Key } from '../i18n'
 
 type Phase = 'intro' | 'camera' | 'countdown' | 'burst' | 'working' | 'result' | 'error'
@@ -39,6 +40,8 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
   const shot = useRef<HTMLCanvasElement>(null)
   const stream = useRef<MediaStream | null>(null)
   const timer = useRef<number | null>(null)
+  const shooting = useRef(false)
+  const ready = useModelShare() === 1
 
   const stopCamera = () => {
     stream.current?.getTracks().forEach((tr) => tr.stop())
@@ -48,11 +51,6 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
   /** left the page while the camera was still being asked for: switch it off again */
   const gone = useRef(false)
   useEffect(() => { gone.current = false; return () => { gone.current = true; stopCamera() } }, [])
-  // start loading the model while the user reads the instructions
-  useEffect(() => {
-    loadLandmarker().catch(() => {})
-  }, [])
-
   const fail = (k: Key) => {
     stopCamera()
     setErr(k)
@@ -69,6 +67,8 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
       })
       if (gone.current) { s.getTracks().forEach((tr) => tr.stop()); return }
       stream.current = s
+      // fetched while they step into the picture; the timer waits for it
+      loadLandmarker().catch(() => { if (!gone.current && stream.current) fail('cam.error.load') })
       setPhase('camera')
       requestAnimationFrame(() => {
         if (video.current) {
@@ -120,7 +120,10 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
   /** Grabs BURST frames from the live camera, GAP ms apart, while the person holds still. */
   const takePhoto = () => {
     const v = video.current
-    if (!v || !v.videoWidth) return
+    if (!v || !v.videoWidth || shooting.current) return
+    // pressed while the timer was running: one round, not two
+    if (timer.current) window.clearInterval(timer.current)
+    shooting.current = true
     setPhase('burst')
     setShotN(0)
     void measureFrames(async (i) => {
@@ -130,7 +133,7 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
       f.height = v.videoHeight
       f.getContext('2d')?.drawImage(v, 0, 0)
       return f
-    }, BURST, true)
+    }, BURST, true).finally(() => { shooting.current = false })
   }
 
   const countdown = () => {
@@ -214,6 +217,7 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
             <li>{t('cam.step3')}</li>
           </ol>
           <p className="tip">{t('rv.privacy')}</p>
+          <ModelNote />
           <button className="primary" onClick={() => startCamera()}>{t('cam.start')}</button>
           <label className="secondary file-btn">
             {t('cam.upload')}
@@ -231,11 +235,12 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
             {phase === 'burst' && <div className="cam-count small">{t('cam.hold', { i: shotN, n: BURST })}</div>}
           </div>
           <p className="muted">{t('cam.hint')}</p>
+          <ModelNote />
           {phase !== 'burst' && <div className="actions-inline">
             {phase === 'camera' ? (
-              <button className="primary" onClick={countdown}>{t('cam.timer')}</button>
+              <button className="primary" disabled={!ready} onClick={countdown}>{t('cam.timer')}</button>
             ) : null}
-            <button className="secondary" onClick={takePhoto}>{t('cam.now')}</button>
+            <button className="secondary" disabled={!ready} onClick={takePhoto}>{t('cam.now')}</button>
             <button
               className="secondary"
               onClick={() => {
@@ -252,7 +257,7 @@ export default function CameraMeasure({ heightMm, onApply }: Props) {
 
       <canvas ref={shot} className={phase === 'result' ? 'cam-shot' : 'cam-shot hidden'} />
 
-      {phase === 'working' && <p className="muted center">{t('cam.working')}</p>}
+      {phase === 'working' && (ready ? <p className="muted center">{t('cam.working')}</p> : <ModelNote />)}
 
       {phase === 'result' && result && (
         <div className="cam-body">

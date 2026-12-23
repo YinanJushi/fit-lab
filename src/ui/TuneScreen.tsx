@@ -12,7 +12,7 @@ import { estimatedFields, toInput, wantsBars, type Form } from './form'
 import { PART } from './Feel'
 import { RiderHero, RiderStage, type StageDir } from './RiderPhoto'
 import { shopLook } from './shopLook'
-import { asFound, doneItem, hoodNow, itemsOf, modeOf, nextOf, skipItem, stuck, tiltNow, tuneOf, undoItem, type TuneItem, type TuneKey } from './tune'
+import { asFound, doneItem, hoodNow, isLook, itemsOf, modeOf, nextOf, saddleNext, skipItem, stuck, tiltNow, tuneOf, undoItem, type TuneItem, type TuneKey } from './tune'
 import { useUnits, type UnitFmt } from './units'
 import { compare, Look, usePhase } from './World'
 
@@ -52,7 +52,7 @@ function describe(it: TuneItem, form: Form, t: T, u: UnitFmt): Words {
   }
   if (it.key === 'fore') {
     const part = t('s.part.fore')
-    if (it.by === 0) { const big = t('s.fix.fore.set', { lo: u.num(it.band[0]), hi: u.len(it.band[1]) }); return { part, big, row: `${u.num(it.band[0])}–${u.len(it.band[1])}`, lines: [], how: t('s.fix.fore.check'), dir: null } }
+    if (it.by === 0) { const n = u.len(it.start ?? (it.band[0] + it.band[1]) / 2); return { part, big: t('s.fix.fore.set', { n }), row: t('s.fix.fore.about', { n }), lines: [t('s.fix.fore.give', { n: u.len(Math.round((it.band[1] - it.band[0]) / 2)) })], how: t('s.fix.fore.check'), dir: null } }
     const by = Math.abs(it.by), big = t(it.by > 0 ? 's.fix.fore.back' : 's.fix.fore.fwd', { n: u.len(by) })
     return {
       part, big, row: big, lines: it.now === undefined || it.to === undefined ? [] : [`${u.num(it.now)} → ${u.len(it.to)}`], how: t('s.fix.fore.how'),
@@ -62,11 +62,12 @@ function describe(it: TuneItem, form: Form, t: T, u: UnitFmt): Words {
   if (it.key === 'saddle') {
     const part = t('r.saddleHeight')
     if (it.now === undefined) return { part, big: u.len(it.to), row: u.len(it.to), lines: [], how: t('s.fix.set'), dir: null }
-    const d = it.to - it.now
-    const big = t(d > 0 ? 's.fix.up' : 's.fix.down', { n: u.len(Math.abs(d)) })
+    // the list says how far in all, the page how far this time
+    const d = it.to - it.now, next = saddleNext(it)
+    const say = (mm: number) => t(d > 0 ? 's.fix.up' : 's.fix.down', { n: u.len(Math.abs(mm)) })
     return {
-      part, big, row: big, lines: [`${u.num(it.now)} → ${u.len(it.to)}`], how: t(d > 0 ? 's.fix.up.how' : 's.fix.down.how'),
-      note: it.follows ? t('s.fix.follow') : it.times > 1 ? t('s.fix.times', { n: it.times, step: u.len(SADDLE_STEP) }) : undefined, dir: d > 0 ? 'up' : 'down',
+      part, big: say(next - it.now), row: say(d), lines: [`${u.num(it.now)} → ${u.len(next)}`], how: t(d > 0 ? 's.fix.up.how' : 's.fix.down.how'),
+      note: it.follows ? t('s.fix.follow') : it.times > 1 ? t('s.fix.times', { all: u.len(Math.abs(d)), n: it.times }) : undefined, dir: d > 0 ? 'up' : 'down',
     }
   }
   if (it.key === 'tilt') {
@@ -95,7 +96,7 @@ function describe(it: TuneItem, form: Form, t: T, u: UnitFmt): Words {
   const guess = estimatedFields(form).some((k) => k !== 'shoulderWidth')
   return {
     part: t(dl || turned ? 's.part.stem' : 'r.spacers'), big: heads[0], row: heads.join(t('s.and')), lines,
-    how: t(!swap && ds > 0 && !turned ? 's.fix.spacer.how' : 's.fix.stem.how'), note: swap && guess ? t('s.fix.guess') : it.partial ? t('s.fix.part') : undefined, dir,
+    how: t('s.fix.stem.how', { do: t(swap ? 's.fix.stem.swap' : turned ? 's.fix.stem.flip' : ds > 0 ? 's.fix.stem.add' : 's.fix.stem.cut') }), note: swap && guess ? t('s.fix.guess') : it.partial ? t('s.fix.part') : undefined, dir,
   }
 }
 
@@ -124,7 +125,8 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onCh
   const look = useMemo(() => shopLook(form, r.saddleHeight, null, 'ride', true), [form, r])
   /** false: only the saddle was asked about and the frame is unknown, so there are no other figures */
   const full = useMemo(() => toInput(form) !== null, [form])
-  const left = items.filter((i) => !tune.did.includes(i.key) && !tune.skip.includes(i.key)).length
+  const open = items.filter((i) => !tune.did.includes(i.key) && !tune.skip.includes(i.key)), looks = open.filter(isLook).length, left = open.length - looks
+  const nth = (i: TuneItem) => items.filter((x) => !isLook(x)).indexOf(i) + 1
   const has = (k: TuneKey) => items.some((i) => i.key === k)
   const mode = modeOf(form), jam = useMemo(() => stuck(input, form), [input, form])
   // what was given and is not on the list: fine as it is, or left alone because nothing there hurts
@@ -143,12 +145,16 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onCh
     : limit && mode === 'rule' ? t('s.note.limit')
     : r.warnings.some((w) => w.code !== 'saddle_change_large') ? t('s.note.more') : ''
   const more = full ? <button className="link" onClick={onReport}>{t('s.report')}</button> : null
-  const waiting = !next && form.trial !== undefined && tune.did.length > 0
+  /** the saddle has moved once and has further to go: ride first */
+  const pause = tune.begun === true && form.trial?.key === 'saddle'
+  const waiting = pause || (!next && form.trial !== undefined && tune.did.length > 0)
   const back = next?.back === true, last = form.trial?.key
   const [title, line] = jam ? [t(`s.stuck.${jam}`), t(jam === 'conflict' ? 'sym.conflict' : 's.stuck.tried.d')]
+    : pause ? [t('s.plan.pause'), t('s.plan.pause.d')]
     : back ? [t('s.plan.back'), t('s.plan.back.d')]
     : next && mode === 'pain' ? [t('s.plan.pain'), t('s.for', { s: t(`sym.${next.why!.symptom}` as Key) })]
-    : next ? [t(tune.did.length || form.kept?.length ? 's.plan.left' : left === 1 ? 's.plan.one' : 's.plan', { n: left }), last === 'cleat' && next.key === 'saddle' ? t('s.plan.seat') : tune.did.length || form.kept?.length ? t('s.plan.ride') : '']
+    : next && left === 0 ? [t(tune.did.length || form.kept?.length ? 's.plan.look.left' : 's.plan.look', { n: looks }), t('s.plan.look.d')]
+    : next ? [t(tune.did.length || form.kept?.length ? 's.plan.left' : left === 1 ? 's.plan.one' : 's.plan', { n: left }), last === 'cleat' && next.key === 'saddle' ? t('s.plan.seat') : tune.did.length || form.kept?.length ? t('s.plan.ride') : looks ? t('s.plan.look.too', { n: looks }) : '']
     : waiting ? [t('s.end.ride'), t('s.end.ride.d')]
     : mode === 'good' ? [t('s.end.good'), t('s.end.good.d')]
     : [t(tune.did.length ? 's.end' : tune.skip.length ? 's.end.skip' : 's.end.none'), '']
@@ -164,12 +170,12 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onCh
           <h2 tabIndex={-1}>{title}</h2>
           {line && <p className="muted">{line}{rule && <> {rule}</>}</p>}
           <ol className="list plan">
-            {items.map((i, n) => {
+            {items.map((i) => {
               const w = describe(i, form, t, u), did = tune.did.includes(i.key), skip = tune.skip.includes(i.key)
               return (
-                <li key={i.key} className={did ? 'did' : i === next ? 'next' : undefined}>
+                <li key={i.key} className={did ? 'did' : i === next && !waiting ? 'next' : isLook(i) ? 'look' : undefined}>
                   <button onClick={() => onOpen(i.key)}>
-                    <i aria-hidden="true">{did ? '✓' : n + 1}</i>
+                    <i aria-hidden="true">{did ? '✓' : isLook(i) ? '' : nth(i)}</i>
                     <span>{w.part}</span>
                     <b>{skip ? t('s.kept') : w.row}{did && <span className="sr-only">{t('s.done')}</span>}</b>
                   </button>
@@ -183,14 +189,14 @@ export function PlanScreen({ form, input, onBack, onOpen, onReport, onFeel, onCh
           {note && <p className="note">{note}</p>}
         </div>
         <div className="foot">
-          {next ? <button className="primary" onClick={() => onOpen(next.key)}>{t(left < items.length ? 's.plan.next' : 's.plan.start')}</button>
-            : jam ? <button className="primary" onClick={onLook}>{t('s.look')}</button>
+          {next && !waiting ? <button className="primary" onClick={() => onOpen(next.key)}>{t(isLook(next) ? 's.plan.look.go' : open.length < items.length || tune.begun ? 's.plan.next' : 's.plan.start')}</button>
+            : jam ? <button className="primary" onClick={onLook}>{t('s.looks')}</button>
             : waiting ? <button className="primary" onClick={onCheck}>{t('s.rode')}</button>
             : <button className="primary" disabled={saved} onClick={onSave}>{t(saved ? 'hist.saved' : 'hist.save')}</button>}
           <div className="links">
             {more}
             {waiting && save}
-            {next && form.trial && !between && <button className="link" onClick={onCheck}>{t('s.rode')}</button>}
+            {next && form.trial && !between && !waiting && <button className="link" onClick={onCheck}>{t('s.rode')}</button>}
             {!waiting && !(next && form.trial && !between) && <button className="link" onClick={onFeel}>{t(mode === 'pain' ? 's.feel.change' : 's.feel')}</button>}
             <button className="link" onClick={onHome}>{t('s.tohome')}</button>
           </div>
@@ -224,10 +230,11 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
   const tune = useMemo(() => tuneOf(form), [form])
   const items = useMemo(() => itemsOf(form, tune), [form, tune])
   // the part stays on screen while the page slides away, whatever its state has become
-  const n = Math.max(0, items.findIndex((i) => i.key === at)), item = items[n] as TuneItem | undefined
+  const item = items.find((i) => i.key === at) ?? items[0] as TuneItem | undefined
+  const steps = items.filter((i) => !isLook(i)), n = steps.indexOf(item!)
   const did = tune.did.includes(at)
   const [riding, setRiding] = useState(false), [mixed, setMixed] = useState(100)
-  const look = useMemo(() => shopLook(did ? form : asFound(form, tune), computeFit(input).saddleHeight, item && did && item.key === 'fore' ? { ...item, by: 0 } : item ?? null, 'whole', riding), [form, tune, input, item, did, riding])
+  const look = useMemo(() => shopLook(did ? form : asFound(form, { ...tune, begun: undefined }), computeFit(input).saddleHeight, item && did && item.key === 'fore' ? { ...item, by: 0 } : item?.key === 'saddle' && !did ? { ...item, to: saddleNext(item) } : item ?? null, 'whole', riding), [form, tune, input, item, did, riding])
   if (!item) return null
   // the saddle's height and the bars change how someone sits; a degree of tilt does not show
   const shows = !flat && !did && (item.key === 'cockpit' || (item.key === 'saddle' && item.now !== undefined))
@@ -239,7 +246,7 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
       <Stage onBack={onBack}>{flat && (item.key === 'saddle' || item.key === 'cockpit') && <RiderStage part={item.key} dir={w.dir} />}{!flat && (riding || item.key === 'cleat' ? <small className="tag">{t('s.sketch')}</small> : look.tool && <Hands />)}</Stage><Look look={look} />
       <div className="wrap">
         <div className="body">
-          <h2 className="what" tabIndex={-1}>{w.part}{items.length > 1 && <small>{t('s.plan.at', { i: n + 1, n: items.length })}</small>}<span className="big">{w.big}</span></h2>
+          <h2 className="what" tabIndex={-1}>{w.part}{n < 0 ? <small>{t('s.looks')}</small> : steps.length > 1 && <small>{t('s.plan.at', { i: n + 1, n: steps.length })}</small>}<span className="big">{w.big}</span></h2>
           {item.why && item.key !== 'care' && <p className="muted">{t('s.for', { s: t(`sym.${item.why.symptom}` as Key) })}</p>}
           {w.lines.map((l) => <p className="fromto" key={l}>{l}</p>)}
           {w.note && <p className="note">{w.note}</p>}
@@ -250,7 +257,7 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
           )}
           {riding && shows
             ? <label className="ba"><span>{t('s.before')}</span><input type="range" min={0} max={100} value={mixed} aria-label={t('s.ba')} style={{ '--v': `${mixed}%` } as CSSProperties} onChange={(e) => { setMixed(+e.target.value); compare(+e.target.value / 100) }} /><span>{t('s.after')}</span></label>
-            : <p className="muted">{w.how}</p>}
+            : w.how.includes('\n') ? <ol className="muted steps">{w.how.split('\n').map((l) => <li key={l}>{l}</li>)}</ol> : <p className="muted">{w.how}</p>}
           {item.why && <Basis symptom={item.why.symptom} />}
           {item.key === 'cleat' && <p className="basis">{t('sym.source')} <a href={CLEAT_SOURCE} target="_blank" rel="noopener noreferrer">Hogg 2014</a></p>}
         </div>
@@ -258,7 +265,8 @@ export function FixScreen({ form, input, at, update, onBack, flat }: { form: For
           {did
             ? <button className="secondary" onClick={() => act((f) => undoItem(f, at))}>{t('s.undo')}</button>
             : <button className="primary" onClick={() => act((f) => doneItem(f, item))}>{t('s.done')}</button>}
-          {!did && !tune.skip.includes(at) && <button className="link" onClick={() => act((f) => skipItem(f, item))}>{t(item.why ? 's.skip.why' : 's.skip')}</button>}
+          {!did && at === 'saddle' && tune.begun && <button className="link" onClick={() => act((f) => undoItem(f, at))}>{t('s.undo')}</button>}
+          {!did && !tune.skip.includes(at) && <button className="link" onClick={() => act((f) => skipItem(f, item))}>{t(item.why ? 's.skip.why' : at === 'saddle' && tune.begun ? 's.skip.here' : 's.skip')}</button>}
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
-// Bakes soft light into the workshop with a small path tracer, then packs everything into one file.
+// Bakes soft light into the workshop with a small path tracer, then packs the bike and the room into a file each
+// (the cover needs only the bike).
 // Run it only when the bike or the workshop changes: node scripts/shop/build.mjs
-// It writes src/ui/shop.pack (gzipped, because GitHub Pages does not compress unknown file types).
+// It writes src/ui/bike.pack and src/ui/room.pack (gzipped, because GitHub Pages does not compress unknown file types).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { availableParallelism } from 'node:os'
 import { writeFileSync } from 'node:fs'
@@ -166,8 +167,11 @@ if (!isMainThread) {
   })
 
   // ---- pack: quantised, meshopt-coded streams with a JSON head
-  const chunks = [], meshes = []; let at = 0
-  const push = (b) => { const r = [at, b.length]; chunks.push(b); at += b.length; const pad = (4 - (at % 4)) % 4; if (pad) { chunks.push(new Uint8Array(pad)); at += pad } return r }
+  const packer = () => {
+    const chunks = [], meshes = []; let at = 0
+    return { chunks, meshes, push: (b) => { const r = [at, b.length]; chunks.push(b); at += b.length; const pad = (4 - (at % 4)) % 4; if (pad) { chunks.push(new Uint8Array(pad)); at += pad } return r } }
+  }
+  const packs = { bike: packer(), room: packer() }
   all.forEach((m, mi) => {
     const j = jobs[mi], I = Uint32Array.from(m.geo.index.array), [remap, unique] = MeshoptEncoder.reorderMesh(I, true, true)
     let r = 0; for (let k = 0; k < j.pos.length; k++) r = Math.max(r, Math.abs(j.pos[k]))
@@ -178,13 +182,17 @@ if (!isMainThread) {
       if (j.bike) nor[t * 4 + 3] = Math.round(j.out[i] * 127)
       else for (let c = 0; c < 3; c++) col[t * 4 + c] = Math.round(Math.min(1, j.out[i * 3 + c] / 4) ** 0.5 * 4095) * 16
     }
+    const { push, meshes } = packs[j.bike ? 'bike' : 'room']
     const enc = (a) => push(MeshoptEncoder.encodeVertexBuffer(new Uint8Array(a.buffer), unique, a.byteLength / unique))
     meshes.push({ part: m.part, mat: m.mat, v: unique, i: I.length, r, pos: enc(pos), nor: enc(nor), ...(j.bike ? {} : { col: enc(col) }), idx: push(MeshoptEncoder.encodeIndexBuffer(new Uint8Array(I.buffer), I.length, 4)) })
   })
-  const head = Buffer.from(JSON.stringify({ meshes, lights: LIGHTS, model: MODEL })), pad = (4 - (head.length % 4)) % 4
-  const n = Buffer.alloc(4); n.writeUInt32LE(head.length + pad)
-  const file = Buffer.concat([n, head, Buffer.alloc(pad, 32), ...chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))])
-  const packed = gzipSync(file, { level: 9 })
-  writeFileSync(new URL('../../src/ui/shop.pack', import.meta.url), packed)
-  console.log('shop.pack', (packed.length / 1e6).toFixed(2), 'MB, unpacked', (file.length / 1e6).toFixed(2), 'MB, total', ((Date.now() - t0) / 1000).toFixed(1), 's')
+  for (const [name, { chunks, meshes }] of Object.entries(packs)) {
+    const head = Buffer.from(JSON.stringify({ meshes, lights: name === 'room' ? LIGHTS : [], model: MODEL })), pad = (4 - (head.length % 4)) % 4
+    const n = Buffer.alloc(4); n.writeUInt32LE(head.length + pad)
+    const file = Buffer.concat([n, head, Buffer.alloc(pad, 32), ...chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))])
+    const packed = gzipSync(file, { level: 9 })
+    writeFileSync(new URL(`../../src/ui/${name}.pack`, import.meta.url), packed)
+    console.log(`${name}.pack`, (packed.length / 1e6).toFixed(2), 'MB, unpacked', (file.length / 1e6).toFixed(2), 'MB')
+  }
+  console.log('total', ((Date.now() - t0) / 1000).toFixed(1), 's')
 }

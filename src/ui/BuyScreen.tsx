@@ -5,7 +5,7 @@ import { computeFit } from '../engine/fit'
 import { evaluateSizes, matchBikes, sizeFlips, type RiderInput, type SizeRow, type SizeVerdict } from '../engine/sizes'
 import type { FitInput } from '../engine/types'
 import { useT, type Key } from '../i18n'
-import { latestOnly, sameFrameOnce } from './Extras'
+import { latestOnly, Loading, sameFrameOnce } from './Extras'
 import { estimatedFields, type Form } from './form'
 import { ReferenceBike } from './ReferenceBike'
 import { shortSize } from './sizeLabel'
@@ -46,7 +46,7 @@ export function PickBike({ rider, form, set, onPick }: { rider: RiderInput; form
               <button onClick={() => onPick(b, choose(b, rider))}><span>{b.brand} {b.model}</span><small>{b.year}</small></button>
             </li>
           ))}
-          {hits.length === 0 && <li className="msg">{t(ready ? 's.bike.nohit' : 'bike.loading')}</li>}
+          {hits.length === 0 && <li className="msg">{ready ? t('s.bike.nohit') : <Loading />}</li>}
         </ul>
       ) : (
         <>
@@ -57,7 +57,7 @@ export function PickBike({ rider, form, set, onPick }: { rider: RiderInput; form
                 onClick={() => { setN(5); set({ bike: { ...form.bike, type: k } }) }}>{t(`bike.type.${k}`)}</button>
             ))}
           </div>
-          {!ready && <p className="muted">{t('bike.loading')}</p>}
+          {!ready && <Loading />}
           {ready && found.length === 0 && <p className="muted">{t('finder.none', { type: t(`bike.type.${type}`) })}</p>}
           {found.length > 0 && <p className="cols"><span>{t('s.buy.bike')}</span><span>{t('s.buy.size')}</span></p>}
           <ul className="bikes">
@@ -86,12 +86,12 @@ export function SizeScreen({ rider, input, form, set, onPick }: { rider: RiderIn
   const rows = useMemo(() => (bike ? evaluateSizes(bike.sizes, rider) : []), [bike, rider])
   const flips = useMemo(() => (bike ? sizeFlips(bike.sizes, rider) : []), [bike, rider])
   const r = useMemo(() => computeFit(input), [input])
-  if (!bike) return <p className="muted">{t('bike.loading')}</p>
+  if (!bike) return <Loading />
   const at = rows.findIndex((x) => x.verdict === 'best')
   const best: SizeRow | undefined = rows[at]
-  const mid = at < 0 ? rows.findIndex((x) => x.label === b.size) : at
-  const from = Math.max(0, Math.min(mid - 1, rows.length - 4))
   const close = rows.filter((x) => x.close)
+  // two sizes away and more only works with parts at their limit: say which way it is off
+  const word = (x: SizeRow, i: number): Key => x.close ? 's.v.ok' : x.verdict === 'stretch' && at >= 0 && Math.abs(i - at) > 1 ? (i < at ? 's.v.small' : 's.v.large') : SHORT[x.verdict]
   const others = [...new Set(flips.map((f) => f.size))].filter((s): s is string => s !== null).map(shortSize)
   const note = !best ? t('s.size.none.d')
     : close.length ? t('s.size.between', { a: shortSize(best.label), b: close.map((c) => shortSize(c.label)).join(t('fc.join')) })
@@ -101,11 +101,11 @@ export function SizeScreen({ rider, input, form, set, onPick }: { rider: RiderIn
   return (
     <>
       <h2 tabIndex={-1}>{bike.brand} {bike.model}<span className="big">{best ? t('s.size.pick', { s: shortSize(best.label) }) : t('s.size.none')}</span></h2>
-      <div className="sz" role="group" aria-label={t('bike.size')}>
-        {rows.slice(from, from + 4).map((x) => (
+      <div className={`sz ${rows.length > 5 ? 'many' : ''}`} role="group" aria-label={t('bike.size')}>
+        {rows.map((x, i) => (
           <button key={x.label} className={x === best ? 'best' : ''} aria-pressed={x.label === b.size}
             onClick={() => onPick(bike, bike.sizes.find((s) => s.label === x.label)!)}>
-            <span className={shortSize(x.label).length > 4 ? 'long' : undefined}>{shortSize(x.label)}</span><small>{t(x.close ? 's.v.ok' : SHORT[x.verdict])}</small>
+            <span className={shortSize(x.label).length > 4 ? 'long' : undefined}>{shortSize(x.label)}</span><small>{t(word(x, i))}</small>
           </button>
         ))}
       </div>

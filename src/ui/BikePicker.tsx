@@ -4,6 +4,7 @@ import { shortSize } from './sizeLabel'
 import { BIKE_TYPES, brandsFor, COMMON_BRANDS, findBike, modelsFor, searchBikes, useBikes, type BikeType } from '../data/bikes'
 import { useT, type Key } from '../i18n'
 import { FrameDiagram } from './Diagrams'
+import { Loading } from './Extras'
 import { LenInput, useUnits } from './units'
 import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, isAngle, num, partOk, POST_PICKS, status, type CustomBike, type FieldKey, type Form, type SaddleType } from './form'
 
@@ -51,7 +52,7 @@ export function BikePicker({ form, set, tried = false }: { form: Form; set: (p: 
               ))}
             </ul>
           )}
-          {q.trim().length >= 2 && results.length === 0 && <p className="msg">{t(ready ? 's.bike.nohit' : 'bike.loading')}</p>}
+          {q.trim().length >= 2 && results.length === 0 && <p className="msg">{ready ? t('s.bike.nohit') : <Loading />}</p>}
           {!q && (
             <>
               <p className="q" id="q-brand">{t('s.bike.brands')}</p>
@@ -244,11 +245,11 @@ export function PartsNow({ form, set, title }: { form: Form; set: (p: Partial<Fo
               {u.len(b)}
             </button>
           ))}
-          <input className="chip-input" type="number" inputMode="decimal" placeholder={t('now.other')} aria-label={t('now.bar')}
-            value={BAR_REACH_PICKS.some((b) => String(b) === bar) ? '' : bar} onChange={(e) => set({ cur: { ...form.cur, barReach: e.target.value } })} />
+          <LenInput className="chip-input" placeholder={t('now.other')} aria-label={`${t('now.bar')}, ${u.label}`}
+            value={BAR_REACH_PICKS.some((b) => String(b) === bar) ? '' : bar} onValue={(v) => set({ cur: { ...form.cur, barReach: v } })} />
         </div>
         {partOk('barReach', bar) ? <small className="muted">{t('now.bar.how', { n: u.len(80) })}</small>
-          : <p className="msg" role="alert">{t('err.range', { min: PART_LIMITS.barReach[0], max: `${PART_LIMITS.barReach[1]} mm` })}</p>}
+          : <p className="msg" role="alert">{t('err.range', { min: u.num(PART_LIMITS.barReach[0]), max: u.len(PART_LIMITS.barReach[1]) })}</p>}
       </div>
     </section>
   )

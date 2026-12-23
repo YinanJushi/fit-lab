@@ -14,7 +14,7 @@ import {
 import { useHistory } from './history'
 import { hoodWord, tiltWord } from './TuneScreen'
 import { BodyFigure, RiderHero } from './RiderPhoto'
-import { bodyNum, LenInput, useUnits } from './units'
+import { bodyNum, feetTyped, LenInput, signedText, useUnits } from './units'
 
 type Set = (p: Partial<Form>) => void
 
@@ -89,7 +89,10 @@ function BodyField({ k, form, set, onFocus, tried, optional, use, twice }: { /**
   const put = (v: string) => set(twice ? putTake(form, 'inseam', 0, v) : { v: { ...form.v, [k]: v } })
   const second = useTwice(form, 'inseam', tried)
   const [lo, hi] = RANGES[k]
-  const msg = st.kind === 'invalid' ? t('err.positive')
+  // 5.9 in an inch box is five foot nine
+  const feet = k === 'height' && u.units === 'in' && st.kind === 'range' ? feetTyped(Number(form.v[k])) : null
+  const msg = feet ? t('s.err.feet', feet.mm === null ? { ft: 5, in: 9, v: 69 } : { ft: feet.ft, in: feet.in, v: feet.ft * 12 + feet.in })
+    : st.kind === 'invalid' ? t('err.positive')
     : st.kind === 'empty' ? (tried && !optional ? t('err.empty', { f: t(fieldLabel(k)) }) : '')
     : d?.kind === 'unit' ? t('s.err.unit', { v: `${bodyNum(u, d.mm)} ${unit}` })
     : d ? t('s.err.odd', { lo: bodyNum(u, d.lo), hi: `${bodyNum(u, d.hi)} ${unit}` })
@@ -111,7 +114,7 @@ function BodyField({ k, form, set, onFocus, tried, optional, use, twice }: { /**
       {msg && (
         <p className="msg" id={`e-${k}`} role="alert">
           {msg}
-          {d?.kind === 'unit' && <> <button type="button" className="link" onClick={() => put(String(d.mm))}>{t('s.err.unit.fix')}</button></>}
+          {(feet ? feet.mm !== null : d?.kind === 'unit') && <> <button type="button" className="link" onClick={() => put(String(feet ? feet.mm : d?.kind === 'unit' ? d.mm : ''))}>{t('s.err.unit.fix')}</button></>}
           {d?.kind === 'odd' && <> <button type="button" className="link" onClick={() => set(addSure(form, bodyKey(form, k)))}>{t('s.err.sure')}</button></>}
           {twice && !d && msg === second && twiceProblem(form, 'inseam') === 'again' && <> <button type="button" className="link" onClick={() => set(sureOnce(form, 'inseam'))}>{t('s.twice.once')}</button></>}
         </p>
@@ -187,7 +190,7 @@ export function FeetStep({ form, set, tried }: { form: Form; set: Set; tried: bo
               <span className="lbl">{t('cur.ball')}</span>
               <small>{t('cur.ball.how')}</small>
               <span className="inp">
-                <LenInput value={ball} placeholder={t('s.optional')} onValue={(v) => set({ cur: { ...form.cur, ball: v } })} aria-invalid={bad !== ''} aria-describedby={bad ? 'e-ball' : undefined} />
+                <LenInput signed value={ball} placeholder={t('s.optional')} onValue={(v) => set({ cur: { ...form.cur, ball: v } })} aria-invalid={bad !== ''} aria-describedby={bad ? 'e-ball' : undefined} />
                 <i>{u.label}</i>
               </span>
             </label>
@@ -281,9 +284,9 @@ export function NowStep({ form, set, tried, focus, setFocus, flat }: { form: For
             {k === 'stemAngle' ? (
               // text keyboard: phone number pads often have no minus key
               <input type="text" inputMode="text" autoComplete="off" placeholder="-6" value={form.cur[k]} {...err}
-                onChange={(e) => set({ cur: { ...form.cur, [k]: e.target.value.replace(/[−–—]/g, '-').replace(/[^\d.+-]/g, '') } })} />
+                onChange={(e) => set({ cur: { ...form.cur, [k]: signedText(e.target.value) } })} />
             ) : (
-              <LenInput value={two ? takes(form, 'saddleHeight')[0] : form.cur[k] ?? ''} placeholder={needed ? undefined : t('s.optional')} onValue={put} {...err} />
+              <LenInput signed={k === 'saddleBack'} value={two ? takes(form, 'saddleHeight')[0] : form.cur[k] ?? ''} placeholder={needed ? undefined : t('s.optional')} onValue={put} {...err} />
             )}
             {two && <Again k="saddleHeight" form={form} set={set} err={msg !== ''} />}
             <i>{k === 'stemAngle' ? '°' : u.label}</i>

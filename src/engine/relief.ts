@@ -1,5 +1,6 @@
 // What to try for something that hurts, one move at a time. The fixes and their order come from symptoms.ts (B);
 // here each gets a figure from the rider's own set-up, or is passed over when it would push a part the wrong way.
+import { cleatCheck } from './cleat'
 import { SADDLE_STEP } from './constants'
 import { TILT_BAND, tiltCheck } from './details'
 import { computeFit } from './fit'
@@ -21,22 +22,34 @@ export interface Lead { symptom: Symptom; fix: string; move: Move }
 const ORDER: Symptom[] = ['knee_front', 'knee_back', 'hip_rock', 'low_back', 'neck_shoulder', 'knee_side', 'saddle_numb', 'hand_numb', 'foot_numb']
 export const triedKey = (l: { symptom: Symptom; fix: string }) => `${l.symptom}|${l.fix}`
 
+/** Less room than this before the edge of the range is no move at all, mm. S */
+const ROOM = 2
+/** One step that way, or as much of it as the range leaves. Null: no room, so it is another fix's turn. */
+const within = (now: number, dir: 1 | -1, [lo, hi]: [number, number]): number | null => {
+  const to = Math.min(hi, Math.max(lo, now + dir * SADDLE_STEP))
+  return (to - now) * dir < ROOM ? null : to
+}
+
 /** Null: this fix does not apply to the bike as it stands. */
 export function moveFor(fix: string, input: FitInput): Move | null {
   const seat = saddleCheck(input)
   const height = (dir: 1 | -1, onlyIfOff = false): Move | null => {
     if (!seat) return { part: 'saddle', to: Math.round(computeFit(input).saddleHeight) }
-    const { now, off } = seat
+    const { now, off, band } = seat
     // out of its range the other way: more of the same would do harm
     if (off * dir > 0) return null
     // out of its range this way: the whole amount, in small moves
     if (off !== 0) return { part: 'saddle', now, to: now - off }
-    return onlyIfOff ? null : { part: 'saddle', now, to: now + dir * SADDLE_STEP }
+    const to = onlyIfOff ? null : within(now, dir, band)
+    return to === null ? null : { part: 'saddle', now, to }
   }
   const along = (dir: 1 | -1): Move | null => {
     const c = foreCheck(input)
     if (c.now === undefined) return { part: 'fore', by: dir * SADDLE_STEP }
-    return c.off * dir > 0 ? null : { part: 'fore', now: c.now, to: c.now + dir * SADDLE_STEP, by: dir * SADDLE_STEP }
+    if (c.off * dir > 0) return null
+    // outside the other way: a step back towards the range
+    const to = c.off !== 0 ? c.now + dir * SADDLE_STEP : within(c.now, dir, c.band)
+    return to === null ? null : { part: 'fore', now: c.now, to, by: to - c.now }
   }
   const bars = (s: 'low_back' | 'neck_shoulder'): Move | null => {
     const now = currentCockpit(input)
@@ -57,6 +70,9 @@ export function moveFor(fix: string, input: FitInput): Move | null {
     case 'saddle_nose_down': return tilt === undefined ? { part: 'tilt', to: 1 } : tilt < TILT_BAND[1] ? { part: 'tilt', now: tilt, to: TILT_BAND[1] } : null
     case 'bars_higher': case 'less_weight_hands': return bars('low_back')
     case 'reach_shorter': return bars('neck_shoulder')
+    // flat pedals have no cleats; cleats already behind their range do not go further back
+    case 'cleat_float': return input.current?.clip === false ? null : { part: 'care' }
+    case 'cleat_back': { const c = cleatCheck(input); return input.current?.clip === false || (c?.now !== undefined && c.now >= c.band[1]) ? null : { part: 'care' } }
     default: return { part: 'care' }
   }
 }

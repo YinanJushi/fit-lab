@@ -8,15 +8,18 @@ import {
   INSEAM_RATIO_RANGE,
   MISMATCH_ERROR,
   RAIL_RANGE,
+  DROP_SD,
+  REACH_SD,
   REFERENCE_CRANK,
   SADDLE_STEP_LIMIT,
   SEATPOST_SETBACKS,
 } from './constants'
-import { classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
+import { atEnd, classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint, type Zone } from './cockpit'
 import { PROFILES } from './profiles'
 import { riderPose } from './rider'
+import { sizedRider, stemForHeight } from './sizing'
 import { saddleHeight, saddleHeightHamley, saddleHeightLemond, reachableSta, startSta, saddlePosition } from './saddle'
-import type { Comparison, FitInput, FitResult, FitWarning } from './types'
+import type { Comparison, FitInput, FitResult, FitWarning, Point } from './types'
 
 const snap = (v: number, step: number) => Math.round(v / step) * step
 
@@ -29,6 +32,22 @@ export function recommendBarWidth(shoulderWidth: number, narrowing: number): num
   const w = snap(shoulderWidth - narrowing, BAR_WIDTH_STEP)
   return Math.min(BAR_WIDTH_MAX, Math.max(BAR_WIDTH_MIN, w))
 }
+
+/** The saddle and the rider on it, on this frame. */
+function onSaddle({ body, goal, frame, current, adapt }: FitInput) {
+  const crank = current?.crankLength, height = saddleHeight(body.inseam, crank), used = crank ?? REFERENCE_CRANK
+  // fore/aft: the middle of two measured groups of riders
+  const sta = reachableSta(height, startSta(body, height, used), frame.sta, current?.seatpostSetback)
+  const saddle = saddlePosition(height, sta, frame.sta, current?.seatpostSetback)
+  return { height, sta, saddle, pose: riderPose(body, goal, saddle.point, used, adapt) }
+}
+/** Where the hands should be: copied from a bike that fits, or from the body. */
+export const wantedHands = (input: FitInput): Point => input.handsTarget ?? onSaddle(input).pose.hands
+/** The hands may be this far from there (REACH_SD); a position that was ridden is copied as it is. */
+export const handZone = (input: FitInput): Zone | undefined => (input.handsTarget ? undefined : {
+  x: REACH_SD * input.body.height, y: DROP_SD * saddleHeight(input.body.inseam, input.current?.crankLength),
+  stem: (PROFILES[input.goal].preferredStem[0] + PROFILES[input.goal].preferredStem[1]) / 2 + stemForHeight(input.body.height),
+})
 
 export function computeFit(input: FitInput): FitResult {
   const { body, goal, frame, current, adapt } = input
@@ -43,7 +62,7 @@ export function computeFit(input: FitInput): FitResult {
   // 1. saddle height for the crank the rider actually has (default = the formula's crank)
   const crankLength = recommendCrank(body.inseam)
   const crankNow = current?.crankLength
-  const height = saddleHeight(body.inseam, crankNow)
+  const { height, sta, saddle, pose } = onSaddle(input)
   if (current?.saddleHeight !== undefined) {
     const change = height - current.saddleHeight
     if (Math.abs(change) > SADDLE_STEP_LIMIT) {
@@ -55,8 +74,6 @@ export function computeFit(input: FitInput): FitResult {
 
   // 2. saddle fore/aft: the middle of two measured groups of riders
   const crankUsed = crankNow ?? REFERENCE_CRANK
-  const sta = reachableSta(height, startSta(body, height, crankUsed), frame.sta, current?.seatpostSetback)
-  const saddle = saddlePosition(height, sta, frame.sta, current?.seatpostSetback)
   if (saddle.railOutOfRange) {
     // name a seatpost only when one of the common setbacks really brings the rail in range
     const fixable = SEATPOST_SETBACKS.some((p) => Math.abs(saddle.setback - p) <= RAIL_RANGE)
@@ -64,7 +81,6 @@ export function computeFit(input: FitInput): FitResult {
   }
 
   // 3. target hands
-  const pose = riderPose(body, goal, saddle.point, crankUsed, adapt)
   // a comfortable bike the rider already has sets the hands; the body model only draws the rider
   const hands = input.handsTarget ?? pose.hands
   const fromBody = input.handsTarget === undefined
@@ -75,8 +91,17 @@ export function computeFit(input: FitInput): FitResult {
 
   // 4. cockpit solve
   const barReach = current?.barReach ?? DEFAULT_BAR_REACH
-  const sol = solveCockpit(hands, frame, barReach, undefined, PROFILES[goal])
-  const frameMismatch = classifyMismatch(sol)
+  const zone = handZone(input)
+  // the frame is judged for the rider its size was picked for (sizing.ts), so the two cannot disagree
+  const sized = sizedRider(input), forFrame = fromBody ? wantedHands(sized) : hands
+  let sol = solveCockpit(hands, frame, barReach, undefined, PROFILES[goal], zone)
+  const frameMismatch = classifyMismatch(fromBody ? solveCockpit(forFrame, frame, barReach, undefined, PROFILES[sized.goal], handZone(sized)) : sol)
+  // the right frame gets ordinary parts, even where they stop short of the position; the rider is told
+  if (fromBody && frameMismatch === null && atEnd(sol)) sol = solveCockpit(hands, frame, barReach, undefined, PROFILES[goal], zone, true)
+  if (fromBody && frameMismatch === null && sol.error > MISMATCH_ERROR) {
+    const { x, y } = sol.residual, up = Math.abs(y) >= Math.abs(x)
+    warnings.push({ code: up ? (y > 0 ? 'bars_low' : 'bars_high') : x > 0 ? 'bars_near' : 'bars_far' })
+  }
   // the frame warning is built in the UI from frameChange, which says which way stack and reach are off
 
   if (fromBody && pose.hipLimited) warnings.push({ code: 'hip_angle_limited', params: { torsoAngle: pose.torsoAngle } })
@@ -110,14 +135,14 @@ export function computeFit(input: FitInput): FitResult {
     crankLength,
     frameMismatch,
     cockpitError: Math.round(sol.error * 10) / 10,
-    frameChange: frameChangeFor(hands, frame, barReach, PROFILES[goal]),
+    frameChange: frameChangeFor(forFrame, frame, barReach, PROFILES[sized.goal]),
     coords: {
       saddle: { x: Math.round(saddle.point.x), y: Math.round(saddle.point.y) },
       hands: { x: Math.round(hands.x), y: Math.round(hands.y) },
       // bar centre at the stem clamp of the recommended cockpit: the point fitters copy between bikes
       bar: (() => { const c = stemClampPoint(frame, sol); return { x: Math.round(c.x), y: Math.round(c.y) } })(),
     },
-    reachable: sol.error <= MISMATCH_ERROR,
+    reachable: frameMismatch === null || sol.error <= MISMATCH_ERROR,
     saddleFormulas: [saddleHeightLemond(body.inseam, crankNow), saddleHeightHamley(body.inseam, crankNow)],
     effectiveSta: Math.round(sta * 10) / 10,
     hipAngle: pose.hipAngle,

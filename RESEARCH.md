@@ -14,7 +14,7 @@ The big picture first. The 2024 systematic review by Husband et al. screened 16,
 | Elbow bend on the hoods | `ELBOW_FLEXION` | B | 25° (middle of Burt's band; picked with the shoulder angles by the size-chart calibration below) | Burt 2014: 20–30° on the hoods; a 2021 study measured 19 ± 8° ([review table](https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349)) |
 | Torso angle by goal | `profiles.ts` | B | Comfort 50–55°, endurance 40–50°, race 35–45°, aero 35–38° (30–35° is a drops / TT-bar torso; Fit Lab sets riders up on the hoods) | Fitness riders 40–50°, TT 30–45°, recreational riders more upright ([ACE PT](https://ace-pt.org/proper-bicycle-sizing/), [Pedalyze](https://pedalyze.bike/en/guides/road-bike-fit-angles), [bikefittr](https://www.bikefittr.com/blog/posts/road-bike-fitting/road-bike-fit-measurements)) |
 | Arm angle | `profiles.ts` | B | Comfort 80°, endurance 83°, race 86°, aero 88°, from the trunk to the hand. Lower part of the band, set with the size-chart check below. When the torso is raised for flexibility the angle closes, down to 80°. The photo check measures the same angle (it used the elbow before, which reads about 13° less with the elbow bent, so a rider set up as advised was told to reach further) | 80–100° (fitting guides above, clinic brochure). No published norm says whether the angle runs to the elbow or the hand |
-| Drop by flexibility | `MAX_DROP_RACE`, `MAX_DROP_EVERYDAY` | A figures / S mapping | Fraction of saddle height, race and aero: 2 / 9 / 13 / 17 % for the four levels; comfort and endurance half an SD less: 2 / 8 / 11 / 15 %. Comfort is capped two SD above the mean rider, about 6 % (some 4 cm); comfort leans forward to at least 15 mm | 50 riders measured 13.0 ± 3.6 % (range 1.7–21.5 %), and hamstring flexibility predicted it ([Holliday & Swart 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349)). That group touched its toes on average, so that level gets the mean. The old 0 / 30 / 50 / 100 mm table held an average flexible racer to 5 cm where riders measured about 12 |
+| Drop by flexibility | `MAX_DROP_RACE`, `MAX_DROP_EVERYDAY` | A figures / S mapping | Fraction of saddle height, race and aero: 6 / 9 / 13 / 17 % for the four levels; comfort and endurance half an SD less: 6 / 8 / 11 / 15 %. Comfort is capped two SD above the mean rider, about 6 % (some 4 cm); comfort leans forward to at least 15 mm | 50 riders measured 13.0 ± 3.6 % (range 1.7–21.5 %), and hamstring flexibility predicted it ([Holliday & Swart 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349)). That group touched its toes on average, so that level gets the mean. The old 0 / 30 / 50 / 100 mm table held an average flexible racer to 5 cm where riders measured about 12 |
 | Hip angle limit | `MIN_HIP_ANGLE` | B | ≥ 45° | Below about 45° restricts breathing (Pedalyze); TT fits around 45° |
 | Stem, angle, spacers | `cockpit.ts` | S | Search all stock combinations for the hand position closest to the target | No formula exists. Online calculators use frame stack/reach plus a target position, with coefficients that disagree ([overview](https://www.theproscloset.com/blogs/news/whats-the-best-bike-fit-calculator)) |
 | Bar width | `recommendBarWidth` | B | ≈ acromion-to-acromion width, 20 mm steps; aero one size narrower | [Competitive Cyclist](https://www.competitivecyclist.com/bulletin/how-to-choose-and-set-handlebar-width-and-hood-angle-comfort-and-control-checklist); Phil Burt ([Cycling Weekly](https://www.cyclingweekly.com/products/tech-question-were-used-to-racers-on-narrow-bars-but-are-they-more-comfortable-too)) |
@@ -37,6 +37,29 @@ The big picture first. The 2024 systematic review by Husband et al. screened 16,
 **Tape and table (Dec 2026).** The model's segment table (Drillis & Contini) gives joint-to-joint lengths; a tape runs between bony points and reads longer (arm 0.397 against 0.386 H, torso 0.305 against 0.288 H). A rider's own figure is now scaled by the ratio of the two averages (S), so an average measurement and a blank box give the same fit. The leg is as long as the rider's own inseam makes it, not as their height suggests. The test before used an inseam of 0.46 H, about the 7th percentile of real people: average riders fell outside what it checked and were sent one to four sizes up, or told that no size fitted.
 
 **Checks on data the model was not set with.** For a 180.7 cm trained rider the model gives saddle height + crank and bar reach within one SD of what Holliday & Swart measured in 50 riders. Their mean saddle setback and drop are inputs, so they are not independent checks.
+
+### A zone, not a point (`handZone`)
+
+Fifty riders on their own pain-free bikes had their bars 13.0 ± 3.6 % of saddle height below the saddle and 35.9 ± 1.2 % of stature ahead ([Holliday & Swart 2021](https://doi.org/10.1016/j.smhs.2021.02.007)). So two riders of one build differ by about 21 mm fore and aft and 27 mm in height, and hands anywhere within one SD of the model's point count as right (**A** for the figures, **S** for this use). Of the cockpits that put them there, the most ordinary one is given; a set-up the rider already has is kept. The price: a stem 4 cm off is noticed for about 7 in 10 riders, before for 9 in 10. When ordinary parts on the right frame still stop short, the rider is told which way (`bars_low` and so on). Hands copied from a bike that fits keep the exact point.
+
+### The rider a size is picked for (`sizing.ts`)
+
+The size table, the bike finder and the verdict on the rider's own frame use one and the same rider: average flexibility (between "touches the ankles" and "touches the toes"), comfort on the endurance frame, and torso and arm counted half, the other half being the average for that height and leg length (**S**). Flexibility decides how low the bars go, not the frame. Before, that one question moved the same 176 cm rider by three sizes, and 42 % of comfort riders were told the size just recommended was wrong.
+
+### Back-test (`backtest.test.ts`)
+
+1000 made-up riders (ANSUR II means and spreads) on six bikes, two of which the model was set with (Giant Defy, TCR) and four it was not (Trek Émonda and Domane, Specialized Tarmac SL8 and Roubaix SL8).
+
+| | Before | Now |
+|---|---|---|
+| Size on the chart or its neighbour | 65 % | 86 % |
+| Two sizes off or more | 30 % | 12 % |
+| Exactly the chart's size | 27 % | 39 % |
+| Recommended size called wrong by its own fit | 26 % | 2 % |
+| Parts at the end of their range, on the recommended size | 53 % | 3 % |
+| Standard bike of the right size left alone | 27 % | 57 % |
+
+The charts go by height alone, are coarse, and those of Trek and Specialized were read from shops, not the makers. Counting torso and arm half brings any model closer to a chart that ignores them, so part of the gain is of that kind. This shows sensible answers and guards against changes that make them worse; it does not prove a fit. Endurance bikes other than Giant's still come out about a size small.
 
 ### Size ranking
 
@@ -71,7 +94,6 @@ Handlebar drop is measured to the bar top, as the reports do: bar centre at the 
 
 ### What still falls outside the size chart
 
-- The stiffest riders (flexibility 0) are sent one to three sizes up, and on a race frame sometimes find no size: a frame cannot be both low and high enough for them.
 - Riders with legs in the longest quarter for their height (inseam 0.495 H) get stems up to 20 mm shorter than stock.
 - Comfort on an ordinary frame often needs more bar height than ordinary parts give. The owner is then told how far ordinary parts go (see `cockpitCheck` below).
 - For an owner whose result needs the cockpit at its limits only saddle, crank and bar-width figures are shown. The cockpit figures are withheld everywhere the result appears for that owner: the 2D and 3D drawings, the current-vs-recommended table, the copied summary, saved results and the pro-report lines that depend on the stem. Shoppers whose frame is off see those pro-report lines marked "at the limit, reference only". Size picks (the size table, "bikes that fit you", the bike comparison and the size tip in the warnings) carry a note that unusual proportions or stiffness can shift them by more than a size, and the top pick is labelled "model's pick" rather than "best fit". Models sharing one frame (same brand, identical geometry in every size) are listed once, with the others named alongside.
@@ -132,7 +154,7 @@ The set-up a rider already rides is the starting point; the body model only says
 | Ordinary parts fall short | More than half way there: offered, and the rider is told it stops short. Less: keep, and adjust by feel, since the model or the frame is more likely off than the set-up | S |
 | One step for what hurts (`nextStep`) | The first fix of each symptom in `symptoms.ts`, with numbers from the current set-up. Saddle before bars (saddle height is the only item with research consensus). Knee front: saddle +5 mm; knee back or rocking hips: −5 mm; both: no saddle change. When the saddle is already past the range that way, it is not moved further: front knee gets the saddle 5 mm back, back of the knee 5 mm forward (the next fix in `symptoms.ts`). Low back: a negative stem is flipped first if that lifts the bar no more than 30 mm (`MAX_BAR_RISE`, S), else 10 mm of spacers moved from above the stem; neck and shoulders: stem 10 mm shorter. A step that would change nothing (stem already 60 mm, 40 mm of spacers) is never offered. How far the bar moves is the same stem geometry as everywhere else | B (rules) / geometry |
 
-| Saddle fore and aft (`foreCheck`) | Nose behind the BB, measured with a plumb line. Range: from the lower to the higher of the two measured groups used for the saddle position (see `startSta`), plus one SD (2.3 % of saddle height) on both sides; about 29–93 mm for a 175 cm rider. Outside: to the nearest edge, 5 mm at a time; more than the rails' 15 mm gets a note about the seatpost. Raising the saddle on a leaning post also moves it back by the raise × cos(seat angle), which is counted | A (both groups, the SD) / S (one range from both) / geometry |
+| Saddle fore and aft (`foreCheck`) | Nose behind the BB, measured with a plumb line. Range: the middle of the two measured groups used for the saddle position (see `startSta`), one SD (2.3 % of saddle height, about 17 mm) either way. Not measured: the middle is given as a place to start, the rest is by feel. Up to December 2026 the range ran from one group to the other; they agree for tall riders and drift apart for short ones, so it was 102 mm wide at 160 cm. Outside: to the nearest edge, 5 mm at a time; more than the rails' 15 mm gets a note about the seatpost. Raising the saddle on a leaning post also moves it back by the raise × cos(seat angle), which is counted | A (both groups, the SD) / S (the middle) / geometry |
 
 After riding, symptoms outrank the range: a rider in pain gets the symptom step even when the range says keep.
 
@@ -143,7 +165,7 @@ Every owner gets the same list by the formulas, in this order: cleats, saddle he
 | After two or three rides | What comes next | Grade |
 |---|---|---|
 | It rides fine | The next part on the list. With nothing left the bike stays as it is | S |
-| Something hurts | One change: the first fix in `symptoms.ts` for the first symptom. A fix that would push the saddle further out of its range is passed over. A saddle already out of its range in the direction of the fix is brought to the edge, in moves of 5 mm. Pains that pull the saddle both ways: the saddle stays, anything else is done first | B (fixes) / S (order, one at a time) |
+| Something hurts | One change: the first fix in `symptoms.ts` for the first symptom. A move stops at the edge of the part's range, and a fix with less than 2 mm of room, or one that would push a part further out, is passed over. Fixes for cleats are left out for riders on flat pedals. A saddle already out of its range in the direction of the fix is brought to the edge, in moves of 5 mm. Pains that pull the saddle both ways: the saddle stays, anything else is done first | B (fixes) / S (order, one at a time) |
 
 After a change made for a pain the rider says how that went. Better: that symptom is done with, and the rest of the list follows, without the parts already seen to. No change: the next fix, from the set-up as it is now. Worse: the change is put back first, then the next fix. All fixes tried: a bike fitter, or a doctor. This is trial and error as fitters do it (grade **S** as a rule); no study tests such a loop.
 
@@ -161,9 +183,21 @@ For riders who clip in: how far the joint at the base of the big toe (first meta
 - Sideways position and rotation do not follow from the size: by feel.
 - Saddle after the cleats: at the bottom of the stroke the foot moves along its own sole, so each 10 mm back takes 2.8 mm (foot level) to 5.9 mm (toe 20° down) off the reach of the leg at a 73.5° seat angle. The app uses 0.44 (`SADDLE_PER_CLEAT`), only for a saddle that was in its range, only within it and 5 mm at most, and leaves out less than 3 mm. Geometry; the middle and the 3 mm are S.
 
+### Less than 3 mm
+
+Less than 3 mm outside a range (`WORTH`, saddle height, fore and aft, cleats) is no step: nobody measures these that closely. Grade **S**.
+
 ### Measuring twice
 
-Inseam and saddle height are read twice, since the formulas multiply an inseam error by 0.88: 10 mm there is 9 mm of saddle. Readings within 10 mm (inseam, the error already in `MEASURE_ERROR`) or 5 mm (saddle, one step) are averaged; further apart, the rider measures again. One reading can be kept on purpose, and a figure from the camera has its own check. Grade **S** for both limits.
+Inseam and saddle height are read twice, since the formulas multiply an inseam error by 0.88: 10 mm there is 9 mm of saddle. Readings within 10 mm (inseam, the error already in `MEASURE_ERROR`) or 5 mm (saddle, one step) are averaged; further apart, the rider measures again. One reading can be kept on purpose, and a camera estimate counts as the first of the two, so the tape is still asked for. Grade **S** for both limits.
+
+**Camera body figures** (`POSE_FACTORS`). Pose landmarks are taken as joint centres. They become tape figures with the averages used everywhere else: inseam = hip joint height − (0.530 − 0.481)·height; torso × `TAPE_MEAN.torso / JOINT_MEAN.torso`; arm = shoulder–elbow–wrist + (0.397 − 0.332)·height up to the fist. Before December 2026 the factors were 0.08·height and 55 mm, which read an average person's inseam about 5 cm short (4–5 cm of saddle height). The averages are **A**; that the landmarks sit on the joints, the nose height (0.925) and the shoulder width are **S** and not tested on measured people.
+
+**Saddle in moves.** Each "done" writes down one move of at most 5 mm, and the next waits until after a ride; less than 3 mm left over is not a move of its own (**S**).
+
+**Things not measured.** Fore-aft, saddle angle and hoods without a figure are shown as "worth a look", not counted as steps: nothing says they are wrong (**S**).
+
+**Stem and spacers.** The order of work in the app (side bolts, top cap, then check for play with the front brake on while rocking the bike and that the bars turn freely, line up, tighten to the maker's torque) follows road.cc, *How to adjust your threadless headset* (https://road.cc/content/feature/how-adjust-your-threadless-headset-167572) and Park Tool, *Stem removal & installation: threadless* (**B**).
 
 The page lists every change once, worked out from the set-up as it was found, at most one line per part. The 5 mm step (table above) only says how to stage the saddle: the whole amount is one line, done in several moves.
 

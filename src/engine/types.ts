@@ -15,7 +15,8 @@ export interface BodyData {
   torso: number // greater trochanter -> acromion
   arm: number // acromion -> centre of closed fist
   shoulderWidth: number
-  flexibility: Flexibility
+  /** 1.5 = an average rider, for picking a frame size (sizing.ts) */
+  flexibility: Flexibility | 1.5
 }
 
 export interface FrameGeometry {
@@ -38,7 +39,7 @@ export interface CurrentSetup {
   saddleLength?: number
   /** how far the saddle's nose sits behind the crank's centre, mm (minus = ahead of it) */
   saddleBack?: number
-  /** rides with cleats */
+  /** rides with cleats; not set = not asked */
   clip?: boolean
   /** EU shoe size, one that is in the right row of the cleat table */
   shoe?: number
@@ -100,6 +101,8 @@ export type WarningCode =
   | 'inseam_ratio'
   | 'adapt_upright'
   | 'hip_angle_limited'
+  /** ordinary parts on the right frame leave the bars lower, higher, nearer or further than the body would like */
+  | 'bars_low' | 'bars_high' | 'bars_near' | 'bars_far'
 
 export interface FitWarning {
   code: WarningCode

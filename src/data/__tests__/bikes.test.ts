@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as db from '../bikes'
 import { searchBikes } from '../bikes'
+import { fixes } from '../bikes-fixes.json'
+import raw from '../bikes.json'
 import { evaluateSizes, matchBikes } from '../../engine/sizes'
 // same limits the data collector enforces
 const RANGES = { stack: [400, 800], reach: [300, 520], hta: [65, 78], sta: [68, 80] } as const
@@ -56,6 +58,18 @@ describe('bike database', () => {
         expect(at[i] - at[i - 1], `${q} ${at}`).toBeLessThanOrEqual(2)
       }
     }
+  })
+  it('puts right what the makers\' own charts showed to be wrong', () => {
+    const find = (brand: string, model: string, year: number) => db.BIKES.find((b) => b.brand === brand && b.model === model && b.year === year)
+    const at = (b: db.Bike | undefined, label: string) => b?.sizes.find((s) => s.label === label)
+    // a correction whose bike has gone from the list would do nothing without a word
+    for (const f of fixes) expect(raw.bikes.some((b) => b.brand === f.brand && b.model === f.model && b.year === f.year), f.model).toBe(true)
+    expect(at(find('Canyon', 'Ultimate CF SLX 8 Di2', 2025), 'M')).toMatchObject({ stack: 560, reach: 393 })
+    expect(at(find('Canyon', 'Grail CF SL', 2024), 'M')).toMatchObject({ stack: 591, reach: 411 })
+    expect(at(find('Giant', 'Contend AR 1', 2025), 'M')).toMatchObject({ stack: 574, reach: 380 })
+    expect(at(find('Giant', 'TCR Advanced SL Disc', 2025), 'M')).toMatchObject({ stack: 545, reach: 388 })
+    expect(at(find('Pinarello', 'F1', 2025), '465 (50)')).toMatchObject({ stack: 525.5, reach: 372.1 })
+    expect([find('Canyon', 'Grail CF SL', 2022), find('Pinarello', 'Dogma GR Dogma', 2025)]).toEqual([undefined, undefined])
   })
   it('links a source for every entry', () => {
     for (const b of db.BIKES) expect(b.source).toMatch(/^https:\/\//)

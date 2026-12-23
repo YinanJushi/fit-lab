@@ -1,7 +1,8 @@
 // Turns pose landmarks from one standing, front-facing photo into body measurements.
-// The numbers are ESTIMATES (typically within 2–3 cm): landmarks sit on joints, not on the
-// bony points a tape measure uses, so each value is corrected with a typical body proportion.
-// The correction factors are 经验值，待验证 and live here in one place.
+// The numbers are ESTIMATES: landmarks sit on joints, not on the bony points a tape measure uses, so each value
+// is brought to what a tape reads with the averages the engine uses everywhere else (JOINT_MEAN / TAPE_MEAN, A).
+// That the landmarks sit on those joints is assumed (S), not checked against measured people.
+import { JOINT_MEAN, SEGMENT, SEGMENT_HIP_HEIGHT, TAPE_MEAN } from './constants'
 
 /** MediaPipe pose landmark indices that we use. */
 export const LM = {
@@ -29,10 +30,12 @@ export interface Landmark {
 export const POSE_FACTORS = {
   /** nose height as a fraction of standing height */
   noseHeight: 0.925,
-  /** hip joint centre sits this fraction of height above the crotch (inseam = hip height − this) */
-  hipAboveCrotch: 0.08,
-  /** extra length from the wrist landmark to the centre of a closed fist (mm) */
-  wristToFist: 55,
+  /** hip joint above the crotch, share of height: the same two averages hipHeight() works with */
+  hipAboveCrotch: SEGMENT_HIP_HEIGHT - TAPE_MEAN.inseam,
+  /** shoulder joint to hip joint → what a tape reads between the bony points */
+  torso: TAPE_MEAN.torso / JOINT_MEAN.torso,
+  /** shoulder to elbow to wrist → tape to the centre of the fist: the rest, share of height */
+  armRest: TAPE_MEAN.arm - SEGMENT.upperArm - SEGMENT.forearm,
   /** biacromial width vs. the distance between the shoulder landmarks */
   shoulderWidth: 1.0,
   /** minimum landmark confidence we accept */
@@ -91,7 +94,7 @@ export function measurementsFromPose(
   const shoulders = mid(LM.lShoulder, LM.rShoulder)
   const hipHeight = (heelY - hips.y) * mmPerPx
   const inseam = hipHeight - POSE_FACTORS.hipAboveCrotch * heightMm
-  const torso = Math.hypot(shoulders.x - hips.x, shoulders.y - hips.y) * mmPerPx
+  const torso = Math.hypot(shoulders.x - hips.x, shoulders.y - hips.y) * mmPerPx * POSE_FACTORS.torso
   const shoulderWidth = dist(LM.lShoulder, LM.rShoulder) * mmPerPx * POSE_FACTORS.shoulderWidth
 
   let arm = 0
@@ -99,7 +102,7 @@ export function measurementsFromPose(
     const side = (s: number, e: number, w: number) => dist(s, e) + dist(e, w)
     const l = side(LM.lShoulder, LM.lElbow, LM.lWrist) * mmPerPx
     const r = side(LM.rShoulder, LM.rElbow, LM.rWrist) * mmPerPx
-    arm = (l + r) / 2 + POSE_FACTORS.wristToFist
+    arm = (l + r) / 2 + POSE_FACTORS.armRest * heightMm
   }
 
   return {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { LM, measurementsFromPose, type Landmark } from '../bodyFromPose'
+import { JOINT_MEAN, SEGMENT, SEGMENT_HIP_HEIGHT, TAPE_MEAN } from '../constants'
 
 /** Builds a front-facing standing figure for a 1750 mm person in a 1000x1500 picture. */
 function figure(overrides: Partial<Record<number, Partial<Landmark>>> = {}): Landmark[] {
@@ -37,12 +38,21 @@ describe('measurementsFromPose', () => {
     const m = r.measurements!
     expect(m.shoulderWidth).toBeGreaterThan(380)
     expect(m.shoulderWidth).toBeLessThan(420)
-    expect(m.inseam).toBeGreaterThan(750)
-    expect(m.inseam).toBeLessThan(850)
-    expect(m.torso).toBeGreaterThan(480)
-    expect(m.torso).toBeLessThan(560)
-    expect(m.arm).toBeGreaterThan(560)
-    expect(m.arm).toBeLessThan(660)
+    // hip joint at 0.530 of height, crotch at 0.481
+    expect(Math.abs(m.inseam - 842)).toBeLessThanOrEqual(5)
+    expect(m.torso).toBeGreaterThan(500)
+    expect(m.torso).toBeLessThan(570)
+    expect(m.arm).toBeGreaterThan(620)
+    expect(m.arm).toBeLessThan(700)
+  })
+  it('gives an average person the average tape figures, not shorter ones', () => {
+    const H = 1750, floor = 1480 / 1500, mm = (h: number) => floor - h / 1.2 / 1500
+    const shoulder = SEGMENT_HIP_HEIGHT + JOINT_MEAN.torso, wrist = shoulder - SEGMENT.upperArm - SEGMENT.forearm
+    const f = figure(Object.fromEntries([[LM.lShoulder, shoulder], [LM.rShoulder, shoulder], [LM.lHip, SEGMENT_HIP_HEIGHT], [LM.rHip, SEGMENT_HIP_HEIGHT], [LM.lElbow, shoulder - SEGMENT.upperArm], [LM.rElbow, shoulder - SEGMENT.upperArm], [LM.lWrist, wrist], [LM.rWrist, wrist]]
+      .map(([k, h]) => [k, { y: mm(h * H)}])))
+    for (const k of [LM.lElbow, LM.rElbow, LM.lWrist, LM.rWrist]) f[k].x = f[k === LM.lElbow || k === LM.lWrist ? LM.lShoulder : LM.rShoulder].x
+    const m = measurementsFromPose(f, { width: 1000, height: 1500 }, H).measurements!
+    for (const k of ['inseam', 'torso', 'arm'] as const) expect(Math.abs(m[k] - TAPE_MEAN[k] * H), k).toBeLessThan(8)
   })
   it('scales with the entered height', () => {
     const a = measurementsFromPose(figure(), { width: 1000, height: 1500 }, 1750).measurements!

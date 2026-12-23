@@ -1,6 +1,6 @@
 // The 3D workshop behind every screen: one bike, and a camera that moves on with each step.
 // The rider can take hold of the picture and look from anywhere.
-// shop.pack is made by scripts/shop/build.mjs: real geometry with its soft light already worked out.
+// bike.pack and room.pack are made by scripts/shop/build.mjs: real geometry with its soft light already worked out.
 // The bike is our own model (scripts/shop/bike.mjs).
 import * as THREE from 'three'
 import { buildDrivetrain } from './drivetrain3d'
@@ -84,14 +84,18 @@ export interface Shop {
   still?(w: number, h: number, rig: Rig): { url: string; pts: Record<string, [number, number]> }
 }
 
+/** Only fetches: nothing is unpacked yet. */
+export const fetchShop = () => Promise.all([preload('bike'), preload('room')])
+
 /** Builds the workshop inside `host`. Rejects when the device has no WebGL or the model cannot be loaded. */
 export async function openShop(host: HTMLElement, svg: SVGSVGElement, first: () => ShopLook, gone: () => boolean, onLost: () => void, onPhase: (p: Phase) => void = () => {}): Promise<Shop | null> {
-  const buf = await preload()
+  const [bikeBuf, roomBuf] = await Promise.all([preload('bike'), preload('room')])
   // unpacked a few pieces at a time: something else may be moving on the screen
-  const head = open(buf), made: Made[] = []
+  const bike = open(bikeBuf), room = open(roomBuf), made: Made[] = []
+  const head: Head = { ...bike, lights: room.lights, meshes: [...room.meshes, ...bike.meshes] }
   let since = performance.now()
   for (const m of head.meshes) {
-    const { pos, geo } = decode(buf, m)
+    const { pos, geo } = decode(room.meshes.includes(m) ? roomBuf : bikeBuf, m)
     made.push({ m, pos, geo, cut: m.part === 'frame' ? splitCranks(pos, geo.index!.array, { x: head.model.bb[0], y: head.model.bb[1] }) : null })
     if (performance.now() - since > 7) { await new Promise((r) => setTimeout(r, 12)); since = performance.now() }
   }

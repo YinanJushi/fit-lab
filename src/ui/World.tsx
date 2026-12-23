@@ -17,11 +17,22 @@ let shop: Shop | null = null
 let latest: ShopLook | null = null
 let from: Spot | null = null
 /** The next look is reached from the cover: its bike is on this spot. */
-export const arriveFrom = (s: Spot | null) => { from = s }
+export const arriveFrom = (s: Spot | null) => { from = s; left = performance.now(); wake() }
+let left = 0
+/** Takes over where the cover left off; a workshop that was not ready in time is simply there. */
+function land() {
+  if (!shop || !from) return
+  const late = performance.now() - left
+  if (late < 1500) shop.enter({ ...from, hold: Math.max(0, from.hold - late) })
+  from = null
+}
+let wake: () => void
+/** The workshop is needed: someone leaves the cover, or opened the page further on. */
+const needed = new Promise<void>((r) => { wake = r })
 const show = (look: ShopLook | null) => {
   latest = look
   shop?.show(look)
-  if (look && from) { shop?.enter(from); from = null }
+  if (look) land()
 }
 
 /** The slider between how the bike was and how it will be. */
@@ -50,22 +61,25 @@ export function World({ start, on, onFlat }: { start: ShopLook; on: boolean; onF
     let gone = false
     const fail = () => { if (!gone) { setState('flat'); onFlat() } }
     if (saving()) { fail(); return }
-    // while the cover plays, the model is only fetched
-    const m0 = engine()
-    coverDone.then(() => m0)
+    // on the cover only its own bike is loaded. The rest is fetched once that is over, and unpacked and set up
+    // (a second 3D picture in the phone's memory) only when it is about to be seen
+    void coverDone.then(() => new Promise((r) => setTimeout(r, 1200))).then(() => { if (!gone) void engine().then((m) => m.fetchShop()).catch(() => {}) })
+    needed.then(engine)
       .then((m) => (gone ? null : m.openShop(host.current!, svg.current!, () => latest ?? start, () => gone, fail, (p) => { phase = p; ears.forEach((f) => f()) })))
       .then((s) => {
         if (!s) return
         if (gone) { s.dispose(); return }
         shop = s
         if (import.meta.env.DEV) (window as unknown as { shop: Shop }).shop = s
-        if (!latest) s.show(null)
+        if (latest) land(); else s.show(null)
         setState('ready')
       })
       .catch(fail)
     return () => { gone = true; shop?.dispose(); shop = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => { if (on) wake() }, [on])
 
   return (
     <div className={`world ${state}${on ? '' : ' off'}`}>

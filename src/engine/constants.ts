@@ -24,6 +24,8 @@ export const KNEE_FLEXION_DYNAMIC: [number, number] = [30, 40]
  *  knee angles carry errors of the order of 15° RMSE across tasks (Yue et al., JMIR Rehabil Assist Technol 2026),
  *  largest at deep flexion; 10° near full extension is our judgement. S */
 export const VIDEO_ANGLE_MARGIN = 10
+/** Less than this out of a range is no step of its own, mm: nobody measures a saddle or a cleat that closely. S */
+export const WORTH = 3
 /** Largest single saddle change before advising staged adjustment. B (common fitter advice: ≤5 mm steps) */
 export const SADDLE_STEP_LIMIT = 10
 /** One saddle-height change at a time, then ride before the next. B (common fitter advice: ≤5 mm steps; see the note shown with every saddle height) */
@@ -58,14 +60,19 @@ export const ELBOW_FLEXION_RANGE: [number, number] = [15, 30]
  *  A for the figures: 50 well-trained riders on their own pain-free set-ups measured 13.0 ± 3.6 % (range
  *  1.7–21.5 %), and hamstring flexibility predicted it (Holliday & Swart 2021). S for the mapping: touching
  *  the toes was average in that group, so for the race goals that level gets the mean and each level
- *  one SD; the stiffest level stays at the low end of the measured range for every goal. */
+ *  one SD; the stiffest level gets two SD less for every goal, as comfort does. (It had three, 2 % of saddle
+ *  height or 16 mm: the very end of the range, which called for a flat-bar position on every road bike.) */
 export const DROP_MEAN = 0.13
 export const DROP_SD = 0.036
 const drop = (sd: number) => DROP_MEAN + sd * DROP_SD
-export const MAX_DROP_RACE: Record<Flexibility, number> = { 0: drop(-3), 1: drop(-1), 2: drop(0), 3: drop(1) }
+export const MAX_DROP_RACE: Record<Flexibility, number> = { 0: drop(-2), 1: drop(-1), 2: drop(0), 3: drop(1) }
+/** Where the bar sits differs between riders of one build by this much fore and aft, as a share of stature; up and
+ *  down by DROP_SD of the saddle height. A for the figures (the same 50 riders: reach 35.9 ± 1.2 % of stature). S for
+ *  the use: anywhere within one SD of the model's point is as right as the point itself. */
+export const REACH_SD = 0.012
 /** Everyone else sits half an SD higher than those trained racers: with that, an average rider's makers'-standard
  *  endurance bike (stock stem, 20 mm of spacers) needs no change (calibration.test.ts). S */
-export const MAX_DROP_EVERYDAY: Record<Flexibility, number> = { 0: drop(-3), 1: drop(-1.5), 2: drop(-0.5), 3: drop(0.5) }
+export const MAX_DROP_EVERYDAY: Record<Flexibility, number> = { 0: drop(-2), 1: drop(-1.5), 2: drop(-0.5), 3: drop(0.5) }
 /** Comfort: two SD above the mean rider, the high end of what was measured. S mapping of the same figures */
 export const MAX_DROP_COMFORT = drop(-2)
 /** Closed hip angle (torso vs thigh at top of stroke) should stay above this (°). B (below ~45° restricts breathing; Pedalyze, bikefittr) */
@@ -107,6 +114,8 @@ export const HOOD_UP = 30
 
 export const STEM_LENGTHS = [60, 70, 80, 90, 100, 110, 120, 130, 140]
 export const STEM_ANGLES = [-17, -10, -6, 0, 6, 10, 17]
+/** Stems this steep are special parts (°). S */
+export const STEEP = 17
 export const SPACER_STACKS = [0, 5, 10, 15, 20, 25, 30, 35, 40]
 export const STEM_MIN = 60
 export const STEM_MAX = 140

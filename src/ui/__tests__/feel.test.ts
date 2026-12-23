@@ -4,11 +4,13 @@ import { foreCheck, saddleCheck } from '../../engine/owner'
 import { leadFor, moveFor } from '../../engine/relief'
 import { SYMPTOMS, type Symptom } from '../../engine/symptoms'
 import { EMPTY_FORM, EXAMPLE, ownerInput, putTake, sureOnce, takes, twiceProblem, type Form } from '../form'
-import { afresh, checkIn, doneItem, itemsOf, nextOf, skipItem, stuck, tuneOf, type Ache } from '../tune'
+import { afresh, checkIn, doneItem, itemsOf, nextOf, noseNow, skipItem, stuck, tuneOf, typed, type Ache } from '../tune'
 
 const form = (ache: Ache | undefined, cur: Partial<Form['cur']> = {}): Form => ({ ...EMPTY_FORM, ...EXAMPLE, bars: false, ache, cur: { ...EMPTY_FORM.cur, ...cur } })
 const items = (f: Form) => itemsOf(f, tuneOf(f))
 const next = (f: Form) => nextOf(items(f), tuneOf(f))
+/** The next part to its end: a saddle goes in moves of 5 mm. */
+const whole = (f: Form): Form => { const k = next(f)!.key; let g = f; for (let i = next(g); i?.key === k; i = next(g)) g = doneItem(g, i); return g }
 const input = (f: Form) => ownerInput(f)!
 const seat = (f: Form) => f.cur.saddleHeight
 
@@ -85,16 +87,16 @@ describe('after a few rides', () => {
   })
   it('goes on with the list, and leaves the bike alone once all of it is done and rides well', () => {
     let f = form(undefined, { saddleHeight: '700', saddleBack: '0', saddleTilt: '-3' })
-    f = checkIn(doneItem(f, next(f)!), 'good')
+    f = checkIn(whole(f), 'good')
     expect([next(f)!.key, items(f).length, tuneOf(f).did]).toEqual(['fore', 3, ['saddle']])
-    for (let n = 0; n < 2; n++) f = checkIn(doneItem(f, next(f)!), 'good')
+    for (let n = 0; n < 2; n++) f = checkIn(whole(f), 'good')
     expect([f.ache, items(f), f.trial]).toEqual(['good', [], undefined])
   })
   it('something hurts part way: that first, then the rest of the list without what was done', () => {
     let f = form(undefined, { saddleHeight: '700', saddleBack: '0', saddleTilt: '-3' })
-    f = checkIn(doneItem(f, next(f)!), 'worse', ['foot_numb'])
+    f = checkIn(whole(f), 'worse', ['foot_numb'])
     expect(next(f)).toMatchObject({ key: 'care', why: { symptom: 'foot_numb' } })
-    f = checkIn(doneItem(f, next(f)!), 'good')
+    f = checkIn(whole(f), 'good')
     expect([f.ache, items(f).map((i) => i.key)]).toEqual([undefined, ['fore', 'tilt']])
   })
   it('starts over from the cover with the whole list', () => {
@@ -135,6 +137,35 @@ describe('cleats', () => {
     const f = feet('42', '-6'), g = feet('42', '')
     expect(doneItem(f, items(f)[0]).cur.ball).toBe('9')
     expect(doneItem(g, items(g)[0]).cur.ball).toBe('')
+  })
+})
+
+describe('what the walk with made-up riders turned up', () => {
+  it('a pain never pushes a saddle that fits out of its range', () => {
+    const { band } = saddleCheck(input(form(undefined, { saddleHeight: '740' })))!
+    expect(moveFor('saddle_up', input(form(undefined, { saddleHeight: String(band[1] - 3) })))).toMatchObject({ to: band[1] })
+    // no room left: the next thing for it
+    expect(moveFor('saddle_up', input(form(undefined, { saddleHeight: String(band[1]) })))).toBeNull()
+    expect(moveFor('saddle_down', input(form(undefined, { saddleHeight: String(band[0]) })))).toBeNull()
+  })
+  it('flat pedals are not told to move cleats', () => {
+    const f = (clip?: boolean) => ({ ...form(['foot_numb'], { saddleHeight: '740' }), clip, shoe: '42' })
+    expect(next(f(false))).toMatchObject({ why: { fix: 'shoes_looser' } })
+    expect(next(f(true))).toMatchObject({ why: { fix: 'cleat_back' } })
+  })
+  it('a millimetre or two is not a step', () => {
+    const { band } = saddleCheck(input(form(undefined, { saddleHeight: '740' })))!, back = foreCheck(input(form(undefined))).band
+    expect(items(form(undefined, { saddleHeight: String(band[1] + 2), saddleTilt: '1', saddleBack: String(back[0] - 2) }))).toEqual([])
+    expect(items(form(undefined, { saddleHeight: String(band[1] + 3), saddleTilt: '1', saddleBack: '55' })).map((i) => i.key)).toEqual(['saddle'])
+  })
+  it('keeps where the nose went with the height, once the list is over or a figure is typed', () => {
+    let f = form(undefined, { saddleHeight: '700', saddleTilt: '1', saddleBack: '50' })
+    f = whole(f)
+    const nose = String(noseNow(f))
+    expect(Number(nose)).toBeGreaterThan(55)
+    expect(checkIn(f, 'good').cur.saddleBack).toBe(nose)
+    expect(typed(f, { ...f.cur, saddleTilt: '0' }).cur).toMatchObject({ saddleBack: nose, saddleTilt: '0' })
+    expect(typed(f, { ...f.cur, saddleBack: '40' }).cur.saddleBack).toBe('40')
   })
 })
 

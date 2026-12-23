@@ -1,13 +1,21 @@
 import { LEG_DIFF_LIMIT, within } from '../engine/limits'
 import { useMemo, useState } from 'react'
 import { sizeLabel } from './sizeLabel'
-import type { Bike } from '../data/bikes'
+import { useBikes, useBikesFailed, type Bike } from '../data/bikes'
+import { computeFit } from '../engine/fit'
 import { evaluateSizes, sizeFlips, type RiderInput, type SizeFlip, type SizeRow, type SizeVerdict } from '../engine/sizes'
 import { useT, type Key } from '../i18n'
 import { type AdaptForm } from './form'
 import { LenInput, useUnits } from './units'
 
 export const REPO = 'https://github.com/YinanJushi/fit-lab'
+
+/** The list of bikes is on its way, or it did not come: then it is tried again by itself, and a reload is offered. */
+export function Loading() {
+  const t = useT(), failed = useBikesFailed()
+  useBikes()
+  return <span className="muted" role="status">{t(failed ? 'bike.failed' : 'bike.loading')}{failed && <> <button type="button" className="link" onClick={() => window.location.reload()}>{t('oops.reload')}</button></>}</span>
+}
 
 /** Optional "my body works differently" panel on the goal step. */
 export function AdaptPanel({ value, onChange }: { value: AdaptForm; onChange: (a: AdaptForm) => void }) {
@@ -64,7 +72,11 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
   const best = rows.find((r) => r.verdict === 'best')
   const close = rows.filter((r) => r.close)
   /** stem, angle and spacers this size needs, for the picks only */
-  const cockpit = (r: SizeRow) => t('sizes.cockpit', { stem: u.len(r.stemLength), angle: `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`, spacers: u.len(r.spacers) })
+  const cockpit = (row: SizeRow) => {
+    // the very sums of the rest of the report: the ranking works with an evened-out rider (sizing.ts)
+    const r = computeFit({ ...rider, frame: bike.sizes.find((s) => s.label === row.label)! })
+    return t('sizes.cockpit', { stem: u.len(r.stemLength), angle: `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`, spacers: u.len(r.spacers) })
+  }
   return (
     <section className="group sizes">
       <h3>{t('sizes.title')}</h3>
@@ -77,7 +89,7 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
               <strong>{sizeLabel(r.label)}</strong> <small>{t('sizes.col.stack')} {u.len(r.stack)} · {t('sizes.col.reach')} {u.len(r.reach)}</small>
               {(r.verdict === 'best' || r.close) && <><br /><small>{cockpit(r)}</small></>}
             </span>
-            <span className={`pill ${r.close ? 'best' : r.verdict}`}>{t(r.close ? 'sizes.close' : r.verdict === 'best' && fromRef ? 'sizes.bestRef' : VERDICT_KEY[r.verdict])}</span>
+            <span className={`pill ${r.close ? 'close' : r.verdict}`}>{t(r.close ? 'sizes.close' : r.verdict === 'best' && fromRef ? 'sizes.bestRef' : VERDICT_KEY[r.verdict])}</span>
           </div>
         ))}
       </div>
@@ -98,15 +110,14 @@ export function SizeTable({ bike, rider }: { bike: Bike; rider: RiderInput }) {
 function FlipNote({ flips, order }: { flips: SizeFlip[]; order: string[] }) {
   const t = useT()
   const keys = [...new Set(flips.map((f) => f.key))]
-  const fields = keys.map((k) => t(k === 'flexibility' ? 'sizes.flip.flex' : (`f.${k}` as Key))).join(t('fc.join'))
+  const fields = keys.map((k) => t(`f.${k}` as Key)).join(t('fc.join'))
   const sizes = [...new Set(flips.map((f) => f.size))]
     .sort((a, b) => (a === null ? 1 : b === null ? -1 : order.indexOf(a) - order.indexOf(b)))
     .map((s) => (s === null ? t('sizes.flip.none') : sizeLabel(s)))
     .join(t('fc.join'))
-  const measured = keys.some((k) => k !== 'flexibility')
   return (
     <p className="calib-note flip-note" role="note">
-      {t('sizes.flip', { fields, sizes })} {t(measured ? 'sizes.flip.do' : 'sizes.flip.doFlex')}
+      {t('sizes.flip', { fields, sizes })} {t('sizes.flip.do')}
     </p>
   )
 }

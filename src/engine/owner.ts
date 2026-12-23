@@ -2,9 +2,9 @@
 // actually ridden, so it is the starting point: the body model only says whether it is clearly off.
 // "Clearly" means outside what the model gives across ordinary measuring error (MEASURE_ERROR and
 // one flexibility step); inside that band the honest advice is to keep what they have.
-import { FORMULA_AGREE, LEMOND_FACTOR, NOSE_SETBACK_SD, REFERENCE_CRANK, SADDLE_LENGTHS, MAX_BAR_RISE, SADDLE_STEP, SPACER_MAX, SPACER_STACKS, STEM_ANGLES, STEM_LENGTHS, STEM_MAX, STEM_MIN, DEFAULT_BAR_REACH } from './constants'
+import { FORMULA_AGREE, LEMOND_FACTOR, NOSE_SETBACK_SD, REFERENCE_CRANK, SADDLE_LENGTHS, MAX_BAR_RISE, SADDLE_STEP, WORTH, SPACER_MAX, SPACER_STACKS, STEEP, STEM_ANGLES, STEM_LENGTHS, STEM_MAX, STEM_MIN, DEFAULT_BAR_REACH } from './constants'
 import { handPosition, stemClampPoint } from './cockpit'
-import { computeFit } from './fit'
+import { computeFit, handZone, wantedHands } from './fit'
 import { measuredSetbacks, saddleHeight } from './saddle'
 import { MEASURE_ERROR } from './sizes'
 import { conflicting, type Symptom } from './symptoms'
@@ -12,8 +12,6 @@ import type { BodyData, CockpitParams, FitInput, FitResult, Point } from './type
 
 /** Below this the solver's 10 mm stem / 5 mm spacer grid cannot tell positions apart. S */
 export const BAND_TOLERANCE = 5
-/** Stems this steep are special parts (°). S */
-const STEEP = 17
 
 export type Range = [number, number]
 
@@ -59,6 +57,9 @@ function variants(body: BodyData): BodyData[] {
 const span = (v: number[]): Range => [Math.min(...v), Math.max(...v)]
 const outside = (v: number, [lo, hi]: Range, tol = 0) => (v < lo - tol ? v - (lo - tol) : v > hi + tol ? v - (hi + tol) : 0)
 
+/** A slip of the tape is not a fault of the bike. */
+const worth = (off: number) => (Math.abs(off) < WORTH ? 0 : Math.round(off))
+
 /** From the recommended height to the other formula, but no more than FORMULA_AGREE above it (for short and
  *  long legs the higher one runs too high, Millour 2021), widened by a 1 cm inseam error (about 9 mm). */
 export function saddleBand(r: Pick<FitResult, 'saddleFormulas'>): Range {
@@ -71,7 +72,7 @@ export function saddleCheck(input: FitInput): SaddleCheck | null {
   const now = input.current?.saddleHeight
   if (now === undefined) return null
   const band = saddleBand(computeFit(input))
-  const off = Math.round(outside(now, band))
+  const off = worth(outside(now, band))
   return {
     now,
     band: [Math.round(band[0]), Math.round(band[1])],
@@ -84,6 +85,8 @@ export function saddleCheck(input: FitInput): SaddleCheck | null {
 export interface ForeCheck {
   /** nose behind the crank's centre, mm; undefined = not measured */
   now?: number
+  /** where to begin when it has never been set */
+  start: number
   band: Range
   keep: boolean
   /** signed mm outside the band (+ = too far back) */
@@ -91,17 +94,19 @@ export interface ForeCheck {
 }
 
 /**
- * Saddle fore and aft: from one measured group of riders to the other (A, see measuredSetbacks), and one SD
- * of how much riders of one build differ on both sides (NOSE_SETBACK_SD). Taking both as one range is S.
+ * Saddle fore and aft: the middle of the two measured groups (A, see measuredSetbacks), where the picture and the
+ * size table put it too, and one SD of how much riders of one build differ on both sides (NOSE_SETBACK_SD). The
+ * two groups agree for tall riders and drift apart for short ones; a range from one to the other was 10 cm wide
+ * at 160 cm and told nobody anything. Taking the middle is S.
  */
 export function foreCheck(input: FitInput): ForeCheck {
   const c = input.current, crank = c?.crankLength ?? REFERENCE_CRANK, h = saddleHeight(input.body.inseam, c?.crankLength)
   const half = (c?.saddleLength ?? SADDLE_LENGTHS.regular) / 2, sd = NOSE_SETBACK_SD * h
-  const s = measuredSetbacks(input.body, h, crank).map((x) => x - half)
-  const band: Range = [Math.round(Math.min(...s) - sd), Math.round(Math.max(...s) + sd)]
+  const [a, b] = measuredSetbacks(input.body, h, crank), mid = (a + b) / 2 - half
+  const band: Range = [Math.round(mid - sd) + 0, Math.round(mid + sd) + 0] // + 0: never "-0"
   const now = c?.saddleBack
-  const off = now === undefined ? 0 : Math.round(outside(now, band))
-  return { now, band, keep: now !== undefined && off === 0, off }
+  const off = now === undefined ? 0 : worth(outside(now, band))
+  return { now, start: Math.round(mid) + 0, band, keep: now !== undefined && off === 0, off }
 }
 
 /** Current cockpit as given, or null when stem, angle or spacers is missing. */
@@ -116,9 +121,12 @@ export function cockpitCheck(input: FitInput): CockpitCheck | null {
   if (!cur || input.handsTarget) return null
   const barReach = input.current?.barReach ?? DEFAULT_BAR_REACH
   const nowHands = handPosition(input.frame, cur, barReach)
-  const targets = variants(input.body).map((b) => computeFit({ ...input, body: b }).geometry.targetHands)
+  const targets = variants(input.body).map((b) => wantedHands({ ...input, body: b }))
   const band = { x: span(targets.map((p) => p.x)), y: span(targets.map((p) => p.y)) }
-  const off = { x: Math.round(outside(nowHands.x, band.x, BAND_TOLERANCE)), y: Math.round(outside(nowHands.y, band.y, BAND_TOLERANCE)) }
+  // riders of one build differ by this much, so a set-up inside it is as good as the model's
+  const zone = handZone(input)!, tol = { x: Math.max(zone.x, BAND_TOLERANCE), y: Math.max(zone.y, BAND_TOLERANCE) }
+  const beyond = (h: Point, less = 0): Point => ({ x: outside(h.x, band.x, tol.x - less), y: outside(h.y, band.y, tol.y - less) })
+  const over = beyond(nowHands), off = { x: Math.round(over.x), y: Math.round(over.y) }
   const keep = off.x === 0 && off.y === 0
   if (keep) return { nowHands, band, keep, off, change: null, extreme: false, partial: false }
   // Into the band with the least work: spacers and flipping the stem are free, another length or angle is a
@@ -126,7 +134,9 @@ export function cockpitCheck(input: FitInput): CockpitCheck | null {
   // more likely the model or the frame is off than the set-up, so then nothing that has to be bought.
   const model = computeFit(input)
   const freeOnly = model.frameMismatch !== null || Math.abs(model.stemAngle) >= STEEP
-  const before = Math.hypot(outside(nowHands.x, band.x), outside(nowHands.y, band.y))
+  // a change goes a little way in, so the next look finds it inside
+  const left = (h: Point) => { const o = beyond(h, BAND_TOLERANCE); return Math.hypot(o.x, o.y) }
+  const before = left(nowHands)
   let best: { p: CockpitParams; err: number; cost: number } | null = null
   for (const stemLength of new Set([cur.stemLength, ...STEM_LENGTHS]))
     for (const stemAngle of new Set([cur.stemAngle, -cur.stemAngle, ...STEM_ANGLES]))
@@ -137,7 +147,7 @@ export function cockpitCheck(input: FitInput): CockpitCheck | null {
         if (spacers !== cur.spacers && spacers >= SPACER_MAX) continue
         const p = { stemLength, stemAngle, spacers }
         const h = handPosition(input.frame, p, barReach)
-        const err = Math.hypot(outside(h.x, band.x), outside(h.y, band.y))
+        const err = left(h)
         const flip = sameStem && stemAngle !== cur.stemAngle
         // a new stem keeps the old length or angle where it can, so the change stays easy to follow
         const cost = (sameStem ? (flip ? 0.4 : 0) : 1 + Math.abs(stemLength - cur.stemLength) / 50 + Math.abs(stemAngle - cur.stemAngle) / 30)

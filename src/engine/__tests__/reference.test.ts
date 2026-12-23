@@ -74,13 +74,15 @@ describe('two sizes that would both do', () => {
 })
 
 describe('is the size pick stable within measuring error', () => {
-  it('lists the size each likely error would give', () => {
-    const rider = { body: { ...body, torso: 505, arm: 660 }, goal: 'endurance' as const }
-    const flips = sizeFlips(DEFY, rider)
-    const base = evaluateSizes(DEFY, rider).find((r) => r.verdict === 'best')!.label
-    for (const f of flips) expect(f.size).not.toBe(base)
-    // 2 cm of arm or torso is most of a size, so this rider's pick does hinge on them
-    expect(flips.length).toBeGreaterThan(0)
+  it('names only sizes two or more away: the neighbour is within reach for nearly everyone', () => {
+    const at = (l: string | null) => DEFY.findIndex((x) => x.label === l)
+    let some = 0
+    for (let h = 1560; h <= 1920; h += 20) for (const arm of [0.38, 0.397, 0.42]) {
+      const rider = { body: { ...body, height: h, inseam: 0.481 * h, torso: 0.29 * h, arm: arm * h }, goal: 'endurance' as const }
+      const base = evaluateSizes(DEFY, rider).findIndex((r) => r.verdict === 'best')
+      for (const f of sizeFlips(DEFY, rider)) { some++; if (f.size !== null && base >= 0) expect(Math.abs(at(f.size) - base)).toBeGreaterThanOrEqual(2) }
+    }
+    expect(some).toBeGreaterThan(0)
   })
   it('says nothing when a reference bike sets the hands', () => {
     const hands = referenceHands(TCR[2], { stemLength: 100, stemAngle: -6, spacers: 20 })

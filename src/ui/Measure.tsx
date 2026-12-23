@@ -6,6 +6,7 @@ import type { PoseMeasurements } from '../engine/bodyFromPose'
 import type { Goal } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { num, RANGES, validField } from './form'
+import { ModelNote } from './ModelNote'
 import { BodyFigure, RiderGuide } from './RiderPhoto'
 import { bodyNum, LenInput, useUnits } from './units'
 
@@ -121,6 +122,7 @@ function RideLook({ goal, heightMm, bikeName }: { goal: Goal; heightMm: number; 
           e.target.value = ''
         }} />
       </label>
+      <ModelNote />
       <p className="pc-privacy">{t('rv.privacy')}</p>
     </div>
   )

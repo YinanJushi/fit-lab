@@ -1,4 +1,5 @@
 // Shared loader for the in-browser pose model (MediaPipe). Photos never leave the device.
+import { useSyncExternalStore } from 'react'
 import { fusePasses, pickSide, type Lm, type SidePoints } from '../engine/photoCheck'
 export type Landmarker = {
   detect: (img: HTMLCanvasElement) => { landmarks: { x: number; y: number; visibility?: number }[][] }
@@ -6,28 +7,66 @@ export type Landmarker = {
 }
 let landmarkerPromise: Promise<Landmarker> | null = null
 
-export function loadLandmarker(): Promise<Landmarker> {
-  if (!landmarkerPromise) {
-    landmarkerPromise = (async () => {
-      const vision = await import('@mediapipe/tasks-vision')
-      const base = new URL(import.meta.env.BASE_URL, location.href).href
-      const fileset = await vision.FilesetResolver.forVisionTasks(`${base}mediapipe`)
-      const make = (delegate: 'GPU' | 'CPU') =>
-        vision.PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: { modelAssetPath: `${base}models/pose_landmarker_full.task`, delegate },
-          runningMode: 'IMAGE',
-          numPoses: 1,
-        })
-      try {
-        return (await make('GPU')) as unknown as Landmarker
-      } catch {
-        return (await make('CPU')) as unknown as Landmarker
-      }
-    })().catch((e) => {
-      landmarkerPromise = null
-      throw e
-    })
+// ---- the model and its runtime: about 24 MB, fetched the first time only (sw.js keeps them) ----
+
+/** What a first visit downloads, MB: the model, the runtime and its loader (public/models, public/mediapipe). */
+export const MODEL_MB = 24
+type Got = { fileset: { wasmLoaderPath: string; wasmBinaryPath: string }; model: Uint8Array }
+let got: Promise<Got> | null = null
+/** null: not asked for yet; 0–1: on its way; 1: here. */
+let share: number | null = null
+const ears = new Set<() => void>()
+const tell = (n: number | null) => { share = n; ears.forEach((f) => f()) }
+export const useModelShare = (): number | null => useSyncExternalStore((f) => { ears.add(f); return () => { ears.delete(f) } }, () => share)
+
+async function pull(url: string, on: (bytes: number) => void): Promise<Blob> {
+  const res = await fetch(url)
+  if (!res.ok || !res.body) throw new Error(`${res.status} ${url}`)
+  const parts: Uint8Array<ArrayBuffer>[] = [], from = res.body.getReader()
+  for (;;) {
+    const { done, value } = await from.read()
+    if (done) return new Blob(parts, { type: url.endsWith('.wasm') ? 'application/wasm' : '' })
+    parts.push(value)
+    on(value.length)
   }
+}
+
+/** The runtime reports its own use (which task, how fast) to Google and has no switch for it. The page says nothing
+ *  is sent, so that one address is answered here and never called. */
+let hushed = false
+function hush() {
+  if (hushed) return
+  hushed = true
+  const real = window.fetch.bind(window)
+  window.fetch = (what, init) => {
+    const to = typeof what === 'string' ? what : what instanceof URL ? what.href : what.url
+    return to.startsWith('https://odml.pa.googleapis.com/') ? Promise.resolve(new Response(null, { status: 200 })) : real(what, init)
+  }
+}
+const vision = () => { hush(); return import('@mediapipe/tasks-vision') }
+function files(): Promise<Got> {
+  got ??= (async () => {
+    const base = new URL(import.meta.env.BASE_URL, location.href).href
+    tell(0)
+    const fileset = await (await vision()).FilesetResolver.forVisionTasks(`${base}mediapipe`)
+    let bytes = 0
+    const on = (n: number) => { bytes += n; const s = Math.min(0.99, bytes / (MODEL_MB * 1e6)); if (s - (share ?? 0) >= 0.01) tell(s) }
+    const [wasm, model] = await Promise.all([pull(fileset.wasmBinaryPath, on), pull(`${base}models/pose_landmarker_full.task`, on)])
+    const buffer = new Uint8Array(await model.arrayBuffer())
+    tell(1)
+    return { fileset: { ...fileset, wasmBinaryPath: URL.createObjectURL(wasm) }, model: buffer }
+  })().catch((e) => { got = null; tell(null); throw e })
+  return got
+}
+
+async function make(runningMode: 'IMAGE' | 'VIDEO'): Promise<unknown> {
+  const { fileset, model } = await files(), { PoseLandmarker } = await vision()
+  const on = (delegate: 'GPU' | 'CPU') => PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: model, delegate }, runningMode, numPoses: 1 })
+  try { return await on('GPU') } catch { return on('CPU') }
+}
+
+export function loadLandmarker(): Promise<Landmarker> {
+  landmarkerPromise ??= (make('IMAGE') as Promise<Landmarker>).catch((e) => { landmarkerPromise = null; throw e })
   return landmarkerPromise
 }
 
@@ -38,22 +77,7 @@ export type VideoLandmarker = {
 
 /** A separate pose model in video mode: it follows the rider from frame to frame, which steadies
  *  the joints. One clip at a time; call close() when done so the next clip starts fresh. */
-export async function loadVideoLandmarker(): Promise<VideoLandmarker> {
-  const vision = await import('@mediapipe/tasks-vision')
-  const base = new URL(import.meta.env.BASE_URL, location.href).href
-  const fileset = await vision.FilesetResolver.forVisionTasks(`${base}mediapipe`)
-  const make = (delegate: 'GPU' | 'CPU') =>
-    vision.PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: `${base}models/pose_landmarker_full.task`, delegate },
-      runningMode: 'VIDEO',
-      numPoses: 1,
-    })
-  try {
-    return (await make('GPU')) as unknown as VideoLandmarker
-  } catch {
-    return (await make('CPU')) as unknown as VideoLandmarker
-  }
-}
+export const loadVideoLandmarker = () => make('VIDEO') as Promise<VideoLandmarker>
 
 /** Draws an image file onto a canvas, scaled so the long side is at most `max` px. */
 export function fileToCanvas(file: File, c: HTMLCanvasElement, max = 1600): Promise<void> {

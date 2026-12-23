@@ -6,7 +6,7 @@ import { FRAME_LIMITS, PART_LIMITS, within } from '../engine/limits'
 import { useT, type Key } from '../i18n'
 import { EMPTY_REF, num, refHands, type Form, type RefForm } from './form'
 import { sizeLabel } from './sizeLabel'
-import { LenInput, useUnits } from './units'
+import { LenInput, signedText, useUnits } from './units'
 
 const GEO: (keyof RefForm & ('stack' | 'reach' | 'hta' | 'sta'))[] = ['stack', 'reach', 'hta', 'sta']
 
@@ -100,7 +100,7 @@ export function ReferenceBike({ form, set }: { form: Form; set: (p: Partial<Form
             </label>
             <label className="field">
               <span className="lbl">{t('cur.stemAngle')}</span>
-              <span className="inp"><input inputMode="decimal" value={r.angle} placeholder="-6" onChange={(e) => put({ angle: e.target.value })} /><i>°</i></span>
+              <span className="inp"><input type="text" inputMode="text" autoComplete="off" value={r.angle} placeholder="-6" onChange={(e) => put({ angle: signedText(e.target.value) })} /><i>°</i></span>
               {off('angle')}
             </label>
             <label className="field">

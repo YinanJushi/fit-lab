@@ -50,9 +50,11 @@ function stepText(s: NextStep, t: T, u: U): string {
 export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (form: Form) => void }) {
   const t = useT()
   const u = useUnits()
-  const { list, remove } = useHistory()
+  const { list, remove, restore } = useHistory()
   const [open, setOpen] = useState<string | null>(null)
-  if (list.length === 0) return <h2 tabIndex={-1}>{t('s.saves.none')}</h2>
+  const [gone, setGone] = useState<HistoryEntry | null>(null)
+  const undo = gone && <p className="note undo" role="status">{t('hist.gone')} <button className="link" onClick={() => { restore(gone); setGone(null) }}>{t('hist.undo')}</button></p>
+  if (list.length === 0) return <section className="group myfits"><h2 tabIndex={-1}>{t('s.saves.none')}</h2>{undo}</section>
   const day = (iso: string) => new Date(iso).toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   const val = (f: (typeof FIELDS)[number], v: number) => (f.deg ? `${Math.round(v * 10) / 10}°` : u.len(v))
   const diff = (f: (typeof FIELDS)[number], a: number, b: number) => {
@@ -65,6 +67,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
     <section className="group myfits">
       <h2 tabIndex={-1}>{t('hist.title')}</h2>
       <p className="muted small">{t('hist.sub')}</p>
+      {undo}
       <ol className="timeline">
         {list.map((e: HistoryEntry) => {
           const ok = e.kind === 'check' || e.kind === 'ride' ? e.checks.filter((c) => c.status === 'ok').length : 0
@@ -105,7 +108,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                       {expanded ? t('hist.hide') : t('hist.details')}
                     </button>
                   )}
-                  <button className="link" onClick={() => remove(e.id)}>{t('hist.delete')}</button>
+                  <button className="link" onClick={() => { remove(e.id); setGone(e) }}>{t('hist.delete')}</button>
                 </span>
               </div>
               {expanded && e.kind === 'fit' && (

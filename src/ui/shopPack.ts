@@ -1,7 +1,9 @@
-// Reads shop.pack: the bike and the workshop with their light already worked out (scripts/shop/build.mjs).
+// Reads bike.pack and room.pack: the bike, and the workshop around it, with their light already worked out
+// (scripts/shop/build.mjs). The cover needs only the bike.
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import packUrl from './shop.pack?url'
+import bikeUrl from './bike.pack?url'
+import roomUrl from './room.pack?url'
 
 type Range = [number, number]
 export interface Head {
@@ -11,16 +13,16 @@ export interface Head {
   model: { bb: number[]; hubR: number[]; hubF: number[]; seat: number[]; seatDir: number[]; steer: number[]; steerDir: number[]; hta: number; clamp: number[]; foot: number[]; tip: number[]; hood: number[] }
 }
 
-let pack: Promise<ArrayBuffer> | null = null
-/** Fetches and unpacks the model once; a failed try can be repeated. */
-export function preload(): Promise<ArrayBuffer> {
-  pack ??= (async () => {
-    const [res] = await Promise.all([fetch(packUrl), MeshoptDecoder.ready])
-    if (!res.ok || !res.body) throw new Error(`shop.pack ${res.status}`)
+const URLS = { bike: bikeUrl, room: roomUrl }
+export type PackName = keyof typeof URLS
+const packs: Partial<Record<PackName, Promise<ArrayBuffer>>> = {}
+/** Fetches and unpacks one file once; a failed try can be repeated. */
+export function preload(name: PackName): Promise<ArrayBuffer> {
+  return (packs[name] ??= (async () => {
+    const [res] = await Promise.all([fetch(URLS[name]), MeshoptDecoder.ready])
+    if (!res.ok || !res.body) throw new Error(`${name}.pack ${res.status}`)
     return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  })()
-  pack.catch(() => { pack = null })
-  return pack
+  })().catch((e) => { delete packs[name]; throw e }))
 }
 
 const headSize = (buf: ArrayBuffer) => new DataView(buf).getUint32(0, true)

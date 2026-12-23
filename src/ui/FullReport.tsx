@@ -172,7 +172,7 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   const est = (k: 'torso' | 'arm' | 'shoulderWidth') => estimated.includes(k)
 
   // changes already made on the one-at-a-time screens: compare with the bike as it was before them
-  const tune = tuneOf(form), did = owner && tune.did.length > 0 ? tune : null
+  const tune = tuneOf(form), did = owner && (tune.did.length > 0 || tune.begun) ? tune : null
   const was = (k: CurKey, now: number | undefined) => (did ? num(did.before[k] ?? '') ?? undefined : now)
   const seatWas = was('saddleHeight', saddle.now)
 
@@ -243,7 +243,8 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   /** for the drawing: only what the table also shows under that letter */
   const marked = (id: string) => measures.find((m) => m.id === id)?.v ?? null
 
-  const check = list.find((e) => e.kind === 'check')
+  // only a photo taken on this very bike; a shopper has none yet
+  const check = owner ? list.find((e) => e.kind === 'check' && e.bike === bikeName) : undefined
   const date = new Date().toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric' })
   const name = `${bikeName || t('cmp2.yours')}${size ? ` ${sizeLabel(size)}` : ''}`
   const summary = () => [
@@ -332,7 +333,7 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
 
       {check && check.kind === 'check' && (
         <table className="block">
-          <caption>{t('rep.check')}</caption>
+          <caption>{t('rep.check')}<small>{new Date(check.date).toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric' })}</small></caption>
           <tbody>
             {check.checks.map((c) => (
               <tr key={c.key}>

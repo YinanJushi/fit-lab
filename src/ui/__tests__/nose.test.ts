@@ -3,13 +3,15 @@ import { computeFit } from '../../engine/fit'
 import { proReport } from '../../engine/report'
 import { EMPTY_FORM, EXAMPLE, ownerInput, type Form } from '../form'
 import { planOf } from '../plan'
-import { doneItem, itemsOf, nextOf, noseNow, noseThen, tuneOf } from '../tune'
+import { doneItem, itemsOf, noseNow, noseThen, tuneOf } from '../tune'
 
 const f: Form = { ...EMPTY_FORM, ...EXAMPLE, bars: false, cur: { ...EMPTY_FORM.cur, saddleHeight: '713', saddleBack: '50', saddleTilt: '1' } }
 
 describe('the nose of the rider’s own saddle', () => {
   it('goes back as the saddle goes up, once, wherever it is asked', () => {
-    const then = noseThen(f)!, d = doneItem(f, nextOf(itemsOf(f, tuneOf(f)), tuneOf(f))!)
+    const then = noseThen(f)!, step = (g: Form) => doneItem(g, itemsOf(g, tuneOf(g))[0])
+    let d = f
+    while (!tuneOf(d).did.includes('saddle')) { d = step(d); expect(noseThen(d)).toBe(then) }
     expect(then - 50).toBe(Math.round((Number(d.cur.saddleHeight) - 713) * Math.cos((73.5 * Math.PI) / 180)))
     expect([noseNow(d), noseThen(d)]).toEqual([then, then])
   })
