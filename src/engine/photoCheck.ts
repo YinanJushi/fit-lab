@@ -75,7 +75,7 @@ export function bottomAngles(p: SidePoints): BottomAngles {
   return {
     kneeFlexion: 180 - angleAt(p.hip, p.knee, p.ankle),
     torso: deg(Math.atan2(p.hip.y - p.shoulder.y, Math.abs(p.shoulder.x - p.hip.x))),
-    shoulder: angleAt(p.hip, p.shoulder, p.elbow),
+    shoulder: angleAt(p.hip, p.shoulder, p.wrist),
     elbowFlexion: 180 - angleAt(p.shoulder, p.elbow, p.wrist),
   }
 }
@@ -134,7 +134,7 @@ export interface Check {
 
 const status = (v: number, [lo, hi]: [number, number]): CheckStatus => (v < lo ? 'low' : v > hi ? 'high' : 'ok')
 
-/** Shoulder angle target band for each goal: 80–90° recreational, 90–100° road (RESEARCH.md). */
+/** Arm angle band for each goal: the model's own target ± 5° (S). Both run from the trunk to the hand, not to the elbow. */
 export function shoulderRange(goal: Goal): [number, number] {
   const c = PROFILES[goal].shoulderAngle
   return [c - 5, c + 5]

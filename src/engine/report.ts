@@ -55,7 +55,7 @@ export function proReport(input: FitInput, r: FitResult): { rows: ProRow[]; pts:
   const rows: ProRow[] = [
     { key: 'saddleHeight', value: r.saddleHeight, unit: 'mm', status: 'calc', from: bb, to: saddle, dir: 'd' },
     { key: 'saddleSetback', value: nose.x, unit: 'mm', status: est, from: bb, to: nose, dir: 'h' },
-    { key: 'effSta', value: r.kopsSta, unit: 'deg', status: 'calc', from: bb, to: saddle, dir: 'angle' },
+    { key: 'effSta', value: r.effectiveSta, unit: 'deg', status: 'calc', from: bb, to: saddle, dir: 'angle' },
     { key: 'saddleAngle', value: 0, unit: 'deg', status: 'reference', dir: 'angle' },
     { key: 'handlebarReach', value: bar.x - nose.x, unit: 'mm', status: est, from: nose, to: bar, dir: 'h' },
     // to the bar top, as the reports measure it

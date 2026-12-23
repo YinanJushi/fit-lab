@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>side</title>
+<!-- Development only: makes src/assets/bike-side.webp, the report's drawing, from shop.pack.
+     Start `npm run dev`, open /scripts/shop/side.html: the picture and its anchor points are shown. -->
+<style>body{margin:0}#h{position:absolute;width:800px;height:500px;opacity:0}img{width:100%}</style>
+<div id="h"></div><svg id="s"></svg><img id="i"><pre id="o"></pre>
+<script type="module">
+import { openShop } from '/src/ui/shop3d.ts'
+const rig = { saddle: 735, stem: 100, angle: -6, spacers: 20, tilt: 0, hood: 0 }
+const look = { view: 'side', from: rig, to: rig }
+const shop = await openShop(document.getElementById('h'), document.getElementById('s'), () => look, () => false, () => {})
+await new Promise((r) => setTimeout(r, 2500))
+const r = shop.still(1800, 1116, rig)
+document.getElementById('i').src = r.url
+document.getElementById('o').textContent = JSON.stringify(r.pts)
+window.side = r
+</script>

@@ -1,6 +1,7 @@
-// The 3D workshop behind the owner's result: one bike, one adjustment at a time.
+// The 3D workshop behind every screen: one bike, and a camera that moves on with each step.
+// The rider can take hold of the picture and look from anywhere.
 // shop.pack is made by scripts/shop/build.mjs: real geometry with its soft light already worked out.
-// Bike: "Road Bike" by Tanya Andreeva, CC BY 4.0, changed.
+// The bike is our own model (scripts/shop/bike.mjs).
 import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { buildDrivetrain } from './drivetrain3d'
@@ -13,16 +14,15 @@ const step = (a: number, b: number, x: number) => smooth(clamp((x - a) / (b - a)
 const rad = (d: number) => (d * Math.PI) / 180
 const mix = THREE.MathUtils.lerp
 
-/** The bike in the file: steering axis and, in degrees and mm, what it stands at. */
-const HTA = 73
-const RIG_KEYS = ['saddle', 'stem', 'angle', 'spacers'] as const
+const RIG_KEYS = ['saddle', 'stem', 'angle', 'spacers', 'tilt', 'hood'] as const
 const mixRig = (a: Rig, b: Rig, t: number) => Object.fromEntries(RIG_KEYS.map((k) => [k, mix(a[k], b[k], t)])) as unknown as Rig
 
 type Range = [number, number]
 interface Head {
   meshes: { part: string; mat: string; v: number; i: number; r: number; pos: Range; nor: Range; col?: Range; idx: Range }[]
   lights: { c: number[]; w: number; h: number; n: number[]; e: number; tube?: boolean }[]
-  model: { scale: number; bb: number[]; hubR: number[]; hubF: number[] }
+  /** where things are, in metres, with the stem on the headset and no spacers */
+  model: { bb: number[]; hubR: number[]; hubF: number[]; seat: number[]; seatDir: number[]; steer: number[]; steerDir: number[]; hta: number; clamp: number[]; foot: number[]; tip: number[]; hood: number[] }
 }
 
 let pack: Promise<ArrayBuffer> | null = null
@@ -71,18 +71,26 @@ const std = (color: number, roughness: number, metalness = 0, extra: THREE.MeshP
   new THREE.MeshPhysicalMaterial({ color, roughness, metalness, vertexColors: true, ...extra })
 const BIKE: Record<string, () => THREE.MeshPhysicalMaterial> = {
   paint: () => std(0xff6204, 0.3, 0.05, { clearcoat: 1, clearcoatRoughness: 0.06 }),
-  trim: () => std(0xff6204, 0.3, 0.05, { clearcoat: 1, clearcoatRoughness: 0.06 }),
   carbon: () => std(0x1b1b1c, 0.36, 0.1, { clearcoat: 0.6, clearcoatRoughness: 0.25 }),
+  rim: () => std(0x1c1c1d, 0.5, 0.1, { clearcoat: 0.4, clearcoatRoughness: 0.35 }),
+  spoke: () => std(0x181818, 0.4, 0.4),
   rubber: () => std(0x242424, 0.62),
   plastic: () => std(0x222222, 0.6),
   saddle: () => std(0x262626, 0.48),
+  name: () => std(0xffffff, 0.35, 0, { clearcoat: 1, clearcoatRoughness: 0.08, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   tyre: () => std(0x1a1a1a, 0.86),
   wall: () => std(0x1c1c1c, 0.8),
   alloy: () => std(0x9b9b9b, 0.32, 1),
   steel: () => std(0xc9c9c9, 0.26, 1),
 }
 
-export interface Shop { show(look: ShopLook): void; dispose(): void }
+export interface Shop {
+  /** null: another page covers the picture, so nothing needs drawing */
+  show(look: ShopLook | null): void
+  dispose(): void
+  /** development only: the bike alone on white from the exact side, for the report's drawing (scripts/shop/side.html) */
+  still?(w: number, h: number, rig: Rig): { url: string; pts: Record<string, [number, number]> }
+}
 
 /** Builds the workshop inside `host`. Rejects when the device has no WebGL or the model cannot be loaded. */
 export async function openShop(host: HTMLElement, svg: SVGSVGElement, first: () => ShopLook, gone: () => boolean, onLost: () => void): Promise<Shop | null> {
@@ -107,17 +115,20 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   const size0 = new DataView(buf).getUint32(0, true)
   const head: Head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size0)))
   const bytes = (r: Range) => new Uint8Array(buf, 4 + size0 + r[0], r[1])
-  const S = head.model.scale
-  const bb = new THREE.Vector3(head.model.bb[0], head.model.bb[1], 0)
+  const M = head.model
+  const bb = new THREE.Vector3(M.bb[0], M.bb[1], 0)
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color(0xc9c8c5)
   const shop = new THREE.Group(), bike = new THREE.Group(), stand = new THREE.Group()
   const parts: Record<string, THREE.Group> = {}
-  const morphs: Record<string, THREE.Mesh[]> = { stem: [], cable: [] }
-  // how far each point of the stem and cables follows the bar when the stem length changes
+  // what would stand between the camera and the bike from behind or above; it fades as the camera passes
+  const near = { back: new THREE.Group(), top: new THREE.Group(), front: new THREE.Group() }
+  shop.add(near.back, near.top, near.front)
+  const stems: THREE.Mesh[] = []
+  // how far each point of the stem follows the bar when the stem's length or angle changes
   // (one target for forwards, one for upwards, a millimetre each)
-  const follow = (part: string, x: number, y: number) => part === 'stem' ? step(0.7, 0.86, x) : x > 0.9 ? step(1.8, 2.05, y) : step(0.62, 0.88, x)
+  const follow = (x: number) => clamp((x - M.steer[0]) / (M.clamp[0] - 0.024 - M.steer[0]))
 
   for (const m of head.meshes) {
     const vtx = <T>(r: Range, stride: number, make: (b: ArrayBuffer) => T) => { const o = new Uint8Array(m.v * stride); MeshoptDecoder.decodeVertexBuffer(o, m.v, stride, bytes(r)); return make(o.buffer) }
@@ -136,7 +147,8 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
     g.setAttribute('color', new THREE.BufferAttribute(col, 3))
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx.buffer), 1))
-    if (m.part === 'shop' || m.part === 'stand') {
+    const wing = near[m.part as keyof typeof near]
+    if (wing || m.part === 'shop' || m.part === 'stand') {
       let mat: THREE.Material
       if (m.mat === 'steel') mat = std(0xd2d2d2, 0.34, 0.9)
       else if (m.mat === 'screen') mat = new THREE.MeshBasicMaterial({ color: 0xff6a2b })
@@ -150,27 +162,28 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
         }
         mat = b
       }
-      ;(m.part === 'shop' ? shop : stand).add(new THREE.Mesh(g, mat))
+      if (wing) mat.transparent = true
+      ;(wing ?? (m.part === 'shop' ? shop : stand)).add(new THREE.Mesh(g, mat))
       continue
     }
     const mat = (BIKE[m.mat] ?? BIKE.carbon)()
     const mesh = new THREE.Mesh(g, mat)
-    if (m.part === 'stem' || m.part === 'cable') {
+    if (m.part === 'stem') {
       const dx = new Float32Array(m.v * 3), dy = new Float32Array(m.v * 3)
-      for (let i = 0; i < m.v; i++) dx[i * 3] = dy[i * 3 + 1] = follow(m.part, pos[i * 3] / S, pos[i * 3 + 1] / S) * 0.001
+      for (let i = 0; i < m.v; i++) dx[i * 3] = dy[i * 3 + 1] = follow(pos[i * 3]) * 0.001
       g.morphAttributes.position = [new THREE.BufferAttribute(dx, 3), new THREE.BufferAttribute(dy, 3)]
       g.morphTargetsRelative = true
       mesh.updateMorphTargets()
-      morphs[m.part].push(mesh)
+      stems.push(mesh)
     }
     if (!parts[m.part]) bike.add((parts[m.part] = new THREE.Group()))
     parts[m.part].add(mesh)
   }
 
   // gears, chain and derailleurs, built for this frame
-  const hub = { x: (head.model.hubR[0] - bb.x) * 1000, y: (head.model.hubR[1] - bb.y) * 1000 }
+  const hub = { x: (M.hubR[0] - bb.x) * 1000, y: (M.hubR[1] - bb.y) * 1000 }
   const plain = (c: number, r: number, m: number) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, side: THREE.DoubleSide })
-  const drive = buildDrivetrain(hub, 73, { steel: plain(0xbdbdbd, 0.3, 1), alloy: plain(0x3b3b3b, 0.35, 0.8), dark: plain(0x1e1e1e, 0.5, 0.3), chain: plain(0x8f8f8f, 0.35, 0.95) })
+  const drive = buildDrivetrain(hub, { steel: plain(0xbdbdbd, 0.3, 1), alloy: plain(0x3b3b3b, 0.35, 0.8), dark: plain(0x1e1e1e, 0.5, 0.3), chain: plain(0x8f8f8f, 0.35, 0.95) })
   drive.update(-20)
   drive.group.position.copy(bb)
   bike.add(drive.group)
@@ -185,6 +198,7 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   scene.add(shop, glow)
   // the bike's reflections are the workshop itself, seen from where the bike stands
   const pm = new THREE.PMREMGenerator(renderer)
+  near.front.visible = false // the light was set up with that side open
   const env = pm.fromScene(scene, 0, 0.05, 30, { size: 256, position: new THREE.Vector3(0, 0.75, 0.25) })
   scene.environment = env.texture
   pm.dispose()
@@ -193,6 +207,9 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   const key = new THREE.DirectionalLight(0xffffff, 1.5)
   key.position.set(-1.6, 2.6, 2.6)
   scene.add(key)
+  const rim = new THREE.DirectionalLight(0xffffff, 0.8)
+  rim.position.set(1.4, 2.4, -2.6)
+  scene.add(rim)
 
   // ---- the workshop goes soft in close-ups, like a photo: drawn first, blurred, then the bike on top ----
   const back = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
@@ -216,13 +233,26 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   const screen = new THREE.Scene().add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), lens))
   const flat = new THREE.Camera()
   const paper = scene.background
-  function shoot(blur: number) {
-    shop.visible = glow.visible = true
+  const fade = (g: THREE.Group, o: number) => {
+    g.visible = o > 0.01
+    if (g.visible) for (const m of g.children) ((m as THREE.Mesh).material as THREE.Material).opacity = o
+  }
+  function shoot(blur: number, low: number) {
+    const eye = camera.position
+    const top = 1 - step(1.9, 2.35, eye.y)
+    fade(near.back, step(-0.75, -0.15, eye.z))
+    fade(near.top, top)
+    fade(near.front, 1 - step(3, 3.6, eye.z))
+    shop.visible = true
+    glow.visible = top > 0.5
     bike.visible = stand.visible = false
     scene.background = paper
     renderer.setRenderTarget(back)
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
+    // under the text there is nothing to see
+    renderer.setScissorTest(low < size.h)
+    renderer.setScissor(0, size.h - low, size.w, low)
     lens.uniforms.r.value = blur * back.height
     renderer.autoClear = true
     renderer.render(screen, flat)
@@ -232,47 +262,59 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
     renderer.autoClear = false
     renderer.clearDepth()
     renderer.render(scene, camera)
+    renderer.setScissorTest(false)
   }
 
   // ---- where things are, in metres ----
   const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z)
-  const seatDir = V(-0.473, 1.538).normalize()
-  const seatTop = V(-0.72 * S, 2.35 * S)
+  const seatDir = V(M.seatDir[0], M.seatDir[1])
+  const seatTop = V(M.seat[0], M.seat[1])
   const seatIs = seatTop.distanceTo(bb) * 1000
   const seatAt = (h: number) => seatTop.clone().addScaledVector(seatDir, (h - seatIs) / 1000)
-  const steerDir = V(-Math.cos(rad(HTA)), Math.sin(rad(HTA)))
-  const steer = V(0.667 * S, 2.0 * S), clampAt = V(0.9075 * S, 2.056 * S)
+  const steerDir = V(M.steerDir[0], M.steerDir[1])
+  const steer = V(M.steer[0], M.steer[1]), clampAt = V(M.clamp[0], M.clamp[1])
   /** a stem's angle is counted from the square of the steering axis */
   const barAt = (r: Rig) => {
-    const a = rad(r.angle + 90 - HTA)
+    const a = rad(r.angle + 90 - M.hta)
     return steer.clone().addScaledVector(steerDir, r.spacers / 1000).add(V(Math.cos(a), Math.sin(a)).multiplyScalar(r.stem / 1000))
   }
 
-  // spacers under the stem: rings of 5 mm, the top one cut to what is left
+  // spacers under the stem, longer than wide like the head tube: rings of 5 mm, the top one cut to what is left
   const RING = 5
   const silver = plain(0xb4b4b4, 0.32, 0.9), added = plain(0xff6204, 0.4, 0.1)
   const rings = Array.from({ length: 8 }, () => {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.0172, 0.0172, 0.001, 40), silver)
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.0184, 0.0184, 0.001, 48).scale(1.25, 1, 1), silver)
     ring.quaternion.setFromUnitVectors(V(0, 1), steerDir)
     bike.add(ring)
     return ring
   })
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.0163, 0.0163, 0.001, 32), plain(0x0c0c0c, 0.6, 0.2))
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.0176, 0.0176, 0.001, 48).scale(1.25, 1, 1), plain(0x0c0c0c, 0.6, 0.2))
   core.quaternion.copy(rings[0].quaternion)
   bike.add(core)
-  const ringFoot = steer.clone().addScaledVector(steerDir, -0.0155)
+  const ringFoot = V(M.foot[0], M.foot[1])
+
+  // the saddle tips on its clamp, the hoods turn where they hold the bar
+  const tip = V(M.tip[0], M.tip[1]), hoodR = V(M.hood[0], M.hood[1], M.hood[2]), hoodL = V(M.hood[0], M.hood[1], -M.hood[2])
+  const Y = V(0, 1), Z = V(0, 0, 1)
+  function swing(g: THREE.Group, pivot: THREE.Vector3, axis: THREE.Vector3, angle: number) {
+    g.quaternion.setFromAxisAngle(axis, angle)
+    return g.position.copy(pivot).applyQuaternion(g.quaternion).negate().add(pivot)
+  }
 
   /** `had`: spacers beyond this height are the ones just added */
   function setRig(r: Rig, had: number) {
     parts.saddle.position.copy(seatAt(r.saddle)).sub(seatTop)
+    swing(parts.seat, tip, Z, -rad(r.tilt)).add(parts.saddle.position)
     const lift = steerDir.clone().multiplyScalar(r.spacers / 1000)
     const move = barAt(r).sub(clampAt)
     parts.bar.position.copy(move)
+    swing(parts.hoodR, hoodR, Y, rad(r.hood)).add(move)
+    swing(parts.hoodL, hoodL, Y, -rad(r.hood)).add(move)
     parts.stem.position.copy(lift)
     const own = move.clone().sub(lift)
-    for (const [list, d] of [[morphs.stem, own], [morphs.cable, move]] as const) for (const m of list) {
-      m.morphTargetInfluences![0] = d.x * 1000
-      m.morphTargetInfluences![1] = d.y * 1000
+    for (const m of stems) {
+      m.morphTargetInfluences![0] = own.x * 1000
+      m.morphTargetInfluences![1] = own.y * 1000
     }
     rings.forEach((ring, i) => {
       const h = Math.min(RING, r.spacers - i * RING)
@@ -290,18 +332,33 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   interface Eye { at: THREE.Vector3; turn: number; lift: number; w: number; h: number; blur: number }
   function eyeFor(view: ShopView, r: Rig): Eye {
     const seat = seatAt(r.saddle)
-    if (view === 'whole') return { at: V(0.02, 0.62), turn: 24, lift: 7, w: 1.86, h: 1.3, blur: 0.001 }
-    if (view === 'side') return { at: V(0.02, 0.6), turn: 0, lift: 3, w: 1.9, h: 1.25, blur: 0.001 }
+    if (view === 'hero') return { at: V(0.02, 0.58), turn: 30, lift: 8, w: 1.78, h: 1.2, blur: 0 }
+    if (view === 'whole') return { at: V(0.02, 0.62), turn: 24, lift: 7, w: 1.86, h: 1.3, blur: 0 }
+    if (view === 'side') return { at: V(0.02, 0.6), turn: 0, lift: 3, w: 1.9, h: 1.25, blur: 0 }
     if (view === 'height') return { at: seat.clone().lerp(bb, 0.48), turn: 8, lift: 4, w: 0.8, h: 1.02, blur: 0.007 }
     if (view === 'seat') return { at: V(seat.x + 0.02, seat.y - 0.05), turn: 34, lift: 7, w: 0.4, h: 0.32, blur: 0.016 }
     if (view === 'spacers') { const s = ringFoot.clone().addScaledVector(steerDir, r.spacers / 2000); return { at: V(s.x + 0.035, s.y + 0.012), turn: -24, lift: 9, w: 0.27, h: 0.2, blur: 0.016 } }
     const bar = barAt(r)
+    if (view === 'drop') return { at: V((seat.x + bar.x) / 2 + 0.02, 0.85), turn: 13, lift: 4, w: 1.2, h: 0.66, blur: 0.006 }
+    if (view === 'frame') return { at: V(0.14, 0.56), turn: -22, lift: 4, w: 0.92, h: 0.6, blur: 0.008 }
+    if (view === 'tilt') return { at: V(seat.x + 0.005, seat.y - 0.045), turn: 9, lift: 5, w: 0.44, h: 0.3, blur: 0.016 }
+    if (view === 'hoods') return { at: V(bar.x + 0.085, bar.y - 0.02), turn: 62, lift: 48, w: 0.66, h: 0.46, blur: 0.014 }
+    if (view === 'angle') return { at: V((steer.x + bar.x) / 2 + 0.02, (steer.y + bar.y) / 2 + 0.01), turn: -4, lift: 6, w: 0.36, h: 0.27, blur: 0.016 }
     return { at: V((steer.x + bar.x) / 2 + 0.035, (steer.y + bar.y) / 2), turn: -26, lift: 30, w: 0.42, h: 0.36, blur: 0.016 }
   }
   const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 40)
   const size = { w: 1, h: 1 }
   const TAN = 2 * Math.tan(rad(camera.fov / 2))
   const distOf = (e: Eye) => Math.max(e.w / camera.aspect, e.h) / TAN
+  /** the open part of the picture, beside or above the text; the page marks it with data-stage */
+  interface Frame { x: number; y: number; w: number; h: number }
+  function frameNow(): Frame {
+    const el = document.querySelector<HTMLElement>('[data-stage]')
+    if (!el || !el.offsetHeight) return { x: 0, y: 0, w: size.w, h: size.h }
+    // it always starts at the top of the screen (offsetTop would add the scroll of a sticky one)
+    return { x: el.offsetLeft, y: 0, w: el.offsetWidth, h: el.offsetHeight }
+  }
+  const mixFrame = (a: Frame, b: Frame, t: number): Frame => ({ x: mix(a.x, b.x, t), y: mix(a.y, b.y, t), w: mix(a.w, b.w, t), h: mix(a.h, b.h, t) })
   /** the camera on its way from one place to another */
   function between(a: Eye, b: Eye, t: number): Eye & { d: number } {
     // step back a little between two close-ups, so the eye sees where it is going
@@ -318,16 +375,33 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   function marks(view: ShopView, from: Rig, rig: Rig, moved: number) {
     let was = '', now = ''
     if (view === 'seat') {
-      const at = (h: number) => { const s = seatAt(h); return line(V(s.x - 0.175, s.y, 0.03), V(s.x - 0.135, s.y, 0.03)) + line(V(s.x + 0.155, s.y, 0.03), V(s.x + 0.2, s.y, 0.03)) }
+      const at = (h: number) => { const s = seatAt(h); return line(V(s.x - 0.205, s.y, 0.03), V(s.x - 0.165, s.y, 0.03)) + line(V(s.x + 0.155, s.y, 0.03), V(s.x + 0.2, s.y, 0.03)) }
       was = at(from.saddle)
       now = moved > 0.02 ? at(rig.saddle) : ''
     } else if (view === 'height') {
       const top = seatAt(rig.saddle), a = V(bb.x, bb.y, 0.1), b = V(top.x, top.y, 0.1)
       now = line(a, b) + line(V(a.x - 0.03, a.y, 0.1), V(a.x + 0.03, a.y, 0.1)) + line(V(b.x - 0.05, b.y, 0.1), V(b.x + 0.05, b.y, 0.1))
     } else if (view === 'spacers') {
-      const at = (h: number) => { const s = ringFoot.clone().addScaledVector(steerDir, h / 1000); return line(V(s.x - 0.05, s.y, 0.02), V(s.x - 0.026, s.y, 0.02)) }
+      const at = (h: number) => { const s = ringFoot.clone().addScaledVector(steerDir, h / 1000); return line(V(s.x - 0.058, s.y, 0.02), V(s.x - 0.03, s.y, 0.02)) }
       was = at(from.spacers)
       now = moved > 0.02 ? at(rig.spacers) : ''
+    } else if (view === 'drop') {
+      const seat = seatAt(rig.saddle), bar = barAt(rig), x = bar.x + 0.13
+      was = line(V(seat.x + 0.13, seat.y), V(x + 0.03, seat.y))
+      now = line(V(x, seat.y), V(x, bar.y + 0.012)) + line(V(x - 0.03, bar.y + 0.012), V(x + 0.03, bar.y + 0.012))
+    } else if (view === 'tilt') {
+      const s = seatAt(rig.saddle), at = (d: number) => { const a = rad(d), c = V(s.x, s.y + 0.028, 0.02); return line(V(c.x - 0.15 * Math.cos(a), c.y + 0.15 * Math.sin(a), 0.02), V(c.x + 0.15 * Math.cos(a), c.y - 0.15 * Math.sin(a), 0.02)) }
+      was = at(from.tilt === look.to.tilt ? 0 : from.tilt)
+      now = at(rig.tilt)
+    } else if (view === 'hoods') {
+      const move = barAt(rig).sub(clampAt)
+      const at = (d: number) => [1, -1].map((side) => { const a = rad(d), p = V(M.hood[0], M.hood[1] + 0.075, side * M.hood[2]).add(move); return line(p, V(p.x + 0.17 * Math.cos(a), p.y, p.z - side * 0.17 * Math.sin(a))) }).join('')
+      was = at(from.hood === look.to.hood ? 0 : from.hood)
+      now = at(rig.hood)
+    } else if (view === 'angle') {
+      const a = steer.clone().addScaledVector(steerDir, rig.spacers / 1000), b = barAt(rig), flat = V(M.steerDir[1], -M.steerDir[0])
+      was = line(a, a.clone().addScaledVector(flat, 0.15))
+      now = line(a, a.clone().add(b.clone().sub(a).setLength(0.15)))
     } else if (view === 'stem') {
       const up = 0.06
       const ends = (r: Rig) => { const a = steer.clone().addScaledVector(steerDir, r.spacers / 1000 + up), b = barAt(r).addScaledVector(steerDir, up); return [a, b] }
@@ -343,60 +417,167 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
   }
 
   // ---- time: the camera goes first, then the part moves ----
-  const CAM = 1100, MOVE_AT = 950, MOVE = 750
-  let look = first
+  const CAM = 1300, MOVE_AT = 1050, MOVE = 850
+  const glide = (x: number) => x * x * x * (x * (6 * x - 15) + 10)
+  let look = first, resting = false
   let rig = look.from, rig0 = rig
-  // the first picture is the whole bike, a little further round, so it is clear what is being looked at
-  let eye: Eye = { ...eyeFor('whole', rig), turn: 34 }
+  // it opens from further round the bike, so it is clear at once that this is a real space
+  let eye: Eye = { ...eyeFor('hero', rig), turn: look.view === 'hero' ? -42 : 44, lift: 14 }
   let eye0 = eye
-  let time = 0, last = 0, raf = 0, dead = false
+  let box: Frame = { x: 0, y: 0, w: 1, h: 1 }, box0 = box, box1 = box
+  let time = 0, last = 0, raf = 0, dead = false, slow = 0, share = 1
   const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
+  // ---- the hand: what the rider added to the camera, and where it is heading ----
+  const hand = { turn: 0, lift: 0, zoom: 1 }, aim = { turn: 0, lift: 0, zoom: 1 }, lean = { x: 0, y: 0 }
+  function ease(dt: number): boolean {
+    const k = calm.matches ? 1 : 1 - Math.exp(-dt / 110)
+    const turn = aim.turn + lean.x, lift = aim.lift + lean.y
+    hand.turn += (turn - hand.turn) * k
+    hand.lift += (lift - hand.lift) * k
+    hand.zoom += (aim.zoom - hand.zoom) * k
+    return Math.abs(turn - hand.turn) + Math.abs(lift - hand.lift) > 0.02 || Math.abs(aim.zoom - hand.zoom) > 0.001
+  }
 
   function draw() {
     const t = calm.matches ? Infinity : time
-    const place = eyeFor(look.view, look.to)
-    const cam = smooth(clamp(t / CAM)), moved = smooth(clamp((t - MOVE_AT) / MOVE))
-    rig = moved > 0 ? mixRig(look.from, look.to, moved) : mixRig(rig0, look.from, smooth(clamp(t / 600)))
-    const e = between(eye0, place, cam)
+    const cam = glide(clamp(t / CAM)), moved = smooth(clamp((t - MOVE_AT) / MOVE))
+    box = mixFrame(box0, box1, cam)
+    camera.aspect = box.w / box.h
+    camera.setViewOffset(box.w, box.h, -box.x, -box.y, size.w, size.h)
+    rig = moved > 0 ? mixRig(look.from, look.to, moved) : mixRig(rig0, look.from, smooth(clamp(t / 700)))
+    const e = between(eye0, eyeFor(look.view, look.to), cam)
     eye = e
     setRig(rig, look.to.spacers > look.from.spacers ? look.from.spacers : Infinity)
-    const turn = rad(e.turn), lift = rad(e.lift)
-    camera.position.set(Math.sin(turn) * Math.cos(lift), Math.sin(lift), Math.cos(turn) * Math.cos(lift)).multiplyScalar(e.d).add(e.at)
+    const d = e.d * hand.zoom
+    // never under the floor, never quite overhead
+    const lift = Math.max(Math.asin(Math.max(-1, Math.min(1, (0.08 - e.at.y) / d))), rad(Math.min(82, e.lift + hand.lift))), turn = rad(e.turn + hand.turn)
+    camera.position.set(Math.sin(turn) * Math.cos(lift), Math.sin(lift), Math.cos(turn) * Math.cos(lift)).multiplyScalar(d).add(e.at)
     camera.lookAt(e.at)
     camera.updateMatrixWorld()
-    shoot(e.blur)
+    shoot(e.blur, Math.min(size.h, Math.max(box0.y + box0.h, box1.y + box1.h) + 40))
     marks(look.view, look.from, rig, moved)
-    svg.style.opacity = String(step(0.8, 1, cam))
+    svg.style.opacity = String(step(0.8, 1, cam) * (1 - step(35, 65, Math.abs(hand.turn))))
     return t < MOVE_AT + MOVE
   }
   function tick(now: number) {
     // a frame's timestamp can be earlier than the moment that woke the loop
-    time += Math.min(Math.max(now - last, 0), 50)
+    const dt = Math.min(Math.max(now - last, 0), 50)
+    // a device that cannot keep up gets fewer points to draw
+    slow = mix(slow, now - last, 0.1)
+    if (slow > 24 && share > 0.55) { share *= 0.85; slow = 16; fit() }
+    time += dt
     last = now
-    raf = !dead && draw() ? requestAnimationFrame(tick) : 0
+    const going = ease(dt)
+    raf = !dead && (draw() || going) ? requestAnimationFrame(tick) : 0
   }
-  function wake() { if (!raf && !dead) { last = performance.now(); raf = requestAnimationFrame(tick) } }
+  function wake() { if (!raf && !dead && !resting) { last = performance.now(); slow = 16; raf = requestAnimationFrame(tick) } }
 
-  function resize() {
-    const w = (size.w = host.clientWidth || 1), h = (size.h = host.clientHeight || 1)
-    const ratio = Math.min(devicePixelRatio || 1, 2)
+  function fit() {
+    const ratio = Math.max(1, Math.min(devicePixelRatio || 1, 2, Math.sqrt(4e6 / (size.w * size.h))) * share)
     renderer.setPixelRatio(ratio)
-    renderer.setSize(w, h, false)
-    back.setSize(Math.round(w * ratio), Math.round(h * ratio))
+    renderer.setSize(size.w, size.h, false)
+    // the room is a little soft anyway, so it gets by with fewer points than the bike
+    const room = Math.min(ratio, 1.2)
+    back.setSize(Math.round(size.w * room), Math.round(size.h * room))
     lens.uniforms.px.value.set(1 / back.width, 1 / back.height)
-    // the text panel's round top covers the lowest strip: compose the picture above it
-    const cover = parseFloat(getComputedStyle(host).getPropertyValue('--cover')) || 0
-    camera.setViewOffset(w, h - cover, 0, 0, w, h)
+  }
+  function resize() {
+    const w = host.clientWidth || 1, h = host.clientHeight || 1
+    if (w !== size.w || h !== size.h) { size.w = w; size.h = h; fit() }
+    if (resting) return
+    box0 = box1 = frameNow()
     draw() // at once: a resized canvas is blank until it is drawn
   }
+
+  // ---- taking hold of the bike: drag to go round it, pinch to come closer ----
+  const held = new Map<number, { x: number; y: number }>()
+  let pinch = 0, speed = { x: 0, y: 0, at: 0 }
+  const gap = () => { const [a, b] = [...held.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+  const zoomTo = (z: number) => { aim.zoom = Math.min(1.6, Math.max(0.45, z)); wake() }
+  const roll = (dx: number, dy: number) => { aim.turn -= dx; aim.lift = Math.min(82 - eye.lift, Math.max(-30 - eye.lift, aim.lift + dy)); wake() }
+  const down = (e: PointerEvent) => {
+    if (e.button !== 0) return
+    held.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    host.setPointerCapture(e.pointerId)
+    host.classList.add('held')
+    speed = { x: 0, y: 0, at: 0 }
+    if (held.size === 2) pinch = gap()
+  }
+  const move = (e: PointerEvent) => {
+    const p = held.get(e.pointerId)
+    if (!p) return
+    const dx = e.clientX - p.x, dy = e.clientY - p.y
+    p.x = e.clientX
+    p.y = e.clientY
+    if (held.size === 2) { const g = gap(); zoomTo((aim.zoom * pinch) / g); pinch = g; return }
+    // one sweep across the open picture is a bit more than half way round
+    const k = 230 / Math.max(320, Math.min(box.w, 900))
+    roll(dx * k, dy * k * 0.7)
+    speed = { x: mix(speed.x, dx * k, 0.5), y: mix(speed.y, dy * k * 0.7, 0.5), at: e.timeStamp }
+  }
+  const up = (e: PointerEvent) => {
+    if (!held.delete(e.pointerId)) return
+    if (held.size) return
+    host.classList.remove('held')
+    // let go while moving: it runs on a little
+    if (!calm.matches && e.timeStamp - speed.at < 60) roll(speed.x * 7, speed.y * 4)
+  }
+  const wheel = (e: WheelEvent) => { if (e.ctrlKey) { e.preventDefault(); zoomTo(aim.zoom * Math.exp(e.deltaY * 0.01)) } }
+  const reset = () => { hand.turn = ((hand.turn + 180) % 360 + 360) % 360 - 180; aim.turn = aim.lift = 0; aim.zoom = 1; wake() }
+  const keys = (e: KeyboardEvent) => {
+    const by: Record<string, [number, number]> = { ArrowLeft: [15, 0], ArrowRight: [-15, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }
+    if (by[e.key]) { e.preventDefault(); roll(...by[e.key]) }
+    else if (e.key === '+' || e.key === '=') zoomTo(aim.zoom * 0.85)
+    else if (e.key === '-') zoomTo(aim.zoom / 0.85)
+    else if (e.key === 'Escape') reset()
+  }
+  // with a mouse the picture leans a little towards the pointer
+  const hover = matchMedia('(hover: hover) and (pointer: fine)')
+  const drift = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse' || held.size || resting || calm.matches || !hover.matches) return
+    lean.x = -(e.clientX / size.w - 0.5) * 7
+    lean.y = (e.clientY / size.h - 0.5) * 3
+    wake()
+  }
+  const hears: [EventTarget, string, EventListener, AddEventListenerOptions?][] = [
+    [host, 'pointerdown', down as EventListener], [host, 'pointermove', move as EventListener], [host, 'pointerup', up as EventListener], [host, 'pointercancel', up as EventListener],
+    [host, 'wheel', wheel as EventListener, { passive: false }], [host, 'dblclick', reset], [host, 'keydown', keys as EventListener], [window, 'pointermove', drift as EventListener],
+  ]
+  for (const [on, name, f, o] of hears) on.addEventListener(name, f, o)
+
   const seen = new ResizeObserver(resize)
   resize()
   seen.observe(host)
   wake()
 
+  const still: Shop['still'] = (w, h, r) => {
+    const cam = new THREE.OrthographicCamera(-0.93, 0.93, (0.93 * h) / w, (-0.93 * h) / w, 0.1, 40)
+    cam.position.set(0.02, 0.56, 10)
+    cam.updateMatrixWorld()
+    setRig(r, Infinity)
+    shop.visible = glow.visible = stand.visible = false
+    bike.visible = true
+    scene.background = new THREE.Color(0xffffff)
+    renderer.setPixelRatio(1)
+    renderer.setSize(w, h, false)
+    renderer.setRenderTarget(null)
+    renderer.autoClear = true
+    renderer.render(scene, cam)
+    const at = (v: THREE.Vector3): [number, number] => { const q = v.clone().project(cam); return [((q.x + 1) / 2) * 100, ((1 - q.y) / 2) * 100] }
+    const seat = seatAt(r.saddle), box = new THREE.Box3().setFromObject(parts.seat), top = steer.clone().addScaledVector(steerDir, r.spacers / 1000)
+    return { url: renderer.domElement.toDataURL('image/webp', 0.9), pts: { bb: at(bb), seat: at(seat), nose: at(V(box.max.x, seat.y)), bar: at(barAt(r)), steer: at(top), foot: at(ringFoot) } }
+  }
   return {
-    show(next: ShopLook) {
+    ...(import.meta.env.DEV ? { still } : {}),
+    show(next: ShopLook | null) {
+      resting = !next
+      if (!next) return
+      // another part to look at: the camera takes over from the hand, by the short way round
+      if (next.view !== look.view) reset()
       look = next
+      box0 = box
+      box1 = frameNow()
       eye0 = eye
       rig0 = rig
       time = 0
@@ -406,6 +587,7 @@ function build(renderer: THREE.WebGLRenderer, buf: ArrayBuffer, host: HTMLElemen
       dead = true
       cancelAnimationFrame(raf)
       seen.disconnect()
+      for (const [on, name, f, o] of hears) on.removeEventListener(name, f, o)
       const mats = new Set<THREE.Material>([lens])
       for (const root of [scene, screen]) root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return

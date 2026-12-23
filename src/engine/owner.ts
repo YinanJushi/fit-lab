@@ -2,15 +2,17 @@
 // actually ridden, so it is the starting point: the body model only says whether it is clearly off.
 // "Clearly" means outside what the model gives across ordinary measuring error (MEASURE_ERROR and
 // one flexibility step); inside that band the honest advice is to keep what they have.
-import { LEMOND_FACTOR, SADDLE_STEP, SPACER_MAX, SPACER_STACKS, STEM_ANGLES, STEM_LENGTHS, STEM_MAX, STEM_MIN, DEFAULT_BAR_REACH } from './constants'
+import { FORMULA_AGREE, LEMOND_FACTOR, MAX_BAR_RISE, SADDLE_STEP, SPACER_MAX, SPACER_STACKS, STEM_ANGLES, STEM_LENGTHS, STEM_MAX, STEM_MIN, DEFAULT_BAR_REACH } from './constants'
 import { handPosition, stemClampPoint } from './cockpit'
 import { computeFit } from './fit'
 import { MEASURE_ERROR } from './sizes'
-import { conflicting, type Symptom } from './symptoms'
-import type { BodyData, CockpitParams, FitInput, Point } from './types'
+import { conflicting, type Symptom, type SymptomRule } from './symptoms'
+import type { BodyData, CockpitParams, FitInput, FitResult, Point } from './types'
 
 /** Below this the solver's 10 mm stem / 5 mm spacer grid cannot tell positions apart. S */
 export const BAND_TOLERANCE = 5
+/** Stems this steep are special parts (°). S */
+const STEEP = 17
 
 export type Range = [number, number]
 
@@ -34,8 +36,10 @@ export interface CockpitCheck {
   off: Point
   /** smallest change of parts that brings the hands into the band; null when keep */
   change: CockpitParams | null
-  /** that change needs parts at the edge of what is sold: more likely a model or frame issue */
+  /** ordinary parts get less than half way: more likely a model or frame issue, so leave it */
   extreme: boolean
+  /** the change gets more than half way, not all the way */
+  partial: boolean
 }
 
 /** The body moved by each measuring error, and flexibility one step either way. */
@@ -53,14 +57,19 @@ function variants(body: BodyData): BodyData[] {
 
 const span = (v: number[]): Range => [Math.min(...v), Math.max(...v)]
 const outside = (v: number, [lo, hi]: Range, tol = 0) => (v < lo - tol ? v - (lo - tol) : v > hi + tol ? v - (hi + tol) : 0)
-const clamp = (v: number, [lo, hi]: Range) => Math.min(hi, Math.max(lo, v))
+
+/** From the recommended height to the other formula, but no more than FORMULA_AGREE above it (for short and
+ *  long legs the higher one runs too high, Millour 2021), widened by a 1 cm inseam error (about 9 mm). */
+export function saddleBand(r: Pick<FitResult, 'saddleFormulas'>): Range {
+  const spread = LEMOND_FACTOR * 10
+  const lo = Math.min(...r.saddleFormulas)
+  return [lo - spread, Math.min(Math.max(...r.saddleFormulas), lo + FORMULA_AGREE) + spread]
+}
 
 export function saddleCheck(input: FitInput): SaddleCheck | null {
   const now = input.current?.saddleHeight
   if (now === undefined) return null
-  const r = computeFit(input)
-  const spread = LEMOND_FACTOR * 10
-  const band: Range = [Math.min(r.saddleHeight, r.saddleHeightHamley) - spread, Math.max(r.saddleHeight, r.saddleHeightHamley) + spread]
+  const band = saddleBand(computeFit(input))
   const off = Math.round(outside(now, band))
   return {
     now,
@@ -87,31 +96,41 @@ export function cockpitCheck(input: FitInput): CockpitCheck | null {
   const band = { x: span(targets.map((p) => p.x)), y: span(targets.map((p) => p.y)) }
   const off = { x: Math.round(outside(nowHands.x, band.x, BAND_TOLERANCE)), y: Math.round(outside(nowHands.y, band.y, BAND_TOLERANCE)) }
   const keep = off.x === 0 && off.y === 0
-  if (keep) return { nowHands, band, keep, off, change: null, extreme: false }
-  // the nearest point of the band, reached with as few part changes as possible
-  const goal = { x: clamp(nowHands.x, band.x), y: clamp(nowHands.y, band.y) }
+  if (keep) return { nowHands, band, keep, off, change: null, extreme: false, partial: false }
+  // Into the band with the least work: spacers and flipping the stem are free, another length or angle is a
+  // new stem. Only parts from the ordinary range. When the model itself asks for parts at their limits,
+  // more likely the model or the frame is off than the set-up, so then nothing that has to be bought.
+  const model = computeFit(input)
+  const freeOnly = model.frameMismatch !== null || Math.abs(model.stemAngle) >= STEEP
+  const before = Math.hypot(outside(nowHands.x, band.x), outside(nowHands.y, band.y))
   let best: { p: CockpitParams; err: number; cost: number } | null = null
-  for (const stemLength of STEM_LENGTHS)
-    for (const stemAngle of STEM_ANGLES)
-      for (const spacers of SPACER_STACKS) {
+  for (const stemLength of new Set([cur.stemLength, ...STEM_LENGTHS]))
+    for (const stemAngle of new Set([cur.stemAngle, -cur.stemAngle, ...STEM_ANGLES]))
+      for (const spacers of new Set([cur.spacers, ...SPACER_STACKS])) {
+        const sameStem = stemLength === cur.stemLength && Math.abs(stemAngle) === Math.abs(cur.stemAngle)
+        if (freeOnly && !sameStem) continue
+        if (!sameStem && (Math.abs(stemAngle) >= STEEP || stemLength <= STEM_MIN || stemLength >= STEM_MAX)) continue
+        if (spacers !== cur.spacers && spacers >= SPACER_MAX) continue
         const p = { stemLength, stemAngle, spacers }
         const h = handPosition(input.frame, p, barReach)
-        const err = Math.hypot(h.x - goal.x, h.y - goal.y)
-        // a new stem costs most, flipping or swapping its angle next, moving spacers least
-        // parts at the edge of what is sold count against a choice
-        const edge = Math.abs(stemAngle) >= 17 || stemLength <= STEM_MIN || stemLength >= STEM_MAX || spacers >= SPACER_MAX
-        const cost = (stemLength !== cur.stemLength ? 1 : 0) + (stemAngle !== cur.stemAngle ? 0.6 : 0) + Math.abs(spacers - cur.spacers) / 25 + (edge ? 1.5 : 0)
+        const err = Math.hypot(outside(h.x, band.x), outside(h.y, band.y))
+        const flip = sameStem && stemAngle !== cur.stemAngle
+        // a new stem keeps the old length or angle where it can, so the change stays easy to follow
+        const cost = (sameStem ? (flip ? 0.4 : 0) : 1 + Math.abs(stemLength - cur.stemLength) / 50 + Math.abs(stemAngle - cur.stemAngle) / 30)
+          + (spacers !== cur.spacers ? 0.2 : 0) + Math.abs(spacers - cur.spacers) / 25
         if (!best || err < best.err - 3 || (Math.abs(err - best.err) <= 3 && cost < best.cost)) best = { p, err, cost }
       }
-  const change = best!.p
-  const extreme = Math.abs(change.stemAngle) >= 17 || change.stemLength <= STEM_MIN || change.stemLength >= STEM_MAX || change.spacers >= SPACER_MAX
-  return { nowHands, band, keep, off, change, extreme }
+  // short of the band but at least half way there is still worth doing
+  const partial = best!.err > BAND_TOLERANCE
+  const extreme = partial && best!.err > before / 2
+  return { nowHands, band, keep, off, change: extreme ? null : best!.p, extreme, partial: partial && !extreme }
 }
 
 // ---- One concrete step for what the rider feels -----------------------------------------------
 
 export type StepKind =
   | 'saddle_up' | 'saddle_down' // knee pain front / back, rocking hips
+  | 'saddle_back' | 'saddle_fwd' // knee pain, but the saddle is already past the range that way
   | 'flip_stem' | 'spacers_up' // low back: bars higher
   | 'stem_shorter' // neck and shoulders: reach shorter
   | 'conflict' // symptoms pull the saddle opposite ways
@@ -140,23 +159,47 @@ function barMove(input: FitInput, from: CockpitParams, to: CockpitParams): Point
  * Rules are the first fix of each symptom in symptoms.ts (grade B); the effect on the bar is geometry.
  * Null when no ticked symptom has a numbered first step (cleats, saddle shape, gloves …).
  */
+/** What is left to try for a symptom once `step` is shown: neither the step again, nor the move that would push the saddle further out of its range. */
+export function restOf(rule: SymptomRule, step: NextStep | null, input?: FitInput): string[] {
+  const off = input ? saddleCheck(input)?.off ?? 0 : 0
+  const bad = off > 0 ? ['saddle_up'] : off < 0 ? ['saddle_down', 'saddle_down_rock'] : []
+  const said: Partial<Record<StepKind, string[]>> = {
+    saddle_up: ['saddle_up'], saddle_down: ['saddle_down', 'saddle_down_rock'], saddle_back: ['saddle_back'], saddle_fwd: ['saddle_forward'],
+    flip_stem: ['bars_higher'], spacers_up: ['bars_higher'], stem_shorter: ['reach_shorter'],
+  }
+  const done = step?.symptom === rule.symptom ? said[step.kind] ?? [] : []
+  return rule.fixes.filter((f) => !bad.includes(f) && !done.includes(f))
+}
+
 export function nextStep(picked: Symptom[], input: FitInput): NextStep | null {
   if (conflicting(picked)) return { symptom: 'knee_front', kind: 'conflict' }
   const symptom = ORDER.find((s) => picked.includes(s))
   if (!symptom) return null
   const saddle = input.current?.saddleHeight
   const cur = currentCockpit(input)
-  if (symptom === 'knee_front') return { symptom, kind: 'saddle_up', from: saddle, to: saddle !== undefined ? saddle + SADDLE_STEP : undefined }
-  if (symptom === 'knee_back' || symptom === 'hip_rock') return { symptom, kind: 'saddle_down', from: saddle, to: saddle !== undefined ? saddle - SADDLE_STEP : undefined }
-  if (symptom === 'low_back') {
-    if (cur && cur.stemAngle < 0) {
-      const to = { ...cur, stemAngle: -cur.stemAngle }
-      return { symptom, kind: 'flip_stem', from: cur.stemAngle, to: to.stemAngle, bar: barMove(input, cur, to) }
-    }
-    const to = cur ? { ...cur, spacers: Math.min(SPACER_MAX, cur.spacers + 10) } : null
-    return { symptom, kind: 'spacers_up', from: cur?.spacers, to: to?.spacers, bar: cur && to ? barMove(input, cur, to) : undefined }
+  if (symptom === 'knee_front' || symptom === 'knee_back' || symptom === 'hip_rock') {
+    const up = symptom === 'knee_front'
+    const off = saddleCheck(input)?.off ?? 0
+    // already beyond the range on that side: more of the same would do harm, so the next fix on the list
+    if (up ? off > 0 : off < 0) return symptom === 'hip_rock' ? null : { symptom, kind: up ? 'saddle_back' : 'saddle_fwd' }
+    return { symptom, kind: up ? 'saddle_up' : 'saddle_down', from: saddle, to: saddle === undefined ? undefined : saddle + (up ? SADDLE_STEP : -SADDLE_STEP) }
   }
-  // neck_shoulder
-  const to = cur ? { ...cur, stemLength: Math.max(STEM_MIN, cur.stemLength - 10) } : null
-  return { symptom, kind: 'stem_shorter', from: cur?.stemLength, to: to?.stemLength, bar: cur && to ? barMove(input, cur, to) : undefined }
+  const spacersUp = (): NextStep | null => {
+    if (!cur) return { symptom, kind: 'spacers_up' }
+    const to = { ...cur, spacers: Math.min(SPACER_MAX, cur.spacers + 10) }
+    return to.spacers <= cur.spacers ? null : { symptom, kind: 'spacers_up', from: cur.spacers, to: to.spacers, bar: barMove(input, cur, to) }
+  }
+  const flip = (max: number): NextStep | null => {
+    if (!cur || cur.stemAngle >= 0) return null
+    const to = { ...cur, stemAngle: -cur.stemAngle }
+    const bar = barMove(input, cur, to)
+    return bar.y > max ? null : { symptom, kind: 'flip_stem', from: cur.stemAngle, to: to.stemAngle, bar }
+  }
+  // free and small first; a flip that lifts the bar a lot only when no spacer is left to move
+  if (symptom === 'low_back') return flip(MAX_BAR_RISE) ?? spacersUp() ?? flip(Infinity)
+  // neck_shoulder: a shorter stem, or higher bars when none shorter is sold
+  if (!cur) return { symptom, kind: 'stem_shorter' }
+  const to = { ...cur, stemLength: Math.max(STEM_MIN, cur.stemLength - 10) }
+  if (to.stemLength >= cur.stemLength) return spacersUp() ?? flip(MAX_BAR_RISE)
+  return { symptom, kind: 'stem_shorter', from: cur.stemLength, to: to.stemLength, bar: barMove(input, cur, to) }
 }

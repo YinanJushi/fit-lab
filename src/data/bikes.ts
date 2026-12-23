@@ -85,15 +85,26 @@ export const findBike = (type: BikeType, brand: string, model: string, year?: nu
   )
 
 /** Other names riders type for a brand. */
-const ALIAS: Record<string, string> = { 苏比特: '速比特', 舒比特: '速比特' }
+const ALIAS: Record<string, string> = {
+  苏比特: '速比特', 舒比特: '速比特', 捷安特: 'giant', 美利达: 'merida', 闪电: 'specialized', 崔克: 'trek', 佳能戴尔: 'cannondale',
+  梅花: 'colnago', 比安奇: 'bianchi', 皮纳瑞罗: 'pinarello', 斯科特: 'scott',
+}
+/** Lower case without accents, so "cervelo" finds Cervélo. */
+const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+
+/** One tap instead of typing: brands many riders have, with the name Chinese riders use. */
+export const COMMON_BRANDS: { q: string; zh: string }[] = [
+  { q: 'Giant', zh: '捷安特' }, { q: 'Merida', zh: '美利达' }, { q: 'Specialized', zh: '闪电' }, { q: 'Trek', zh: 'Trek' },
+  { q: 'Canyon', zh: 'Canyon' }, { q: 'Cannondale', zh: 'Cannondale' }, { q: 'XDS', zh: '喜德盛' }, { q: 'Sunpeed', zh: '速比特' },
+]
 
 /** Free-text search across brand and model; `type` null looks through every kind of bike. */
 export function searchBikes(type: BikeType | null, query: string, limit = 12): Bike[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean).map((w) => ALIAS[w] ?? w)
+  const words = plain(query).split(/\s+/).filter(Boolean).map((w) => ALIAS[w] ?? w)
   if (words.length === 0) return []
   return BIKES.filter((b) => {
     if (type !== null && b.type !== type) return false
-    const hay = `${b.brand} ${b.model}`.toLowerCase()
+    const hay = plain(`${b.brand} ${b.model}`)
     return words.every((w) => hay.includes(w))
   })
     .sort((a, b) => b.year - a.year)

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   angleAt, assessBottom, assessKops, assessPhoto, bottomAngles, facing, fusePasses, kopsOffset, legExtension, legLean,
-  pickSide, saddleChangeForKnee,
+  pickSide, saddleChangeForKnee, shoulderRange,
   type Lm, type SidePoints,
 } from '../photoCheck'
+import { computeFit } from '../fit'
+import { hipAboveSaddle } from '../rider'
 import { SADDLE_STEP_LIMIT, SEGMENT } from '../constants'
 
 const H = 1750
@@ -22,7 +24,9 @@ function rider(opts: { knee: number; torso: number; shoulder: number; elbow: num
   const shoulder = { x: hip.x + dir * torsoLen * Math.cos(rad(opts.torso)), y: hip.y - torsoLen * Math.sin(rad(opts.torso)) }
   // upper arm direction: rotate the shoulder->hip direction by the shoulder angle, towards the front
   const toHip = Math.atan2(hip.y - shoulder.y, hip.x - shoulder.x)
-  const ua = toHip - dir * rad(opts.shoulder)
+  // `shoulder` is the angle to the wrist; the bent elbow hangs below that line
+  const e = rad(opts.elbow)
+  const ua = toHip - dir * (rad(opts.shoulder) - Math.atan2(260 * Math.sin(e), 280 + 260 * Math.cos(e)))
   const elbow = { x: shoulder.x + 280 * Math.cos(ua), y: shoulder.y + 280 * Math.sin(ua) }
   const fa = ua - dir * rad(opts.elbow)
   const wrist = { x: elbow.x + 260 * Math.cos(fa), y: elbow.y + 260 * Math.sin(fa) }
@@ -46,8 +50,21 @@ describe('photo check', () => {
   })
 
   it('passes a position inside every range', () => {
-    const checks = assessBottom({ kneeFlexion: 30, torso: 45, shoulder: 90, elbowFlexion: 20 }, 'endurance', H)
+    const checks = assessBottom({ kneeFlexion: 30, torso: 45, shoulder: 84, elbowFlexion: 20 }, 'endurance', H)
     expect(checks.every((c) => c.status === 'ok')).toBe(true)
+  })
+
+  it('passes the very position the fit recommends, for every goal', () => {
+    const body = { height: H, inseam: 840, torso: 535, arm: 695, shoulderWidth: 400, flexibility: 2 as const }
+    for (const goal of ['comfort', 'endurance', 'race', 'aero'] as const) {
+      const r = computeFit({ body, goal, frame: { stack: 567, reach: 377, hta: 72.5, sta: 73.5 } })
+      const { hip, shoulder, targetHands: hand } = { ...r.geometry }
+      const joint = { x: hip.x, y: hip.y + hipAboveSaddle(body) }
+      const [lo, hi] = shoulderRange(goal)
+      const a = angleAt(joint, shoulder, hand)
+      expect(a, goal).toBeGreaterThanOrEqual(lo - 2)
+      expect(a, goal).toBeLessThanOrEqual(hi)
+    }
   })
 
   it('raises the saddle when the knee bends too much, one safe step at a time', () => {

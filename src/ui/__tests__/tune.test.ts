@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_FORM, EXAMPLE, estimatedFields, toInput, toRider, type Form } from '../form'
-import { doneItem, nextItem, rodeIt, skipItem, startTune, undoTune, type Tune } from '../tune'
+import { EMPTY_FORM, EXAMPLE, estimatedFields, toRider, type Form } from '../form'
+import { doneItem, itemsOf, nextOf, skipItem, startTune, tuneOf, undoItem } from '../tune'
 import { typedToMm } from '../units'
 import { checkHeight, estimateBody } from '../../engine/proportions'
 import { evaluateSizes } from '../../engine/sizes'
@@ -10,7 +10,8 @@ const withCur = (cur: Partial<Form['cur']>): Form => {
   const f = { ...base, cur: { ...base.cur, ...cur } }
   return { ...f, tune: startTune(f) }
 }
-const remains = (f: Form, t: Tune) => nextItem(toInput(f)!, t) !== null
+const items = (f: Form) => itemsOf(f, tuneOf(f))
+const next = (f: Form) => nextOf(items(f), tuneOf(f))
 
 describe('optional body measurements', () => {
   it('estimates blank ones from height and says which', () => {
@@ -21,7 +22,7 @@ describe('optional body measurements', () => {
   })
   it('leaves saddle height the same: it only depends on inseam', () => {
     const f: Form = { ...base, v: { ...base.v, torso: '', arm: '' } }
-    expect(nextItem(toInput(f)!, startTune(f))!.to).toBe(nextItem(toInput(base)!, startTune(base))!.to)
+    expect(next(f)!.to).toBe(next(base)!.to)
   })
   it('refuses an impossible optional value', () => {
     expect(toRider({ ...base, v: { ...base.v, arm: '0' } })).toBeNull()
@@ -32,47 +33,87 @@ describe('optional body measurements', () => {
   })
 })
 
-describe('one adjustment at a time', () => {
+describe('the list of changes', () => {
+  const low = { saddleHeight: '700', saddleTilt: '0' }
   it('gives the calculated height when none was entered', () => {
-    const f = withCur({})
-    const item = nextItem(toInput(f)!, f.tune!)!
-    expect(item).toEqual({ key: 'saddle', to: 715, off: 0 })
+    expect(next(withCur({}))).toEqual({ key: 'saddle', to: 742, off: 0, times: 1 })
   })
-  it('moves a low saddle up at most 5 mm at a time, and gets there', () => {
-    let f = withCur({ saddleHeight: '680' })
-    let n = 0
-    for (; n < 20; n++) {
-      const item = nextItem(toInput(f)!, f.tune!)
-      if (!item || item.key !== 'saddle') break
-      expect(item.to - item.now!).toBeGreaterThan(0)
-      expect(item.to - item.now!).toBeLessThanOrEqual(5)
-      f = doneItem(f, f.tune!, item, remains)
-      if (f.tune!.ride) f = rodeIt(f, f.tune!, false)
+  it('names the whole saddle change at once, in moves of at most 5 mm', () => {
+    const f = withCur(low), i = next(f)!
+    expect(i).toMatchObject({ key: 'saddle', now: 700 })
+    if (i.key !== 'saddle') return
+    expect(i.to).toBeGreaterThan(700)
+    expect(i.times).toBe(Math.ceil((i.to - 700) / 5))
+    const d = doneItem(f, i)
+    expect(next(d)).toBeNull()
+    // done stays in the list, with the same figures
+    expect(items(d)).toHaveLength(1)
+    expect(items(d)[0]).toMatchObject({ now: 700, to: i.to })
+    expect(tuneOf(d).before.saddleHeight).toBe('700')
+  })
+  it('is never longer than one step per part, and does not grow while it is worked through', () => {
+    let f = withCur({ saddleHeight: '700', saddleTilt: '-3', stemLength: '130', stemAngle: '-6', spacers: '0', hoodTurn: '-6' })
+    const all = items(f).map((i) => i.key)
+    expect(all).toEqual(['saddle', 'tilt', 'cockpit', 'hoods'])
+    for (const k of all) {
+      expect(next(f)!.key).toBe(k)
+      f = doneItem(f, next(f)!)
+      expect(items(f).map((i) => i.key)).toEqual(all)
     }
-    expect(n).toBeGreaterThan(1)
-    expect(n).toBeLessThan(20)
-    expect(f.tune!.end).toBe(true)
-    expect(f.tune!.before.saddleHeight).toBe('680')
+    expect(next(f)).toBeNull()
   })
-  it('does not offer a skipped item again, and Back brings it back', () => {
-    const f = withCur({ saddleHeight: '680' })
-    const s = skipItem(f, f.tune!, nextItem(toInput(f)!, f.tune!)!)
-    expect(nextItem(toInput(s)!, s.tune!)).toBeNull()
-    expect(nextItem(toInput(undoTune(s, s.tune!)!)!, undoTune(s, s.tune!)!.tune!)!.key).toBe('saddle')
+  it('passes a skipped step, and can still do it later', () => {
+    const f = withCur(low), s = skipItem(f, next(f)!)
+    expect(next(s)).toBeNull()
+    const d = doneItem(s, items(s)[0])
+    expect([tuneOf(d).skip, tuneOf(d).did]).toEqual([[], ['saddle']])
   })
-  it('undoes a change of the set-up', () => {
-    const f = withCur({ saddleHeight: '680' })
-    const d = doneItem(f, f.tune!, nextItem(toInput(f)!, f.tune!)!, remains)
-    expect(d.cur.saddleHeight).toBe('685')
-    expect(undoTune(d, d.tune!)!.cur.saddleHeight).toBe('680')
-    expect(undoTune(f, f.tune!)).toBeNull()
+  it('undoes one part without touching the others', () => {
+    let f = withCur({ ...low, saddleTilt: '-3' })
+    f = doneItem(f, next(f)!)
+    f = doneItem(f, next(f)!)
+    const u = undoItem(f, 'saddle')
+    expect([u.cur.saddleHeight, u.cur.saddleTilt]).toEqual(['700', '0'])
+    expect(next(u)!.key).toBe('saddle')
   })
-  it('offers the bars once at most', () => {
-    const f = withCur({ saddleHeight: '715', stemLength: '130', stemAngle: '-6', spacers: '0' })
-    const item = nextItem(toInput(f)!, f.tune!)
-    expect(item?.key).toBe('cockpit')
-    const d = doneItem(f, f.tune!, item!, remains)
-    expect(d.tune!.end).toBe(true)
+  it('starts again when the answers change, and with an older save', () => {
+    const f = withCur(low), d = doneItem(f, next(f)!)
+    expect(tuneOf(d).did).toEqual(['saddle'])
+    expect(tuneOf({ ...d, v: { ...d.v, inseam: '860' } }).did).toEqual([])
+    const old = { ...f, tune: { did: ['saddle'], skip: [], ride: true, end: false, before: f.cur, past: [] } } as unknown as Form
+    expect(tuneOf(old).did).toEqual([])
+  })
+  it('shows what is on the bike when a done part was changed again after a ride', () => {
+    let f = withCur(low)
+    f = doneItem(f, next(f)!)
+    f = { ...f, cur: { ...f.cur, saddleHeight: '736' } }
+    expect(items(f)[0]).toMatchObject({ now: 700, to: 736 })
+  })
+})
+
+describe('the fine settings', () => {
+  const good = { saddleHeight: '742', stemLength: '100', stemAngle: '-6', spacers: '20' }
+  const run = (cur: Partial<Form['cur']>) => {
+    let f = withCur({ ...good, ...cur })
+    f = { ...f, tune: { ...f.tune!, skip: ['cockpit'] } }
+    const out: string[] = []
+    for (let i = next(f); i && out.length < 9; i = next(f)) { out.push(i.key); f = doneItem(f, i) }
+    return { out, f }
+  }
+  it('describes both once when the rider has not measured them, and writes no figure down', () => {
+    const { out, f } = run({})
+    expect(out).toEqual(['tilt', 'hoods'])
+    expect(f.cur.saddleTilt).toBe('')
+  })
+  it('levels a nose that points up and straightens hoods turned out', () => {
+    const { out, f } = run({ saddleTilt: '-3', hoodTurn: '-6' })
+    expect(out).toEqual(['tilt', 'hoods'])
+    expect([f.cur.saddleTilt, f.cur.hoodTurn]).toEqual(['0', '0'])
+  })
+  it('leaves good ones alone, and the hoods out when only the saddle is being set', () => {
+    expect(run({ saddleTilt: '2', hoodTurn: '6' }).out).toEqual([])
+    const f = { ...withCur({ saddleHeight: '742', saddleTilt: '1' }), bars: false }
+    expect(items({ ...f, tune: startTune(f) })).toEqual([])
   })
 })
 

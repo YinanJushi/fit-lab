@@ -1,28 +1,26 @@
-// Every professional figure in one place: for a shop or a fitter, or to save as a PDF.
-import { lazy, Suspense, useMemo, useState } from 'react'
+// Every figure in one place, for a shop or a fitter: a drawing, what to set, and the measurements.
+// The page and the PDF are the same sheet; the browser's "Save as PDF" prints it.
+import { useMemo, useState, type ReactNode } from 'react'
 import type { Bike } from '../data/bikes'
-import { LEMOND_FACTOR } from '../engine/constants'
+import { hoodCheck, tiltCheck } from '../engine/details'
 import { computeFit } from '../engine/fit'
-import { currentCockpit } from '../engine/owner'
+import { proReport, type ProKey } from '../engine/report'
 import { evaluateSizes } from '../engine/sizes'
 import { recommendTires, type BikeKind } from '../engine/tires'
 import type { FitInput, FitResult, WarningCode } from '../engine/types'
-import { useT, type Key } from '../i18n'
+import { termNote, useT, type Key } from '../i18n'
+import { Drawing } from './BikeSide'
 import { Compare } from './Compare'
-import { PartsDiagram, PartsSvg, ResultDiagram, type PartId } from './Diagrams'
-import { ShareBar, SizeTable } from './Extras'
-import { estimatedFields, type Form } from './form'
-import { OwnerCheck } from './OwnerCheck'
-import { ProReport, type CockpitView } from './ProReport'
-import { Report } from './Report'
+import { REPO, SizeTable } from './Extras'
+import { estimatedFields, num, wantsBars, type Form, type CurKey } from './form'
+import { useHistory } from './history'
+import { planOf } from './plan'
 import { sizeLabel } from './sizeLabel'
+import { hoodWord, tiltWord } from './TuneScreen'
+import { tuneOf } from './tune'
 import { Sources } from './Sources'
 import { clearAll } from './storage'
 import { useUnits } from './units'
-
-const Rider3D = lazy(() => import('./Rider3D'))
-
-const fmt = (n: number) => (Math.round(n * 10) / 10).toString()
 
 /** Warning parameters that are lengths get printed in the rider's unit. */
 const LEN_PARAMS: Partial<Record<WarningCode, string[]>> = {
@@ -38,13 +36,16 @@ function lenParams(w: { code: WarningCode; params?: Record<string, number | stri
   return Object.fromEntries(Object.entries(w.params).map(([k, v]) => [k, keys.includes(k) ? u.len(Number(v)) : v]))
 }
 
-const CMP_LABEL: Record<string, Key> = {
-  saddleHeight: 'r.saddleHeight',
-  stemLength: 'r.stem',
-  stemAngle: 'r.stemAngle',
-  spacers: 'r.spacers',
-  crankLength: 'r.crank',
-}
+/** Lines of the measurement table that depend on the stem, angle and spacers. */
+const COCKPIT: ProKey[] = ['handlebarReach', 'handlebarDrop', 'gripReach', 'gripDrop', 'bbToGrip', 'barStackReach']
+/** Letters tie the drawing to the tables. */
+const MARK: Partial<Record<ProKey, string>> = { saddleHeight: 'A', handlebarReach: 'D', handlebarDrop: 'E' }
+
+/** One line of the main table. No `change`: nothing to compare with. */
+interface Line { id?: string; k: string; note?: string; now?: string; to: string; change?: string; hot?: boolean }
+
+/** A line of the plain tables: a name and a figure. */
+interface Cell { id?: string; k: string; note?: string; v: string; tag?: string }
 
 export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
   /** true: they ride this bike, so only say how to set it up; false: they are choosing one */
@@ -58,40 +59,22 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
 }) {
   const t = useT()
   const u = useUnits()
+  const { list } = useHistory()
   const r: FitResult = useMemo(() => computeFit(input), [input])
+  const plan = useMemo(() => planOf(input, r, owner), [input, r, owner])
+  const pro = useMemo(() => proReport(input, plan.fit), [input, plan])
   const tires = recommendTires(kind, input.goal, maxTire)
   const estimated = estimatedFields(form)
   const { frame: _frame, ...rider } = input
-  const [view, setView] = useState<'2d' | '3d'>('2d')
-
-  const setback = Math.round(r.saddleSetback)
-  const rail = Math.round(r.railOffset)
-  /** after a suggested seatpost swap, the rail figure for the new post is the one to set */
-  const railShown = r.railWithSuggested !== null ? Math.round(r.railWithSuggested) : rail
-  const railText = (n: number) => (n === 0 ? t('r.rail.mid') : t(n > 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(n)) }))
-  const cv = (key: string, v: number) => (key === 'stemAngle' ? fmt(v) : u.num(v))
-  const cvSign = (key: string, v: number) => (v > 0 ? '+' : v < 0 ? '−' : '') + cv(key, Math.abs(v))
-  const warnKey = (c: WarningCode) => `warn.${c}` as Key
   const bikeName = bike ? `${bike.brand} ${bike.model}` : ''
+  const warnKey = (c: WarningCode) => `warn.${c}` as Key
   const misfit = r.frameMismatch !== null
-  /** stem figures hidden only when no stock cockpit gets close; at the edge they are shown.
-   *  An owner always gets the closest set-up their own bike allows. */
-  const hideStem = misfit && !r.reachable && !owner
+  const { saddle, bars } = plan
+  const hideStem = bars.state === 'size'
   /** An owner's result that needs the cockpit at its limits is more likely a model error than a
-   *  reason to buy parts, so the cockpit figures are withheld and they keep what they have. */
-  const ownLimit = owner && (misfit || Math.abs(r.stemAngle) >= 17)
-  const cockpitHidden = hideStem || ownLimit
-  /** pro-report lines: an owner told to keep their cockpit sees none; a shopper sees them marked */
-  const proCockpit: CockpitView = ownLimit ? 'hidden' : hideStem ? 'limit' : 'shown'
-  /** bar centre height minus saddle top, as set up (minus = bar lower, the pro-report convention),
-   *  so it is always exactly BAR_TOP below the pro report's drop to the bar top. Withheld with the
-   *  cockpit for an owner at the limits. */
-  const dropNow = ownLimit ? null : Math.round(r.geometry.stemClamp.y - r.geometry.saddle.y)
-  const COCKPIT_CMP = ['stemLength', 'stemAngle', 'spacers']
-  /** rows the keep-or-change check already covers are not repeated as model figures */
-  const cmpRows = r.comparison.filter((c) => owner && !((
-    (c.key === 'saddleHeight' && input.current?.saddleHeight !== undefined)
-    || (COCKPIT_CMP.includes(c.key) && currentCockpit(input) !== null && !input.handsTarget))))
+   *  reason to buy parts, so they keep what they have. (Someone who only sets the saddle has
+   *  given no stem or spacers, so there is nothing to tell them about.) */
+  const ownLimit = bars.state === 'leave'
   const fc = r.frameChange
   const parts = [
     Math.abs(fc.reach) >= 5 ? t(fc.reach > 0 ? 'fc.reach.more' : 'fc.reach.less', { n: u.len(Math.abs(fc.reach)) }) : '',
@@ -111,14 +94,9 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
     return { none: false as const, size: sizeLabel(best.label), stem: alt.stemLength, stack: f.stack, reach: f.reach, edge: alt.frameMismatch !== null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [misfit, bike, size, input])
-  // saddle range: the two formulas, widened by a 1 cm inseam error (LeMond slope 0.883 -> ~9 mm)
-  const spread = LEMOND_FACTOR * 10
-  const sMin = Math.round(Math.min(r.saddleHeight, r.saddleHeightHamley) - spread)
-  const sMax = Math.round(Math.max(r.saddleHeight, r.saddleHeightHamley) + spread)
-
-  /** the keep-or-change section already says how far, and by which step, to move the saddle */
+  /** the table already says how far, and by which step, to move the saddle */
   const warnings = r.warnings.filter((w) => !(owner && w.code === 'saddle_change_large'))
-  const warningsEl = (warnings.length > 0 || misfit || ownLimit) && (
+  const warningsEl = (warnings.length > 0 || (misfit && !(owner && r.reachable)) || ownLimit) && (
         <section className="warnings" aria-label={t('warn.title')}>
           {[...warnings].sort((a, b) => Number(b.code.startsWith('frame_')) - Number(a.code.startsWith('frame_'))).map((w) => (
             <div key={w.code} className={`warning ${w.code.startsWith('frame_') ? 'severe' : ''}`} role="note">
@@ -172,122 +150,189 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
         </section>
       )
 
+  // ---- numbers as printed: the unit stands once, in the table's heading ----
+  const neg = (n: number, s: string) => (n < 0 ? '−' : '') + s
+  const mm = (n: number) => neg(n, u.num(Math.abs(n)))
+  const deg = (n: number) => `${n > 0 ? '+' : ''}${neg(n, String(Math.abs(n)))}°`
+  const diff = (d: number, f: (n: number) => string = u.num) => (d === 0 ? t('rep.same') : `${d > 0 ? '+' : '−'}${f(Math.abs(d))}`)
+  const est = (k: 'torso' | 'arm' | 'shoulderWidth') => estimated.includes(k)
+
+  // changes already made on the one-at-a-time screens: compare with the bike as it was before them
+  const tune = tuneOf(form), did = owner && tune.did.length > 0 ? tune : null
+  const was = (k: CurKey, now: number | undefined) => (did ? num(did.before[k] ?? '') ?? undefined : now)
+  const seatWas = was('saddleHeight', saddle.now)
+
+  const lines: Line[] = [{
+    id: 'A', k: t('r.saddleHeight'), now: seatWas === undefined ? undefined : mm(seatWas), to: mm(saddle.to),
+    note: `${t('rep.band', { lo: u.num(saddle.band[0]), hi: u.num(saddle.band[1]) })}${saddle.step !== 0 && Math.abs(saddle.to - saddle.now!) > Math.abs(saddle.step) ? `${t('rep.steps', { n: u.num(Math.abs(saddle.step)) })}` : ''}`,
+    change: seatWas === undefined ? undefined : diff(saddle.to - seatWas), hot: seatWas !== undefined && seatWas !== saddle.to,
+  }]
+  if (bars.to) {
+    const { now, to } = bars
+    const part = (k: 'stemLength' | 'stemAngle' | 'spacers', name: Key, f: (n: number) => string, id?: string): Line => {
+      const w = wantsBars(form) ? was(k, now?.[k]) : undefined
+      const hot = w !== undefined && w !== to[k]
+      return {
+        id, k: t(name), to: f(to[k]), now: w === undefined ? undefined : f(w), hot,
+        change: w === undefined ? undefined : !hot && bars.state === 'leave' ? t('rep.leave')
+          : hot && k === 'stemAngle' && to[k] === -w ? t('rep.flip') : diff(to[k] - w, k === 'stemAngle' ? (n) => `${n}°` : u.num),
+      }
+    }
+    lines.push(part('stemLength', 'r.stem', mm, 'B'), part('stemAngle', 'r.stemAngle', deg), part('spacers', 'r.spacers', mm, 'C'))
+  } else if (hideStem) lines.push({ k: t('rep.bars'), to: t('r.changeSize') })
+  // the fine settings: what the rider has, and the range from fitters' guides (engine/details.ts)
+  const detail = (k: 'saddleTilt' | 'hoodTurn', name: Key, word: (n: number) => string, check: typeof tiltCheck, range: string): Line => {
+    const w = owner ? was(k, input.current?.[k]) : undefined, c = check(w)
+    return { k: t(name), to: w !== undefined && c.keep ? word(w) : range, now: w === undefined ? undefined : word(w), change: w === undefined ? undefined : c.keep ? t('rep.same') : t('rep.turn'), hot: w !== undefined && !c.keep }
+  }
+  lines.push(detail('saddleTilt', 's.part.tilt', (n) => tiltWord(t, n), tiltCheck, t('s.tilt.range')))
+  if (!owner || wantsBars(form)) lines.push(detail('hoodTurn', 's.part.hoods', (n) => t(hoodWord(n)), hoodCheck, t('s.hood.straight')))
+  const rail = Math.round(r.railWithSuggested ?? r.railOffset)
+  const others: Cell[] = [
+    { k: t('r.rail'), note: t('rep.rail'), v: rail === 0 ? t('r.rail.mid') : t(rail > 0 ? 'rep.back' : 'rep.fwd', { n: u.num(Math.abs(rail)) }) },
+    {
+      k: t('r.seatpost'), v: mm(r.seatpostSuggested ?? r.seatpostSetback),
+      note: r.seatpostSuggested !== null ? t('rep.swap', { n: u.num(r.seatpostSetback) }) : r.seatpostOwn ? t('rep.yours') : t('rep.post'),
+    },
+    { k: t('r.barWidth'), v: mm(r.barWidth), note: est('shoulderWidth') ? t('rep.width.est') : t('rep.width') },
+    owner ? { k: t('r.crank'), v: mm(r.crankUsed), note: t(r.crankGiven ? 'rep.yours' : 'rep.crank') } : { k: t('r.crank'), v: mm(r.crankLength), note: t('rep.crank.shop') },
+    {
+      k: t('result.tires'), v: `${tires.min === tires.max ? tires.max : `${tires.min}–${tires.max}`}${u.units === 'in' ? ' mm' : ''}`,
+      note: tires.frameMax !== null ? t(tires.frameLimited ? 'rep.tire.tight' : 'rep.tire', { n: tires.frameMax }) : undefined,
+    },
+  ]
+  /** a table whose rider gave nothing to compare with needs only the one column of figures */
+  const compared = owner && lines.some((l) => l.now !== undefined)
+
+  // ---- the fitter's measurements ----
+  const given = pro.rows.filter((p) => p.key !== 'saddleAngle' && !(bars.state === 'none' && COCKPIT.includes(p.key)))
+  const measures: Cell[] = given.map((p) => {
+    const tag = hideStem && COCKPIT.includes(p.key) ? t('rep.limit') : p.status === 'estimated' ? t('s.est') : ''
+    const v = p.value === null ? t('rep.feel')
+      : Array.isArray(p.value) ? `${mm(p.value[0])} / ${mm(p.value[1])}` : p.unit === 'deg' ? `${p.value}°` : mm(p.value)
+    return { id: MARK[p.key], k: t(`pro.${p.key}` as Key), note: termNote(t, `pro.${p.key}.en` as Key), v, tag }
+  })
+  /** for the drawing: only what the table also shows under that letter */
+  const marked = (id: string) => measures.find((m) => m.id === id)?.v ?? null
+
+  const check = list.find((e) => e.kind === 'check')
+  const date = new Date().toLocaleDateString(document.documentElement.lang || undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+  const name = `${bikeName || t('cmp2.yours')}${size ? ` ${sizeLabel(size)}` : ''}`
+  const summary = () => [
+    `Fit Lab ${t('rep.title')} · ${name} · ${date}`,
+    ...lines.map((l) => `${l.k}: ${l.to}${l.change && l.hot ? ` (${l.change})` : ''}`),
+    ...others.map((c) => `${c.k}: ${c.v}`),
+    t('rep.unit', { u: u.label }), t('share.line.note'),
+  ].join('\n')
+
   return (
-    <div className="result">
-      <h2 tabIndex={-1}>{t('s.report')}</h2>
-      <p className="muted">{t('s.report.d')}</p>
-      <div className="acts no-print">
-        <button className="primary" onClick={() => window.print()}>{t('rep.pdf')}</button>
-      </div>
-      {warningsEl}
-      <Group title={t('result.saddle')}>
-        <Row k={t('s.range')} v={`${u.num(sMin)}–${u.len(sMax)}`} />
-        <Row part="A" k={t('r.saddleHeight')} v={u.len(r.saddleHeight)} />
-        <Row part="A" k={t('r.saddleHamley')} v={u.len(r.saddleHeightHamley)} />
-        <Row
-          part="1" k={t('r.rail')}
-          v={railText(railShown)}
-        />
-        <p className="coords-note">{r.railWithSuggested !== null
-          ? t('r.rail.swapped', { n: u.len(r.seatpostSuggested!), now: railText(rail) })
-          : t(r.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(r.seatpostSetback) })}</p>
-        <Row
-          part="2" k={t('r.seatpost')}
-          v={!r.seatpostOwn ? t('r.seatpost.pick', { n: u.len(r.seatpostSetback) })
-            : r.seatpostSuggested !== null ? t('r.seatpost.swap', { n: u.len(r.seatpostSuggested) })
-            : t('r.seatpost.keep', { n: u.len(r.seatpostSetback) })}
-        />
-        <Row
-          part="D" k={t('r.setback.check')}
-          v={t(setback >= 0 ? 'r.setback.back' : 'r.setback.fwd', { n: u.len(Math.abs(setback)) })}
-        />
-        <p className="coords-note">{t('r.setback.how')}</p>
-        <Row part="3" k={t('r.kops')} v={`${r.kopsSta}°`} />
-      </Group>
+    <article className="sheet">
+      <header>
+        <h2 tabIndex={-1}>{t('rep.title')}</h2>
+        <dl>
+          <div><dt>{t('rep.bike')}</dt><dd>{name}</dd></div>
+          <div><dt>{t('rep.goal')}</dt><dd>{t(`goal.${input.goal}` as Key)}</dd></div>
+          <div><dt>{t('rep.date')}</dt><dd>{date}</dd></div>
+        </dl>
+      </header>
+      <Drawing a={mm(saddle.to)} b={bars.to ? mm(bars.to.stemLength) : null} c={bars.to ? mm(bars.to.spacers) : null}
+        d={marked('D')} e={marked('E')} label={t('rep.drawing')} />
 
-      <Group title={t('result.cockpit')}>
-        <Row part="9" k={t('r.stem')} v={ownLimit ? t('r.keep') : hideStem ? t('r.changeSize') : u.len(r.stemLength) + (misfit ? ` (${t('r.atLimit')})` : '')} />
-        <Row part="9" k={t('r.stemAngle')} v={ownLimit ? t('r.keep') : hideStem ? '—' : `${r.stemAngle > 0 ? '+' : ''}${r.stemAngle}°`} />
-        <Row part="8" k={t('r.spacers')} v={ownLimit ? t('r.keep') : hideStem ? '—' : u.len(r.spacers)} />
-        {ownLimit && <p className="coords-note">{t('r.keep.d')}</p>}
-      </Group>
-
-      <Group title={t('result.other')}>
-        <Row part="10" k={t('r.barWidth')} v={u.len(r.barWidth)} />
-        <p className="coords-note">{t('r.barWidth.d')}</p>
-        {owner && (
-          <Row part="12" k={t('r.crank.yours')} v={r.crankGiven ? t('r.crank.used', { n: u.len(r.crankUsed) }) : t('r.crank.assumed', { n: u.len(r.crankUsed) })} />
-        )}
-        <Row part="12" k={t('r.crank.ref')} v={u.len(r.crankLength)} />
-        <p className="coords-note">{t(owner ? 'r.crank.d' : 'r.crank.shop')}</p>
-        <Row k={t('r.torso')} v={`${fmt(r.torsoAngle)}°`} />
-        <Row part="E" k={t('r.drop')} v={dropNow === null ? t('r.keep') : (dropNow < 0 ? '−' : '') + u.len(Math.abs(dropNow)) + (hideStem ? ` (${t('pro.tag.limit')})` : '')} />
-      </Group>
-      <Group title={t('rep.rider')}>
-        {(['height', 'inseam', 'torso', 'arm', 'shoulderWidth'] as const).map((k) => (
-          <Row key={k} k={t(`f.${k}`)} v={(k !== 'height' && k !== 'inseam' && estimated.includes(k) ? `${t('s.est')} ` : '') + u.len(input.body[k])} />
-        ))}
-        {estimated.length > 0 && <p className="coords-note">{t('s.est.d')}</p>}
-        <Row k={`${t('sizes.col.stack')} / ${t('sizes.col.reach')}`} v={`${u.num(input.frame.stack)} / ${u.len(input.frame.reach)}`} />
-        {bike && <p className="coords-note">{t(bike.verified ? 'bike.official' : 'bike.check')} <a href={bike.source} target="_blank" rel="noreferrer">{t('bike.source')}</a></p>}
-      </Group>
-      <ProReport input={input} result={r} cockpit={proCockpit} />
-      {owner && <OwnerCheck input={input} />}
-      {!owner && bike && <SizeTable bike={bike} rider={rider} />}
-      {cmpRows.length > 0 && (
-        <Group title={t('cmp.title')}>
-          {cmpRows.map((c) => (
-            <div className="row cmp" key={c.key}>
-              <span className="k">{t(CMP_LABEL[c.key])}</span>
-              <span className="v">
-                {cockpitHidden && COCKPIT_CMP.includes(c.key) ? (
-                  <>{cv(c.key, c.current)} → <strong>{t('r.keep')}</strong></>
-                ) : (
-                  <>
-                    {cv(c.key, c.current)} → <strong>{cv(c.key, c.recommended)}</strong>
-                    <em className={c.delta === 0 ? 'zero' : ''}>{cvSign(c.key, c.delta)}</em>
-                  </>
-                )}
-              </span>
-            </div>
+      <table className="main">
+        <caption>{t(compared ? 'rep.set' : 'rep.set.new')}<small>{t('rep.unit', { u: u.label })}</small></caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('rep.item')}</th>
+            {compared && <th scope="col">{t(did ? 'rep.was' : 'rep.now')}</th>}
+            <th scope="col">{t('rep.to')}</th>
+            {compared && <th scope="col">{t('rep.change')}</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.k} className={l.hot ? 'hot' : undefined}>
+              <th scope="row"><b>{l.id}</b>{l.k}{l.note && <small>{l.note}</small>}</th>
+              {compared && <td>{l.now ?? '—'}</td>}
+              <td className="to">{l.to}</td>
+              {compared && <td className="change"><span>{l.change ?? ''}</span></td>}
+            </tr>
           ))}
-        </Group>
+        </tbody>
+      </table>
+      {owner && !bars.now && bars.to && <p className="fine">{t('rep.bars.model')}</p>}
+      {warningsEl}
+
+      <section className="block" aria-labelledby="rep-other">
+        <h3 id="rep-other">{t('rep.other')}<small>{t('rep.unit', { u: u.label })}</small></h3>
+        <Halves rows={others} by="rep-other" />
+      </section>
+
+      <section className="block" aria-labelledby="rep-pro">
+        <h3 id="rep-pro">{t('rep.pro')}<small>{t('rep.unit', { u: u.label })}</small></h3>
+        <p className="fine">{t('rep.pro.d')}{hideStem && ` ${t('pro.limit')}`}{bars.state === 'none' && ` ${t('pro.withheld')}`}</p>
+        <Halves rows={measures} by="rep-pro" />
+        <Fold title={t('rep.how')}>
+          <dl className="how">
+            {given.map((p) => <div key={p.key}><dt>{t(`pro.${p.key}` as Key)}</dt><dd>{t(`pro.${p.key}.d` as Key)}</dd></div>)}
+          </dl>
+        </Fold>
+      </section>
+
+      <div className="halves block">
+        <table>
+          <caption>{t('rep.rider')}<small>{t('rep.unit', { u: u.label })}</small></caption>
+          <tbody>
+            {(['height', 'inseam', 'torso', 'arm', 'shoulderWidth'] as const).map((k) => (
+              <tr key={k}><th scope="row">{t(`f.${k}`)}</th><td>{mm(input.body[k])}{k !== 'height' && k !== 'inseam' && est(k) && <small>{t('s.est')}</small>}</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div>
+        <table>
+          <caption>{t('rep.frame')}<small>{t('rep.unit', { u: u.label })}</small></caption>
+          <tbody>
+            <tr><th scope="row">{t('sizes.col.stack')}</th><td>{mm(input.frame.stack)}</td></tr>
+            <tr><th scope="row">{t('sizes.col.reach')}</th><td>{mm(input.frame.reach)}</td></tr>
+            <tr><th scope="row">{t('f.hta')}</th><td>{input.frame.hta}°</td></tr>
+            <tr><th scope="row">{t('f.sta')}</th><td>{input.frame.sta}°</td></tr>
+          </tbody>
+        </table>
+        {bike && <p className="fine">{t(bike.verified ? 'bike.official' : 'bike.check')} <a href={bike.source} target="_blank" rel="noreferrer">{t('bike.source')}</a></p>}
+        </div>
+      </div>
+
+      {check && check.kind === 'check' && (
+        <table className="block">
+          <caption>{t('rep.check')}</caption>
+          <tbody>
+            {check.checks.map((c) => (
+              <tr key={c.key}>
+                <th scope="row">{t(`pc.k.${c.key}` as Key)}<small>{t('pc.range', c.key === 'kops' ? { lo: `−${u.len(c.range[1])}`, hi: `+${u.len(c.range[1])}` } : { lo: `${c.range[0]}°`, hi: `${c.range[1]}°` })}</small></th>
+                <td>{c.key === 'kops' ? `${c.value > 0 ? '+' : ''}${neg(c.value, u.len(Math.abs(Math.round(c.value))))}` : `${Math.round(c.value)}°`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
 
-      <ul className="notes">
-        {r.notes.map((n) => (
-          <li key={n}>{t(`note.${n}` as Key, { knee: r.kneeFlexion })}</li>
-        ))}
-      </ul>
+      {!owner && bike && <div className="no-print"><SizeTable bike={bike} rider={rider} /></div>}
 
+      <section className="block notes-block">
+        <h3>{t('rep.notes')}</h3>
+        <ul>
+          <li>{t('rep.model')}</li>
+          {r.notes.map((n) => <li key={n}>{t(`note.${n}` as Key)}</li>)}
+          <li>{t(pro.saddleGiven ? 'pro.note.saddle.own' : 'pro.note.saddle', { n: u.len(pro.saddleLength) })} {t(pro.barGiven ? 'pro.note.bar.own' : 'pro.note.bar', { n: u.len(pro.barReach) })}</li>
+          <li>{t('disclaimer')}</li>
+        </ul>
+      </section>
       <div className="folds no-print">
-        <Fold title={t('diagram.title')}>
-          <div className="chips" role="group">
-            {(['2d', '3d'] as const).map((k) => (
-              <button key={k} className={`chip ${view === k ? 'on' : ''}`} aria-pressed={view === k} onClick={() => setView(k)}>{t(`diagram.view${k}`)}</button>
-            ))}
-          </div>
-          {view === '2d' ? <ResultDiagram input={input} result={r} stemShown={!cockpitHidden} /> : (
-            <Suspense fallback={<p className="muted">{t('3d.loading')}</p>}>
-              <Rider3D input={input} result={r} stemShown={!cockpitHidden} onFail={() => setView('2d')} />
-            </Suspense>
-          )}
-        </Fold>
-        <Fold title={t('parts.title')}><PartsDiagram /></Fold>
-        <Fold title={t('result.tires')}>
-        <div className="tire-card">
-          <strong>{tires.min === tires.max ? t('tire.single', { n: tires.max }) : t('tire.range', { min: tires.min, max: tires.max })}</strong>
-          <p>{tires.frameMax !== null ? t('tire.frame', { n: tires.frameMax }) : t('tire.noframe')}</p>
-          {tires.frameLimited && <p className="tire-warn">{t('tire.limited')}</p>}
-          <small>{t('tire.tip')}</small>
-        </div>
-        </Fold>
         {!owner && <Fold title={t('s.compare')}><Compare rider={rider} kind={kind} current={{ name: bikeName || t('cmp2.yours'), size: size ?? '', frame: input.frame }} /></Fold>}
         <Sources />
       </div>
-      <ShareBar input={input} result={r} bike={bike} size={size} cockpitShown={!cockpitHidden} />
-      <p className="coords-note no-print">{t('disclaimer')}</p>
-      <p className="no-print clear-data">
+      <div className="links no-print">
+        <a className="link" target="_blank" rel="noopener noreferrer"
+          href={`${REPO}/issues/new?title=${encodeURIComponent(`Data check: ${bikeName || 'general'}`)}&body=${encodeURIComponent(`Bike: ${bikeName} ${size ?? ''}\nWhat looks wrong:\n`)}`}>{t('share.wrong')}</a>
         <button
           className="link"
           onClick={() => {
@@ -298,46 +343,59 @@ export function FullReport({ input, kind, maxTire, bike, size, form, owner }: {
         >
           {t('data.clear')}
         </button>
-      </p>
-      <Report input={input} result={r} bikeName={bikeName} size={size} cockpit={proCockpit} estimated={estimated}>{warningsEl}</Report>
+      </div>
+      <footer className="print-only">{t('rep.url')}</footer>
+      <div className="foot no-print">
+        <div className="acts">
+          <button className="primary" onClick={() => window.print()}>{t('rep.pdf')}</button>
+          <Copy text={summary} />
+        </div>
+      </div>
+    </article>
+  )
+}
+
+/** One list of figures, in two columns where there is room. */
+function Halves({ rows, by }: { rows: Cell[]; by: string }) {
+  const half = Math.ceil(rows.length / 2)
+  return (
+    <div className="halves">
+      {[rows.slice(0, half), rows.slice(half)].map((col, i) => (
+        <table key={i} aria-labelledby={by}>
+          <tbody>{col.map((c) => (
+            <tr key={c.k}>
+              <th scope="row">{c.id && <b>{c.id}</b>}{c.k}{c.note && <small>{c.note}</small>}</th>
+              <td>{c.v}{c.tag && <small>{c.tag}</small>}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ))}
     </div>
   )
 }
 
-/** Built only once opened: the 3D view and the comparison are heavy. */
-function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+function Copy({ text }: { text: () => string }) {
+  const t = useT()
+  const [done, setDone] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text())
+      setDone(true)
+      setTimeout(() => setDone(false), 2000)
+    } catch {
+      // clipboard blocked: the PDF button still works
+    }
+  }
+  return <button className="secondary" onClick={copy}>{t(done ? 'share.copied' : 'share.copy')}</button>
+}
+
+/** Built only once opened: the comparison is heavy. */
+function Fold({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return (
-    <details className="fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <details className="fold no-print" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{title}</summary>
       {open && children}
     </details>
-  )
-}
-
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="group">
-      <h3>{title}</h3>
-      <div className="rows">{children}</div>
-    </section>
-  )
-}
-
-/** A result line; with `part`, the ⓘ shows where that part is. */
-function Row({ k, v, part }: { k: string; v: string; part?: PartId }) {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <div className="row">
-        <span className="k">
-          {k}
-          {part && <button className="part-info no-print" aria-expanded={open} aria-label={t('parts.where', { k })} onClick={() => setOpen((o) => !o)}>i</button>}
-        </span>
-        <span className="v">{v}</span>
-      </div>
-      {open && part && <div className="row-part"><PartsSvg active={part} label={t('parts.where', { k })} /></div>}
-    </>
   )
 }

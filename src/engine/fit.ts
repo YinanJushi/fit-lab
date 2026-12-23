@@ -15,8 +15,7 @@ import {
 import { classifyMismatch, frameChangeFor, handPosition, headTop, solveCockpit, stemClampPoint } from './cockpit'
 import { PROFILES } from './profiles'
 import { riderPose } from './rider'
-import { kneeFlexionAtBottom, legOf } from './body'
-import { kopsSta, saddleHeight, saddleHeightHamley, saddlePosition, saddlePoint } from './saddle'
+import { saddleHeight, saddleHeightHamley, saddleHeightLemond, reachableSta, startSta, saddlePosition } from './saddle'
 import type { Comparison, FitInput, FitResult, FitWarning } from './types'
 
 const snap = (v: number, step: number) => Math.round(v / step) * step
@@ -45,7 +44,6 @@ export function computeFit(input: FitInput): FitResult {
   const crankLength = recommendCrank(body.inseam)
   const crankNow = current?.crankLength
   const height = saddleHeight(body.inseam, crankNow)
-  const hamley = saddleHeightHamley(body.inseam, crankNow)
   if (current?.saddleHeight !== undefined) {
     const change = height - current.saddleHeight
     if (Math.abs(change) > SADDLE_STEP_LIMIT) {
@@ -55,12 +53,10 @@ export function computeFit(input: FitInput): FitResult {
   notes.push('saddle_starting_value')
   notes.push('saddle_knee_check')
 
-  // 2. saddle fore/aft from KOPS
-  const leg = legOf(body)
+  // 2. saddle fore/aft: the middle of two measured groups of riders
   const crankUsed = crankNow ?? REFERENCE_CRANK
-  const sta = kopsSta(height, crankUsed, leg)
+  const sta = reachableSta(height, startSta(body, height, crankUsed), frame.sta, current?.seatpostSetback)
   const saddle = saddlePosition(height, sta, frame.sta, current?.seatpostSetback)
-  const kneeFlexion = Math.round(kneeFlexionAtBottom(saddlePoint(height, sta), crankUsed, leg))
   if (saddle.railOutOfRange) {
     // name a seatpost only when one of the common setbacks really brings the rail in range
     const fixable = SEATPOST_SETBACKS.some((p) => Math.abs(saddle.setback - p) <= RAIL_RANGE)
@@ -88,7 +84,7 @@ export function computeFit(input: FitInput): FitResult {
 
   // 5. other
   notes.push('crank_reference_only')
-  notes.push('kops_reference')
+  notes.push('setback_reference')
   if ((adapt?.legLengthDiff ?? 0) > 0) notes.push('adapt_legdiff')
   if (adapt?.limitedFlexion) notes.push('adapt_flexion')
   if (adapt?.uprightBack) notes.push('adapt_back')
@@ -122,9 +118,8 @@ export function computeFit(input: FitInput): FitResult {
       bar: (() => { const c = stemClampPoint(frame, sol); return { x: Math.round(c.x), y: Math.round(c.y) } })(),
     },
     reachable: sol.error <= MISMATCH_ERROR,
-    saddleHeightHamley: Math.round(hamley),
-    kopsSta: sta,
-    kneeFlexion,
+    saddleFormulas: [saddleHeightLemond(body.inseam, crankNow), saddleHeightHamley(body.inseam, crankNow)],
+    effectiveSta: Math.round(sta * 10) / 10,
     hipAngle: pose.hipAngle,
     drop: pose.drop,
     torsoAngle: pose.torsoAngle,

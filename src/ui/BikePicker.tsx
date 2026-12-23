@@ -1,10 +1,11 @@
+import { FRAME_LIMITS, PART_LIMITS, unitFix } from '../engine/limits'
 import { useState } from 'react'
 import { shortSize } from './sizeLabel'
-import { BIKE_TYPES, brandsFor, findBike, modelsFor, searchBikes, useBikes, type BikeType } from '../data/bikes'
+import { BIKE_TYPES, brandsFor, COMMON_BRANDS, findBike, modelsFor, searchBikes, useBikes, type BikeType } from '../data/bikes'
 import { useT, type Key } from '../i18n'
 import { FrameDiagram } from './Diagrams'
 import { LenInput, useUnits } from './units'
-import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, isAngle, num, POST_PICKS, status, type CustomBike, type FieldKey, type Form, type SaddleType } from './form'
+import { BAR_REACH_PICKS, complete, CRANK_PICKS, FRAME_FIELDS, isAngle, num, partOk, POST_PICKS, status, type CustomBike, type FieldKey, type Form, type SaddleType } from './form'
 
 export const MINE = '__mine__'
 
@@ -15,7 +16,7 @@ export function BikePicker({ form, set, tried = false }: { form: Form; set: (p: 
   const { type, brand, model, size, year } = form.bike
   const [q, setQ] = useState('')
   const [focus, setFocus] = useState<FieldKey>('stack')
-  const results = q.trim().length >= 2 ? searchBikes(null, q) : []
+  const results = q.trim().length >= 2 ? searchBikes(null, q, COMMON_BRANDS.some((b) => b.q === q) ? 60 : 12) : []
   const bike = model && brand !== MINE ? findBike(type, brand, model, year) : undefined
   const custom = brand === MINE ? form.customBikes.find((b) => b.id === model) : undefined
   const typed = !model && complete(form, FRAME_FIELDS)
@@ -51,6 +52,14 @@ export function BikePicker({ form, set, tried = false }: { form: Form; set: (p: 
             </ul>
           )}
           {q.trim().length >= 2 && results.length === 0 && <p className="msg">{t(ready ? 's.bike.nohit' : 'bike.loading')}</p>}
+          {!q && (
+            <>
+              <p className="q" id="q-brand">{t('s.bike.brands')}</p>
+              <div className="chips" role="group" aria-labelledby="q-brand">
+                {COMMON_BRANDS.map((b) => <button key={b.q} className="chip" onClick={() => setQ(b.q)}>{form.lang === 'zh' ? b.zh : b.q}</button>)}
+              </div>
+            </>
+          )}
           {!q && form.customBikes.length > 0 && (
             <div className="chips">
               {form.customBikes.map((c) => (
@@ -121,7 +130,8 @@ function FrameField({ k, form, set, onFocus }: { k: FieldKey; form: Form; set: (
   const st = status(k, form.v[k])
   const angle = isAngle(k)
   const change = (v: string) => set({ v: { ...form.v, [k]: v }, bike: { type: form.bike.type, brand: '', model: '', size: '' } })
-  const msg = st.kind === 'invalid' ? t(angle ? 'err.angle' : 'err.positive')
+  const slip = st.kind === 'range' && (k === 'stack' || k === 'reach') ? unitFix(num(form.v[k])!, FRAME_LIMITS[k]) : null
+  const msg = slip !== null ? t('s.err.unit', { v: u.len(slip) }) : st.kind === 'invalid' ? t(angle ? 'err.angle' : 'err.positive')
     : st.kind === 'range' ? t('err.range', angle ? { min: st.min, max: st.max } : { min: u.num(st.min), max: u.len(st.max) }) : ''
   return (
     <label className="field">
@@ -132,7 +142,7 @@ function FrameField({ k, form, set, onFocus }: { k: FieldKey; form: Form; set: (
           : <LenInput step="any" value={form.v[k]} onFocus={onFocus} onValue={change} />}
         <i>{angle ? '°' : u.label}</i>
       </span>
-      {msg && <span className="msg">{msg}</span>}
+      {msg && <span className="msg">{msg}{slip !== null && <> <button type="button" className="link" onClick={() => change(String(slip))}>{t('s.err.unit.fix')}</button></>}</span>}
     </label>
   )
 }
@@ -196,7 +206,8 @@ export function PartsNow({ form, set, title }: { form: Form; set: (p: Partial<Fo
           <input className="chip-input" type="number" inputMode="decimal" placeholder={t('now.other')}
             aria-label={t('now.crank')} value={crankPick ? '' : crank} onChange={(e) => set({ crank: e.target.value })} />
         </div>
-        <small className="muted">{t('now.crank.how', { n: u.len(172.5) })}</small>
+        {partOk('crankLength', crank) ? <small className="muted">{t('now.crank.how', { n: u.len(172.5) })}</small>
+          : <p className="msg" role="alert">{t('err.range', { min: PART_LIMITS.crankLength[0], max: `${PART_LIMITS.crankLength[1]} mm` })}</p>}
       </div>
       <div className="now-row">
         <span className="lbl">{t('now.post')}</span>
@@ -236,7 +247,8 @@ export function PartsNow({ form, set, title }: { form: Form; set: (p: Partial<Fo
           <input className="chip-input" type="number" inputMode="decimal" placeholder={t('now.other')} aria-label={t('now.bar')}
             value={BAR_REACH_PICKS.some((b) => String(b) === bar) ? '' : bar} onChange={(e) => set({ cur: { ...form.cur, barReach: e.target.value } })} />
         </div>
-        <small className="muted">{t('now.bar.how', { n: u.len(80) })}</small>
+        {partOk('barReach', bar) ? <small className="muted">{t('now.bar.how', { n: u.len(80) })}</small>
+          : <p className="msg" role="alert">{t('err.range', { min: PART_LIMITS.barReach[0], max: `${PART_LIMITS.barReach[1]} mm` })}</p>}
       </div>
     </section>
   )

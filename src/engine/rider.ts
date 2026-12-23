@@ -1,14 +1,14 @@
 import {
   ADAPT_MIN_TORSO,
-  SEGMENT_HIP_HEIGHT,
   MIN_SHOULDER_ANGLE,
   HOOD_UP,
   ADAPT_SHOULDER_ANGLE,
-  MAX_DROP_BY_FLEXIBILITY,
+  MAX_DROP_EVERYDAY,
+  MAX_DROP_RACE,
   MAX_TORSO_ANGLE,
   MIN_HIP_ANGLE,
 } from './constants'
-import { effectiveReach, kneeFor, legOf } from './body'
+import { effectiveReach, hipHeight, kneeFor, legOf, trunkLength } from './body'
 import { PROFILES } from './profiles'
 import type { Adaptations, BodyData, Goal, Point } from './types'
 
@@ -36,14 +36,15 @@ export interface RiderPose {
 /** Hip joint height above the saddle top: standing trochanter height (0.530 H, Drillis & Contini)
  *  minus the inseam, since the saddle sits where the inseam is measured. A + the rider's own inseam. */
 export function hipAboveSaddle(body: BodyData): number {
-  return Math.max(0, SEGMENT_HIP_HEIGHT * body.height - body.inseam)
+  return hipHeight(body) - body.inseam
 }
 
 function poseAt(body: BodyData, hip: Point, torsoAngle: number, shoulderAngle: number, crank: number) {
   const a = rad(torsoAngle)
   // the torso is measured from the hip joint (greater trochanter), which sits above the saddle top
   const joint = { x: hip.x, y: hip.y + hipAboveSaddle(body) }
-  const shoulder = { x: joint.x + body.torso * Math.cos(a), y: joint.y + body.torso * Math.sin(a) }
+  const trunk = trunkLength(body.torso)
+  const shoulder = { x: joint.x + trunk * Math.cos(a), y: joint.y + trunk * Math.sin(a) }
   // angle between shoulder->hip and shoulder->hand is the shoulder angle
   const armDir = rad(torsoAngle + shoulderAngle - 180)
   const reach = effectiveReach(body.arm)
@@ -72,8 +73,8 @@ export function riderPose(body: BodyData, goal: Goal, saddle: Point, crank: numb
   const shoulderAngle = adapt?.reducedUpperLimb
     ? Math.min(PROFILES[goal].shoulderAngle, ADAPT_SHOULDER_ANGLE)
     : PROFILES[goal].shoulderAngle
-  const flexDrop = MAX_DROP_BY_FLEXIBILITY[body.flexibility]
-  const goalDrop = PROFILES[goal].maxDrop ?? Infinity
+  const flexDrop = (goal === 'race' || goal === 'aero' ? MAX_DROP_RACE : MAX_DROP_EVERYDAY)[body.flexibility] * Math.hypot(saddle.x, saddle.y)
+  const goalDrop = (PROFILES[goal].maxDrop ?? Infinity) * Math.hypot(saddle.x, saddle.y)
   const maxDrop = Math.min(flexDrop, goalDrop)
   const hip = { ...saddle }
 

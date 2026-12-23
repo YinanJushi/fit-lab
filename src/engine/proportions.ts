@@ -10,7 +10,7 @@
 //   arm            acromion–radiale + radiale–stylion + ½ hand length (to the centre of the fist)
 //   shoulderWidth  biacromial breadth
 
-import { SEGMENT } from './constants'
+import { TAPE_MEAN } from './constants'
 
 export type BodyKey = 'inseam' | 'torso' | 'arm' | 'shoulderWidth'
 
@@ -23,26 +23,20 @@ export const BODY_RATIO: Record<BodyKey, [number, number]> = {
 }
 
 /**
- * Average measurement ÷ stature for a rider who leaves it out: the Drillis & Contini proportions the
- * position model was calibrated with against makers' size charts (calibration.test.ts). A for the
- * ratios; using them in place of a measurement is our choice (S), and the report says so.
- * Not the ANSUR II means (0.305 / 0.397): those are measured between other landmarks, and fed to
- * this model they push an average rider about two sizes up.
+ * Average measurement ÷ stature for a rider who leaves it out: what a tape would read on the average person
+ * in the same survey, so a blank box and an average measurement give the same fit. Using an average in
+ * place of a measurement is our choice (S), and the report says so.
  */
-export const BODY_MEAN = {
-  torso: 0.288,
-  arm: SEGMENT.upperArm + SEGMENT.forearm + SEGMENT.hand / 2,
-  shoulderWidth: 0.23,
-} as const
+export const BODY_MEAN = { torso: TAPE_MEAN.torso, arm: TAPE_MEAN.arm, shoulderWidth: 0.23 } as const
 export type EstimatedKey = keyof typeof BODY_MEAN
 
 /**
- * A measurement the rider left out (mm). The shoulder stands at 0.818 H whatever the legs do, so a
- * rider with longer legs than the 0.46 H of the calibration gets a torso shorter by the same amount
+ * A measurement the rider left out (mm). The shoulder stands at the same height whatever the legs do, so
+ * a rider with longer legs than average (0.481 H) gets a torso shorter by the same amount
  * (S), never below the ANSUR II band.
  */
 export function estimateBody(key: EstimatedKey, heightMm: number, inseamMm: number): number {
-  const ratio = key === 'torso' ? Math.min(BODY_RATIO.torso[1], Math.max(BODY_RATIO.torso[0], BODY_MEAN.torso + 0.46 - inseamMm / heightMm)) : BODY_MEAN[key]
+  const ratio = key === 'torso' ? Math.min(BODY_RATIO.torso[1], Math.max(BODY_RATIO.torso[0], BODY_MEAN.torso + TAPE_MEAN.inseam - inseamMm / heightMm)) : BODY_MEAN[key]
   return Math.round(ratio * heightMm)
 }
 

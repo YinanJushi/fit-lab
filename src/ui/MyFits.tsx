@@ -7,7 +7,7 @@ import { stepText } from './Symptoms'
 import { CheckRow } from './CheckRow'
 import { useUnits } from './units'
 
-const FIELDS: { k: Exclude<keyof FitNumbers, 'cockpitHidden'>; label: Key; deg?: boolean; cockpit?: boolean }[] = [
+const FIELDS: { k: Exclude<keyof FitNumbers, 'cockpitHidden' | 'saddleOnly'>; label: Key; deg?: boolean; cockpit?: boolean }[] = [
   { k: 'saddleHeight', label: 'r.saddleHeight' },
   { k: 'stemLength', label: 'r.stem', cockpit: true },
   { k: 'spacers', label: 'r.spacers', cockpit: true },
@@ -45,26 +45,34 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
               <div className="tl-head">
                 <span className="tl-dot" aria-hidden="true" />
                 <div className="tl-text">
-                  <strong>{t(e.kind === 'fit' ? 'hist.fit' : e.kind === 'ride' ? 'hist.ride' : e.kind === 'adjust' ? 'hist.adjust' : 'hist.check')}</strong>
-                  <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
                   {e.kind === 'fit' ? (
-                    <small>{t('r.saddleHeight')} {u.len(e.numbers.saddleHeight)} · {t('r.stem')}{t('hist.colon')}{e.numbers.cockpitHidden ? t('r.keep').toLowerCase() : u.len(e.numbers.stemLength)}</small>
-                  ) : e.kind === 'adjust' ? (
-                    <small>{e.symptoms.map((s) => t(`sym.${s}` as Key)).join(t('fc.join'))}{e.step ? ` → ${stepText(e.step, t, u)}` : ''}</small>
-                  ) : e.kind === 'ride' ? (
-                    <small>{t('hist.rideSummary', { knee: Math.round(e.checks.find((c) => c.key === 'knee')?.value ?? 0), rpm: e.ride.cadence })}</small>
+                    <>
+                      <strong>{e.bike || t('cmp2.yours')}</strong>
+                      <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}</small>
+                      <b className="tl-big">{u.len(e.numbers.saddleHeight)}<small>{t('r.saddleHeight')}</small></b>
+                    </>
                   ) : (
-                    <small>{t('hist.checkSummary', { ok, n: e.checks.length })}</small>
+                    <>
+                      <strong>{t(e.kind === 'ride' ? 'hist.ride' : e.kind === 'adjust' ? 'hist.adjust' : 'hist.check')}</strong>
+                      <small>{day(e.date)} · {t(`goal.${e.goal}` as Key)}{e.bike ? ` · ${e.bike}` : ''}</small>
+                      {e.kind === 'adjust' ? (
+                        <small>{e.symptoms.map((s) => t(`sym.${s}` as Key)).join(t('fc.join'))}{e.step ? ` → ${stepText(e.step, t, u)}` : ''}</small>
+                      ) : e.kind === 'ride' ? (
+                        <small>{t('hist.rideSummary', { knee: Math.round(e.checks.find((c) => c.key === 'knee')?.value ?? 0), rpm: e.ride.cadence })}</small>
+                      ) : (
+                        <small>{t('hist.checkSummary', { ok, n: e.checks.length })}</small>
+                      )}
+                    </>
                   )}
                 </div>
                 <span className="tl-btns">
+                  {e.kind === 'fit' && onOpen && <button className="chip ink" onClick={() => onOpen(e.form)}>{t('hist.open')}</button>}
                   {e.kind !== 'adjust' && (
-                    <button className="chip" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}>
+                    <button className="link" aria-expanded={expanded} onClick={() => setOpen(expanded ? null : e.id)}>
                       {expanded ? t('hist.hide') : t('hist.details')}
                     </button>
                   )}
-                  {e.kind === 'fit' && onOpen && <button className="chip" onClick={() => onOpen(e.form)}>{t('hist.open')}</button>}
-                  <button className="chip" onClick={() => remove(e.id)}>{t('hist.delete')}</button>
+                  <button className="link" onClick={() => remove(e.id)}>{t('hist.delete')}</button>
                 </span>
               </div>
               {expanded && e.kind === 'fit' && (
@@ -73,7 +81,7 @@ export function MyFits({ current, onOpen }: { current?: FitNumbers; onOpen?: (fo
                     <tr><th /><th>{t('hist.then')}</th>{current && <th>{t('hist.now')}</th>}{current && <th>{t('cmp2.diff')}</th>}</tr>
                   </thead>
                   <tbody>
-                    {FIELDS.map((f) => (
+                    {FIELDS.filter((f) => !e.numbers.saddleOnly || f.k === 'saddleHeight').map((f) => (
                       <tr key={f.k}>
                         <th scope="row">{t(f.label)}</th>
                         <td>{f.cockpit && e.numbers.cockpitHidden ? t('r.keep') : val(f, e.numbers[f.k])}</td>

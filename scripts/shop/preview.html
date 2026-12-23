@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>bike</title>
+<!-- Development only: node scripts/shop/preview.mjs, then open /scripts/shop/preview.html on the dev server.
+     view(x, y, width, turn, lift) in the console moves the eye. -->
+<style>body{margin:0;background:#fff}canvas{display:block}</style>
+<script type="module">
+import * as THREE from '/node_modules/three/build/three.module.js'
+import { RoomEnvironment } from '/node_modules/three/examples/jsm/environments/RoomEnvironment.js'
+import { buildDrivetrain } from '/src/ui/drivetrain3d.ts'
+const d = await (await fetch('/design-previews/bike.json?' + Date.now())).json()
+const un = (s, C) => new C(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer)
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(2); r.setSize(innerWidth, innerHeight); document.body.append(r.domElement)
+r.toneMapping = THREE.NeutralToneMapping
+const s = new THREE.Scene(); s.background = new THREE.Color(0xf2f2f2)
+s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.03).texture; s.environmentIntensity = 0.55
+const M = (c, ro, me = 0, x = {}) => new THREE.MeshPhysicalMaterial({ color: c, roughness: ro, metalness: me, ...x })
+const mats = { paint: M(0xff6204, .3, .05, { clearcoat: 1, clearcoatRoughness: .06 }), carbon: M(0x1b1b1c, .36, .1, { clearcoat: .6, clearcoatRoughness: .25 }), rim: M(0x1c1c1d, .55, .1, { clearcoat: .5, clearcoatRoughness: .3 }), rubber: M(0x262626, .7), plastic: M(0x1f1f20, .42), saddle: M(0x232323, .55), tyre: M(0x1a1a1a, .88), wall: M(0x1d1d1d, .8), alloy: M(0x6d6d6f, .34, 1), steel: M(0xc9c9c9, .26, 1), spoke: M(0x161616, .4, .5) }
+for (const m of d.meshes) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(un(m.p, Float32Array), 3)); g.setAttribute('normal', new THREE.BufferAttribute(un(m.n, Float32Array), 3)); g.setIndex(new THREE.BufferAttribute(un(m.i, Uint32Array), 1)); s.add(new THREE.Mesh(g, mats[m.mat])) }
+const hub = { x: (d.model.hubR[0] - d.model.bb[0]) * 1000, y: (d.model.hubR[1] - d.model.bb[1]) * 1000 }
+const pl = (c, ro, me) => new THREE.MeshStandardMaterial({ color: c, roughness: ro, metalness: me, side: 2 })
+const dr = buildDrivetrain(hub, { steel: pl(0xbdbdbd, .3, 1), alloy: pl(0x3b3b3b, .35, .8), dark: pl(0x1e1e1e, .5, .3), chain: pl(0x8f8f8f, .35, .95) }); dr.group.position.set(...d.model.bb, 0); s.add(dr.group)
+const cam = new THREE.PerspectiveCamera(20, innerWidth / innerHeight, .05, 40)
+window.view = (x, y, w, turn = 0, lift = 0, z = 0) => { const D = w / cam.aspect / (2 * Math.tan(Math.PI / 18)), t = turn * Math.PI / 180, l = lift * Math.PI / 180; const at = new THREE.Vector3(x, y, z); cam.position.set(Math.sin(t) * Math.cos(l), Math.sin(l), Math.cos(t) * Math.cos(l)).multiplyScalar(D).add(at); cam.lookAt(at); r.render(s, cam) }
+view(0, .56, 1.95)
+const kl=new THREE.DirectionalLight(0xffffff,2);kl.position.set(-1.6,2.6,2.6);s.add(kl);view(0,.56,1.95);document.title = 'ready'
+</script>

@@ -5,6 +5,7 @@ import { computeFit } from '../fit'
 import { riderPose } from '../rider'
 import { saddlePoint } from '../saddle'
 import {
+  HOOD_UP,
   SPACER_STACKS,
   STEM_ANGLES,
   STEM_LENGTHS,
@@ -12,18 +13,15 @@ import {
 import type { BodyData, FitInput, FrameGeometry } from '../types'
 
 const body: BodyData = {
-  height: 1750,
-  inseam: 810,
-  torso: 520,
-  arm: 600,
+  height: 1750, inseam: 840, torso: 535, arm: 695,
   shoulderWidth: 400,
   flexibility: 2,
 }
 const frame: FrameGeometry = { stack: 560, reach: 385, hta: 73, sta: 73.5 }
 const base: FitInput = { body, goal: 'endurance', frame }
-/** average proportions for 175 cm (Drillis & Contini; inseam 0.46 H), as in calibration.test.ts */
+/** the average person of 175 cm by tape (ANSUR II means), as in calibration.test.ts */
 const average175: BodyData = {
-  height: 1750, inseam: 805, torso: 504, arm: 0.386 * 1750, shoulderWidth: 400, flexibility: 2,
+  height: 1750, inseam: 842, torso: 534, arm: 695, shoulderWidth: 400, flexibility: 2,
 }
 
 // deterministic PRNG so failures are reproducible
@@ -59,7 +57,7 @@ describe('monotonicity', () => {
   })
   it('never gets higher through the four goals', () => {
     const goals = ['comfort', 'endurance', 'race', 'aero'] as const
-    // race and aero may meet at the 10 cm drop cap, so the order is non-increasing
+    // race and aero may meet at the drop cap, so the order is non-increasing
     const flexible = { ...body, flexibility: 3 as const }
     const hands = goals.map((goal) => computeFit({ ...base, body: flexible, goal }).geometry.targetHands)
     for (let i = 1; i < hands.length; i++) {
@@ -79,13 +77,14 @@ describe('flexibility', () => {
   it('does not blame flexibility for the most flexible rider; the general cap applies instead', () => {
     const res = computeFit({ ...base, goal: 'aero', body: { ...body, flexibility: 3 } })
     expect(res.warnings.some((w) => w.code === 'flexibility_limited')).toBe(false)
-    expect(res.drop).toBeLessThanOrEqual(100)
+    // mean + 1 SD of 50 measured riders: 16.6 % of saddle height
+    expect(res.drop).toBeLessThanOrEqual(0.166 * res.saddleHeight + 1)
   })
   it('measures the drop to the bar, not to the hand on the hoods', () => {
-    // flexibility 1 allows 30 mm; the bar is HOOD_UP below the hand
+    // flexibility 1 on a race goal allows mean − 1 SD; the bar is HOOD_UP below the hand
     const res = computeFit({ ...base, goal: 'race', body: { ...body, flexibility: 1 } })
-    expect(res.drop).toBeLessThanOrEqual(30)
-    expect(res.geometry.saddle.y - res.geometry.targetHands.y).toBeLessThanOrEqual(0)
+    expect(res.drop).toBeLessThanOrEqual(0.094 * res.saddleHeight + 1)
+    expect(Math.abs(res.geometry.saddle.y - res.geometry.targetHands.y - (res.drop - HOOD_UP))).toBeLessThanOrEqual(1)
   })
   it('limits the pose directly', () => {
     const pose = riderPose({ ...body, flexibility: 0 }, 'aero', saddlePoint(715, 75), 172.5)
@@ -120,8 +119,10 @@ describe('crank correction', () => {
   it('raises saddle by 7.5 mm going from 172.5 to 165 mm cranks', () => {
     expect(saddleHeight(810, 165) - saddleHeight(810, 172.5)).toBeCloseTo(7.5, 5)
   })
-  it('baseline equals 0.883 x inseam', () => {
-    expect(Math.abs(computeFit(base).saddleHeight - 0.883 * 810)).toBeLessThanOrEqual(0.5)
+  it('short legs get Hamley, long legs LeMond (Millour et al. 2021), with no jump between them', () => {
+    expect(saddleHeight(740)).toBeCloseTo(1.09 * 740 - 172.5, 6)
+    expect(saddleHeight(900)).toBeCloseTo(0.883 * 900, 6)
+    for (let i = 650; i < 950; i++) expect(saddleHeight(i + 1) - saddleHeight(i)).toBeLessThan(1.1)
   })
 })
 
@@ -190,24 +191,19 @@ describe('adaptive options', () => {
 
 describe('sourced formulas', () => {
   it('Hamley 109 % is measured from the pedal, so BB-based = 1.09 x inseam - crank', () => {
-    expect(Math.abs(computeFit(base).saddleHeightHamley - (1.09 * 810 - 172.5))).toBeLessThanOrEqual(0.5)
+    expect(computeFit(base).saddleFormulas[1]).toBeCloseTo(1.09 * 840 - 172.5, 6)
   })
   it('LeMond and Hamley agree within ~10 mm for a typical rider', () => {
     const r = computeFit(base)
-    expect(Math.abs(r.saddleHeight - r.saddleHeightHamley)).toBeLessThan(10)
+    expect(Math.abs(r.saddleFormulas[0] - r.saddleFormulas[1])).toBeLessThan(10)
   })
-  it('the body model puts knee flexion at the bottom of the stroke near 25-35 deg', () => {
-    const k = computeFit(base).kneeFlexion
-    expect(k).toBeGreaterThanOrEqual(20)
-    expect(k).toBeLessThanOrEqual(40)
-  })
-  it('KOPS gives a plausible effective seat-tube angle', () => {
-    const a = computeFit(base).kopsSta
+  it('the saddle sits at a plausible effective seat-tube angle', () => {
+    const a = computeFit(base).effectiveSta
     expect(a).toBeGreaterThan(70)
     expect(a).toBeLessThan(76)
   })
   it('crank is about 20 % of inseam', () => {
-    expect(computeFit(base).crankLength).toBe(160)
+    expect(computeFit(base).crankLength).toBe(170)
   })
   it('keeps the hip angle at or above 45 deg', () => {
     for (const goal of ['comfort', 'endurance', 'race', 'aero'] as const)
@@ -215,7 +211,7 @@ describe('sourced formulas', () => {
   })
   it('limits saddle-to-hand drop by flexibility', () => {
     const r = computeFit({ ...base, goal: 'race', body: { ...body, flexibility: 1 } })
-    expect(r.drop).toBeLessThanOrEqual(30)
+    expect(r.drop).toBeLessThanOrEqual(0.094 * r.saddleHeight + 1)
   })
 })
 
@@ -258,11 +254,11 @@ describe('second review fixes', () => {
     expect(r.coords.bar.y).toBeLessThan(r.coords.hands.y)
     expect(r.coords.bar.x).toBeLessThan(r.coords.hands.x)
   })
-  it('caps the drop for comfort riders at 30 mm and for everyone at 100 mm', () => {
+  it('caps the drop for comfort riders at 6 % of saddle height and for everyone at what flexible riders were measured at', () => {
     for (const flexibility of [0, 1, 2, 3] as const) {
       const b = { ...average175, flexibility }
-      expect(computeFit({ body: b, goal: 'comfort', frame }).drop).toBeLessThanOrEqual(30)
-      expect(computeFit({ body: b, goal: 'aero', frame }).drop).toBeLessThanOrEqual(100)
+      expect(computeFit({ body: b, goal: 'comfort', frame }).drop).toBeLessThanOrEqual(0.058 * 743 + 1)
+      expect(computeFit({ body: b, goal: 'aero', frame }).drop).toBeLessThanOrEqual(0.166 * 743 + 1)
     }
   })
   it('ranks a size that needs a 130 mm, +17° stem below an everyday one', async () => {
@@ -287,8 +283,10 @@ describe("rider's own crank and seatpost", () => {
       const own = computeFit({ ...base, current: { seatpostSetback: post } })
       expect(own.seatpostOwn).toBe(true)
       expect(own.seatpostSetback).toBe(post)
-      // the saddle ends up in the same place whatever the post: post + rail = setback
-      expect(own.seatpostSetback + own.railOffset).toBeCloseTo(picked.saddleSetback, 6)
+      // post + rail = setback, and the saddle ends up in the same place, or at the end of the rails just short of it
+      expect(own.seatpostSetback + own.railOffset).toBeCloseTo(own.saddleSetback, 6)
+      if (Math.abs(own.railOffset) < 15 - 1e-6) expect(own.saddleSetback).toBeCloseTo(picked.saddleSetback, 6)
+      else expect(Math.abs(own.saddleSetback - picked.saddleSetback)).toBeLessThanOrEqual(0.023 * own.saddleHeight + 1)
     }
     expect(picked.seatpostOwn).toBe(false)
   })

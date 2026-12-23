@@ -5,7 +5,7 @@ import { transferFit, type ReportPosition } from '../transfer'
 import { handPosition, stemClampPoint } from '../cockpit'
 import type { FitInput, FrameGeometry } from '../types'
 
-const body = { height: 1750, inseam: 810, torso: 505, arm: 660, shoulderWidth: 400, flexibility: 2 as const }
+const body = { height: 1750, inseam: 840, torso: 535, arm: 695, shoulderWidth: 400, flexibility: 2 as const }
 const frameA: FrameGeometry = { stack: 560, reach: 385, hta: 73, sta: 73.5 }
 const frameB: FrameGeometry = { stack: 545, reach: 393, hta: 73.5, sta: 73 }
 

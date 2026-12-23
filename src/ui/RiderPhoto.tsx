@@ -19,6 +19,16 @@ export function RiderHero() {
   )
 }
 
+/** How to take the side photo: the whole rider and bike inside the camera's frame. */
+export function RiderGuide() {
+  return (
+    <svg className="guide" viewBox="400 310 820 760" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <image href={SRC} {...BOX} />
+      <path className="corners" d="M420 400V330H490M1130 330H1200V400M1200 980V1050H1130M490 1050H420V980" />
+    </svg>
+  )
+}
+
 export type StageDir = 'up' | 'down' | 'closer' | 'further'
 
 /** The same photo, moved in on the part to change, with an arrow for the way it goes. */

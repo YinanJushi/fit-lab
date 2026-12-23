@@ -36,6 +36,10 @@ export interface CurrentSetup {
   seatpostSetback?: number
   /** saddle length, to place its nose for the pro-report measurements */
   saddleLength?: number
+  /** degrees the saddle's nose points down (minus = up) */
+  saddleTilt?: number
+  /** degrees the brake hoods point inwards (minus = outwards) */
+  hoodTurn?: number
 }
 
 /**
@@ -142,12 +146,10 @@ export interface FitResult {
   /** the cockpit search got the hands within MISMATCH_ERROR of the target (stem figures are usable,
    *  even if a frameMismatch says they sit at the edge of the stock range) */
   reachable: boolean
-  /** Hamley 109 % saddle height for the same crank, shown as the second formula */
-  saddleHeightHamley: number
-  /** effective seat-tube angle that puts the knee over the pedal spindle (KOPS) */
-  kopsSta: number
-  /** static knee flexion at the bottom of the stroke the model predicts (°) */
-  kneeFlexion: number
+  /** LeMond and Hamley heights for the same crank; `saddleHeight` is the lower one */
+  saddleFormulas: [number, number]
+  /** effective seat-tube angle of the saddle's fore-aft place (the middle of two measured groups of riders) */
+  effectiveSta: number
   /** closed hip angle at the top of the stroke (°) */
   hipAngle: number
   /** saddle-to-hand drop the rider's flexibility allows (mm) */

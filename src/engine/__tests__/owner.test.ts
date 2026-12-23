@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { computeFit } from '../fit'
-import { cockpitCheck, nextStep, saddleCheck } from '../owner'
+import { cockpitCheck, nextStep, restOf, saddleCheck } from '../owner'
+import { adviceFor } from '../symptoms'
 import type { FitInput } from '../types'
 
 const base: FitInput = {
-  body: { height: 1750, inseam: 810, torso: 505, arm: 660, shoulderWidth: 400, flexibility: 2 },
+  body: { height: 1750, inseam: 840, torso: 535, arm: 695, shoulderWidth: 400, flexibility: 2 },
   goal: 'endurance',
-  frame: { stack: 560, reach: 385, hta: 73, sta: 73.5 },
+  frame: { stack: 567, reach: 377, hta: 72.5, sta: 73.5 },
 }
 const withNow = (c: FitInput['current']) => ({ ...base, current: c })
 
@@ -55,12 +56,12 @@ describe('keep or change: the cockpit', () => {
 })
 
 describe('one step for what hurts', () => {
-  const now = { saddleHeight: 720, stemLength: 100, stemAngle: -6, spacers: 10 }
+  const now = { saddleHeight: 742, stemLength: 100, stemAngle: -6, spacers: 10 }
   it('front of the knee: saddle up 5 mm', () => {
-    expect(nextStep(['knee_front'], withNow(now))).toMatchObject({ kind: 'saddle_up', from: 720, to: 725 })
+    expect(nextStep(['knee_front'], withNow(now))).toMatchObject({ kind: 'saddle_up', from: 742, to: 747 })
   })
   it('back of the knee: saddle down 5 mm', () => {
-    expect(nextStep(['knee_back'], withNow(now))).toMatchObject({ kind: 'saddle_down', from: 720, to: 715 })
+    expect(nextStep(['knee_back'], withNow(now))).toMatchObject({ kind: 'saddle_down', from: 742, to: 737 })
   })
   it('conflicting knee pains: do not move the saddle', () => {
     expect(nextStep(['knee_front', 'knee_back'], withNow(now))?.kind).toBe('conflict')
@@ -82,6 +83,30 @@ describe('one step for what hurts', () => {
     const s = nextStep(['neck_shoulder'], withNow(now))!
     expect(s).toMatchObject({ kind: 'stem_shorter', from: 100, to: 90 })
     expect(s.bar!.x).toBeLessThan(-8)
+  })
+  it('does not raise a saddle that is already too high, or lower one already too low', () => {
+    expect(nextStep(['knee_front'], withNow({ ...now, saddleHeight: 780 }))?.kind).toBe('saddle_back')
+    expect(nextStep(['knee_back'], withNow({ ...now, saddleHeight: 710 }))?.kind).toBe('saddle_fwd')
+    expect(nextStep(['hip_rock'], withNow({ ...now, saddleHeight: 710 }))).toBeNull()
+  })
+  it('the list under a step never repeats it, nor says the opposite', () => {
+    const rest = (sym: 'knee_front' | 'knee_back' | 'hip_rock' | 'low_back', saddleHeight: number) => {
+      const input = withNow({ ...now, saddleHeight })
+      return restOf(adviceFor([sym])[0], nextStep([sym], input), input)
+    }
+    expect(rest('knee_front', 742)).toEqual(['saddle_back', 'crank_shorter'])
+    expect(rest('knee_front', 780)).toEqual(['crank_shorter'])
+    expect(rest('knee_back', 710)).toEqual([])
+    expect(rest('hip_rock', 710)).toEqual([])
+    expect(rest('low_back', 742)).toEqual(['saddle_nose_down'])
+  })
+  it('never offers a step that changes nothing', () => {
+    expect(nextStep(['low_back'], withNow({ ...now, stemAngle: 6, spacers: 40 }))).toBeNull()
+    expect(nextStep(['neck_shoulder'], withNow({ ...now, stemLength: 60, stemAngle: 6, spacers: 40 }))).toBeNull()
+    expect(nextStep(['neck_shoulder'], withNow({ ...now, stemLength: 60 }))).toMatchObject({ kind: 'spacers_up', from: 10, to: 20 })
+  })
+  it('a steep stem is not flipped at once when a spacer can do it', () => {
+    expect(nextStep(['low_back'], withNow({ ...now, stemAngle: -17 }))).toMatchObject({ kind: 'spacers_up', from: 10, to: 20 })
   })
   it('the saddle comes before the bars', () => {
     expect(nextStep(['low_back', 'knee_front'], withNow(now))?.kind).toBe('saddle_up')

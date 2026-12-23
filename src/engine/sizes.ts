@@ -45,6 +45,13 @@ export function targetHands(rider: RiderInput, anyFrame: FrameGeometry): Point {
   return computeFit({ ...rider, frame: anyFrame }).geometry.targetHands
 }
 
+/**
+ * The rider a frame size is picked for. A size follows the body; how high the bars sit is set with stem and
+ * spacers. Ranking a comfort position by its bar height sent average riders two sizes up, so comfort
+ * takes the endurance rider's size and gets its height from the parts. S
+ */
+const sized = (rider: RiderInput): RiderInput => (rider.goal === 'comfort' && !rider.handsTarget ? { ...rider, goal: 'endurance' } : rider)
+
 function rate(target: Point, f: LabelledFrame, rider: RiderInput): SizeRow {
   const barReach = rider.current?.barReach ?? DEFAULT_BAR_REACH
   const sol = solveCockpit(target, f, barReach, undefined, PROFILES[rider.goal])
@@ -55,7 +62,7 @@ function rate(target: Point, f: LabelledFrame, rider: RiderInput): SizeRow {
   else verdict = mismatch === null && penalty <= GOOD_PENALTY ? 'good' : 'stretch'
   return {
     label: f.label, stack: f.stack, reach: f.reach, error: Math.round(sol.error * 10) / 10,
-    penalty, offCentre: offCentre(sol, PROFILES[rider.goal]), stemLength: sol.stemLength, stemAngle: sol.stemAngle, spacers: sol.spacers, verdict, mismatch,
+    penalty, offCentre: offCentre(sol, PROFILES[rider.goal], rider.body.height), stemLength: sol.stemLength, stemAngle: sol.stemAngle, spacers: sol.spacers, verdict, mismatch,
   }
 }
 
@@ -65,15 +72,22 @@ const GOOD_PENALTY = 20
 const ERROR_NOISE = 5
 
 /**
+ * How much longer or shorter an everyday stem is for this rider than for one of 175 cm. Makers fit longer
+ * stems to bigger sizes: 80 mm at 162 cm to 120 mm at 190 cm on Giant's Defy and TCR charts, 1.4 mm per cm.
+ * One length for everyone sent short riders to frames too small and tall ones too large. B, slope read off the charts
+ */
+const stemForHeight = (height: number) => Math.max(-25, Math.min(25, 0.14 * (height - 1750)))
+
+/**
  * How unusual the cockpit this size needs is, measured from the middle of the goal's everyday
  * range, in mm-equivalents. Fitters size the frame by reach (the stem) and set the bar height with
  * spacers and stem angle, which are cheap to change, so stem length counts fully, spacers a quarter
  * and stem angle half a point per degree beyond ±6°. Neighbouring sizes differ by ~5 mm of reach but
  * ~15–20 mm of stack, so scoring stack like reach (as before) let bar height alone pick the size. S
  */
-function offCentre(p: { stemLength: number; stemAngle: number; spacers: number }, prefs: (typeof PROFILES)[keyof typeof PROFILES]): number {
+function offCentre(p: { stemLength: number; stemAngle: number; spacers: number }, prefs: (typeof PROFILES)[keyof typeof PROFILES], height: number): number {
   const mid = (r: [number, number]) => (r[0] + r[1]) / 2
-  return Math.abs(p.stemLength - mid(prefs.preferredStem))
+  return Math.abs(p.stemLength - mid(prefs.preferredStem) - stemForHeight(height))
     + 0.25 * Math.abs(p.spacers - mid(prefs.preferredSpacers))
     + 0.5 * Math.max(0, Math.abs(p.stemAngle) - PREFERRED_MAX_ANGLE)
 }
@@ -100,8 +114,9 @@ const usable = (r: SizeRow) => r.verdict === 'good' || r.verdict === 'stretch'
 export const CLOSE_SCORE = 10
 
 /** Rate each size; the lowest-score usable one is marked `best`, near-equal others `close`. Order follows the input. */
-export function evaluateSizes(frames: LabelledFrame[], rider: RiderInput): SizeRow[] {
+export function evaluateSizes(frames: LabelledFrame[], who: RiderInput): SizeRow[] {
   if (frames.length === 0) return []
+  const rider = sized(who)
   const target = targetHands(rider, frames[0])
   const rows = frames.map((f) => rate(target, f, rider))
   const ok = rows.filter(usable)
@@ -124,13 +139,15 @@ export interface BikeMatch<B> {
 /** Best size of each bike for this rider; bikes with no usable size are dropped. Best first. */
 export function matchBikes<B extends { sizes: LabelledFrame[] }>(
   bikes: B[],
-  rider: RiderInput,
+  who: RiderInput,
   limit = 30,
 ): BikeMatch<B>[] {
-  if (bikes.length === 0) return []
-  const target = targetHands(rider, bikes[0].sizes[0])
+  const rider = sized(who)
   const out: BikeMatch<B>[] = []
   for (const bike of bikes) {
+    if (bike.sizes.length === 0) continue
+    // the seat angle moves the hands a few mm, so each bike gets its own target, as on its size page
+    const target = targetHands(rider, bike.sizes[0])
     let best: SizeRow | null = null
     for (const f of bike.sizes) {
       const row = rate(target, f, rider)

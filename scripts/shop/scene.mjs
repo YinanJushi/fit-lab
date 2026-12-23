@@ -1,19 +1,11 @@
-// Builds the bike (from the CC BY model) and the workshop around it as plain triangle meshes, in metres.
-// The bike is "Road Bike" by Tanya Andreeva, CC BY 4.0, changed here (gears, tyres, hubs, colours):
-//   https://sketchfab.com/3d-models/road-bike-cb03b0657fbc4693b59194124ba713db
-// The 21 MB source file is not in the repository; put it at the path below or name it in BIKE_GLB.
+// Builds the workshop around the bike (bike.mjs) as plain triangle meshes, in metres.
 // Bottom bracket is the bike's reference point; the floor is y = 0; the camera side is +z.
 import * as THREE from 'three'
-import { readFileSync } from 'node:fs'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshoptSimplifier } from 'meshoptimizer'
-globalThis.self = globalThis
+import { MODEL, buildBike } from './bike.mjs'
+export { MODEL, buildBike }
 
-const S = 0.678 / 1.592 // wheel diameter in the file -> 700 x 28c
-export const MODEL = { scale: S, bb: [-0.217 * S, 0.632 * S], hubR: [-1.155 * S, 0.796 * S], hubF: [1.163 * S, 0.796 * S] }
-
-const read = (p) => readFileSync(new URL(p, import.meta.url))
 const clean = (g) => {
   const o = new THREE.BufferGeometry()
   const s = g.index ? g.toNonIndexed() : g
@@ -22,65 +14,12 @@ const clean = (g) => {
   o.setAttribute('normal', new THREE.Float32BufferAttribute(Float32Array.from(s.getAttribute('normal').array), 3))
   return o
 }
-function simplify(g, ratio, err) {
-  const w = mergeVertices(g, 1e-5)
-  if (ratio >= 1) return w
-  const idx = Uint32Array.from(w.index.array)
-  const [out] = MeshoptSimplifier.simplify(idx, w.attributes.position.array, 3, Math.floor(idx.length * ratio / 3) * 3, err)
-  w.setIndex(new THREE.BufferAttribute(out, 1))
-  return mergeVertices(clean(w), 1e-5)
-}
-
-export async function buildBike() {
-  await MeshoptSimplifier.ready
-  const b = process.env.BIKE_GLB ? readFileSync(process.env.BIKE_GLB) : read('../../design-previews/bike-src/road-bike.glb')
-  const glb = await new Promise((r, j) => new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', r, j))
-  glb.scene.updateMatrixWorld(true)
-  const saddle = /^(Plane001_|Plane004|Plane005|Plane007|Plane016|Plane017|Plane008|NurbsPath_|NurbsPath002|Circle037|Circle038)/
-  const bar = /^(Circle012|Circle011|Circle_|Circle033|Circle013|Circle017|Circle014|Circle034|Circle036|Circle016|Circle015)/
-  const drop = /^(Plane022|Plane020|Plane006|Circle04[0-4]|protector)/ // single-speed chain and ring (ours has gears) and the off-road tread
-  const mat = {
-    'seat.skin': 'rubber', 'seat.plastic': 'plastic', 'metal.black': 'carbon', 'metal.silver': 'alloy', 'metal.silver2': 'steel',
-    'wheel.black': 'carbon', 'wheel.orange': 'wall', 'light.orange': 'paint', 'orange.metal': 'paint', rama: 'trim', Blue: 'carbon', 'spitsi1.004__0': 'steel',
-  }
-  const bins = new Map()
-  glb.scene.traverse((o) => {
-    if (!o.isMesh || drop.test(o.name)) return
-    const front = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x > 0
-    const wheel = /^(protector|wheel_left|spitsi)/.test(o.name)
-    const part = wheel ? (front ? 'wheelF' : 'wheelR') : saddle.test(o.name) ? 'saddle' : bar.test(o.name) ? 'bar'
-      : /^(Circle007|Circle003|Circle030|Circle031)/.test(o.name) ? 'stem' : /^NurbsPath01[01]/.test(o.name) ? 'cable' : 'frame'
-    let m = mat[o.material.name] ?? 'carbon'
-    if (/^spitsi/.test(o.name)) m = 'steel'
-    if (/^Plane001_seat/.test(o.name)) m = 'saddle'
-    if (/^Plane001_wheel/.test(o.name)) m = 'saddle'
-    let g = clean(o.geometry)
-    if (/^Circle01[34678]/.test(o.name)) g = clean(toCreasedNormals(g, 1.05)) // levers and hoods: soften the facets
-    g.applyMatrix4(o.matrixWorld)
-    // the file's big hub motors become slim racing hubs; the spokes are stretched in to meet them
-    if (/^(spitsi|Circle002|Circle020)/.test(o.name)) {
-      const p = g.attributes.position, cx = front ? 1.163 : -1.155
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i) - cx, y = p.getY(i) - 0.796, r = Math.hypot(x, y) || 1e-6
-        const k = (r < 0.15 ? r * 0.4 : r < 0.64 ? 0.06 + (r - 0.15) * (0.58 / 0.49) : r) / r
-        p.setXY(i, cx + x * k, 0.796 + y * k)
-      }
-    }
-    // a longer post inside the seat tube, so a raised saddle never shows its end
-    if (/^Plane008/.test(o.name)) {
-      const p = g.attributes.position
-      for (let i = 0; i < p.count; i++) if (p.getY(i) < 1.73) p.setXY(i, p.getX(i) + 0.473 * 0.12, p.getY(i) - 1.538 * 0.12)
-    }
-    g.applyMatrix4(new THREE.Matrix4().makeScale(S, S, S))
-    const tris = g.attributes.position.count / 3
-    const s = simplify(g, tris > 4000 ? 0.55 : 1, 0.002)
-    const k = part + '|' + m
-    if (!bins.has(k)) bins.set(k, [])
-    bins.get(k).push(clean(s))
-  })
-  // smooth 28 mm road tyres
-  for (const [part, h] of [['wheelF', MODEL.hubF], ['wheelR', MODEL.hubR]]) bins.set(part + '|tyre', [clean(new THREE.TorusGeometry(0.3252, 0.0139, 20, 120).translate(h[0], h[1], 0))])
-  return [...bins].map(([k, gs]) => { const [part, m] = k.split('|'); return { part, mat: m, geo: mergeVertices(mergeGeometries(gs), 1e-5) } })
+/** a lighter copy for the back wall */
+function light(g, ratio) {
+  const idx = Uint32Array.from(g.index.array), o = g.clone()
+  const [out] = MeshoptSimplifier.simplify(idx, g.attributes.position.array, 3, Math.floor((idx.length * ratio) / 3) * 3, 0.004)
+  o.setIndex(new THREE.BufferAttribute(out, 1))
+  return clean(o)
 }
 
 // ---------------------------------------------------------------- workshop
@@ -236,11 +175,10 @@ export async function buildShop(bike) {
   }
 
   // two wheels and a bare frame hung on the wall: the same real parts, reused
-  const hang = (part, mats, m4) => { for (const b of bike) if (b.part === part && mats.includes(b.mat)) { const g = clean(b.geo).applyMatrix4(m4); out.push({ mat: b.mat === 'paint' ? 'white2' : b.mat === 'trim' ? 'ink' : b.mat === 'steel' ? 'steel' : 'rubber', geo: b.mat === 'tyre' ? g : g, hung: true }) } }
+  const hang = (part, mats, m4) => { for (const b of bike) if (b.part === part && mats.includes(b.mat)) out.push({ mat: b.mat === 'paint' ? 'white2' : b.mat === 'alloy' ? 'steel' : 'rubber', geo: light(b.geo, 0.3).applyMatrix4(m4) }) }
   const wheelTo = (x, y) => new THREE.Matrix4().makeTranslation(x - MODEL.hubF[0], y - MODEL.hubF[1], WALL + 0.09)
-  hang('wheelF', ['tyre', 'carbon', 'wall', 'steel'], wheelTo(1.12, 1.78)); hang('wheelF', ['tyre', 'carbon', 'wall', 'steel'], wheelTo(1.72, 1.98))
-  hang('wheelF', ['tyre', 'carbon', 'wall', 'steel'], wheelTo(-2.35, 1.2))
-  hang('frame', ['paint', 'trim'], new THREE.Matrix4().makeTranslation(-2.75, 1.32, WALL + 0.13))
+  for (const [x, y] of [[1.12, 1.78], [1.72, 1.98], [-2.35, 1.2]]) hang('wheelF', ['tyre', 'rim', 'wall', 'spoke', 'alloy'], wheelTo(x, y))
+  hang('frame', ['paint'], new THREE.Matrix4().makeTranslation(-2.75, 1.32, WALL + 0.13))
 
   // track pump and stool
   const pu = [-1.62, -0.62]
@@ -250,6 +188,29 @@ export async function buildShop(bike) {
   add('ink', cyl(0.17, 0.16, 0.05, 40, 2), st[0], 0.6, st[1]); add('steel', cyl(0.02, 0.02, 0.4, 18, 6), st[0], 0.38, st[1])
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + 0.3; add('ink', tube([[st[0], 0.17, st[1]], [st[0] + 0.24 * Math.cos(a), 0.07, st[1] + 0.24 * Math.sin(a)]], 0.014, 8)); add('rubber', cyl(0.028, 0.028, 0.03, 18), st[0] + 0.24 * Math.cos(a), 0.028, st[1] + 0.24 * Math.sin(a), 0, 0, Math.PI / 2) }
 
+  // the wall behind the camera, seen when the bike is looked at from the other side: a roll-up door
+  const front = out.length
+  {
+    const Z = 4.4, F = Z - 0.03
+    add('wall', new THREE.PlaneGeometry(8.4, 3.2, 84, 32), 0, 1.6, Z, 0, Math.PI)
+    for (let i = 0; i < 9; i++) add(i === 3 ? 'orange' : 'white', box(3.5, 0.265, 0.03, 0.008, 0.08), -0.5, 0.155 + i * 0.275, F)
+    for (const x of [-2.31, 1.31]) add('ink', box(0.1, 2.62, 0.08, 0.006, 0.1), x, 1.31, F - 0.01)
+    add('ink', box(3.72, 0.2, 0.16, 0.01, 0.1), -0.5, 2.68, F - 0.05)
+    add('ink', box(0.3, 0.03, 0.03, 0.008, 0.05), -0.5, 0.86, F - 0.03)
+    // lockers beside the door
+    for (let i = 0; i < 3; i++) { const x = 2.05 + i * 0.52; add(i === 1 ? 'orange' : 'white', box(0.5, 1.9, 0.42, 0.01, 0.07), x, 1.0, Z - 0.23); add('ink', box(0.02, 0.2, 0.02, 0.006, 0.05), x - 0.17, 1.05, Z - 0.45); for (let k = 0; k < 4; k++) add('ink', box(0.2, 0.012, 0.012, 0.004, 0.05), x, 1.66 + k * 0.05, Z - 0.442) }
+    for (const x of [-2.95, -3.55]) { add('rubber', new THREE.TorusGeometry(0.33, 0.02, 12, 60), x, 1.72, Z - 0.07); add('grey', new THREE.TorusGeometry(0.29, 0.022, 10, 60), x, 1.72, Z - 0.07); add('steel', cyl(0.025, 0.025, 0.08, 20), x, 1.72, Z - 0.07, Math.PI / 2) }
+    add('wood', box(1.25, 0.05, 0.4, 0.006, 0.06), -3.25, 0.46, Z - 0.3); for (const x of [-3.8, -2.7]) add('ink', box(0.05, 0.44, 0.36, 0.004, 0.08), x, 0.22, Z - 0.3)
+  }
+  for (const o of out.slice(front)) o.mat = 'front|' + o.mat
+  // what stands along the back wall and what hangs from the ceiling go away when the camera is past them
+  for (const o of out.slice(0, front)) {
+    o.geo.computeBoundingBox()
+    const c = o.geo.boundingBox.getCenter(new THREE.Vector3())
+    if (c.y > 2.4 && o.mat !== 'ceil') o.mat = 'top|' + o.mat
+    else if (c.z < -0.4 && !['floor', 'wall', 'ceil'].includes(o.mat)) o.mat = 'back|' + o.mat
+  }
+
   // floor stand that holds the rear axle: kept apart, it stands in front of the bike
   const before = out.length
   const [hx, hy] = MODEL.hubR
@@ -257,6 +218,7 @@ export async function buildShop(bike) {
     add('ink', tube([[hx + 0.2, 0.014, s * 0.16], [hx - 0.2, 0.014, s * 0.16]], 0.012, 12))
     add('ink', tube([[hx + 0.15, 0.014, s * 0.16], [hx + 0.01, hy - 0.01, s * 0.085]], 0.011, 14)); add('ink', tube([[hx - 0.17, 0.014, s * 0.16], [hx - 0.01, hy - 0.01, s * 0.085]], 0.011, 14))
     add('orange', cyl(0.018, 0.018, 0.024, 22), hx, hy, s * 0.082, Math.PI / 2)
+    for (const x of [-0.2, 0.2]) add('ink', new THREE.SphereGeometry(0.012, 14, 10), hx + x, 0.014, s * 0.16)
   }
   add('ink', tube([[hx - 0.2, 0.014, -0.16], [hx - 0.2, 0.014, 0.16]], 0.012, 12))
 
@@ -280,12 +242,12 @@ export async function buildShop(bike) {
     ]
     const k = 0.028, total = letters.reduce((a, l) => a + l[1], 0)
     let x = -total / 2
-    for (const [shape, step] of letters) { add('ink', new THREE.ExtrudeGeometry(shape, { depth: 0.9, bevelEnabled: false, curveSegments: 14 }).scale(k, k, k), px + x * k, 2.1, WALL + 0.002); x += step }
+    for (const [shape, step] of letters) { add('back|ink', new THREE.ExtrudeGeometry(shape, { depth: 0.9, bevelEnabled: false, curveSegments: 14 }).scale(k, k, k), px + x * k, 2.1, WALL + 0.002); x += step }
   }
-  // one mesh per material
+  // one mesh per material and group
   const by = new Map()
   for (const o of out) { const g = clean(o.geo); if (!by.has(o.mat)) by.set(o.mat, []); by.get(o.mat).push(g) }
-  return [...by].map(([m, gs]) => ({ part: m.includes('|') ? 'stand' : 'shop', mat: m.split('|').pop(), geo: mergeVertices(mergeGeometries(gs), 1e-5) }))
+  return [...by].map(([m, gs]) => ({ part: m.includes('|') ? m.split('|')[0] : 'shop', mat: m.split('|').pop(), geo: mergeVertices(mergeGeometries(gs), 1e-5) }))
 }
 
 /** glowing rectangles: centre, size, facing direction, brightness */
@@ -298,5 +260,5 @@ export const LIGHTS = [
 export const ALBEDO = {
   floor: [0.5, 0.495, 0.485], wall: [0.66, 0.655, 0.645], ceil: [0.7, 0.7, 0.69], white: [0.74, 0.735, 0.725], white2: [0.76, 0.76, 0.75], grey: [0.3, 0.3, 0.3],
   ink: [0.028, 0.028, 0.029], rubber: [0.022, 0.022, 0.022], orange: [0.92, 0.17, 0.028], wood: [0.5, 0.47, 0.43], steel: [0.5, 0.5, 0.5], screen: [0.02, 0.02, 0.02],
-  paint: [0.92, 0.17, 0.028], trim: [0.05, 0.05, 0.05], carbon: [0.03, 0.03, 0.03], alloy: [0.4, 0.4, 0.4], tyre: [0.02, 0.02, 0.02], wall_: [0.03, 0.03, 0.03], plastic: [0.03, 0.03, 0.03], saddle: [0.03, 0.03, 0.03],
+  paint: [0.92, 0.17, 0.028], name: [0.8, 0.8, 0.8], carbon: [0.03, 0.03, 0.03], alloy: [0.4, 0.4, 0.4], tyre: [0.02, 0.02, 0.02], wall_: [0.03, 0.03, 0.03], plastic: [0.03, 0.03, 0.03], saddle: [0.03, 0.03, 0.03],
 }

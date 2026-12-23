@@ -59,6 +59,7 @@ export function PickBike({ rider, form, set, onPick }: { rider: RiderInput; form
           </div>
           {!ready && <p className="muted">{t('bike.loading')}</p>}
           {ready && found.length === 0 && <p className="muted">{t('finder.none', { type: t(`bike.type.${type}`) })}</p>}
+          {found.length > 0 && <p className="cols"><span>{t('s.buy.bike')}</span><span>{t('s.buy.size')}</span></p>}
           <ul className="bikes">
             {found.slice(0, n).map(({ bike, size }) => (
               <li key={`${bike.brand}|${bike.model}|${bike.year}`}>

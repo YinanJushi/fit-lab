@@ -1,13 +1,13 @@
+import { LEG_DIFF_LIMIT, within } from '../engine/limits'
 import { useMemo, useState } from 'react'
 import { sizeLabel } from './sizeLabel'
 import type { Bike } from '../data/bikes'
 import { evaluateSizes, sizeFlips, type RiderInput, type SizeFlip, type SizeRow, type SizeVerdict } from '../engine/sizes'
-import type { FitInput, FitResult } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { type AdaptForm } from './form'
 import { LenInput, useUnits } from './units'
 
-const REPO = 'https://github.com/YinanJushi/fit-lab'
+export const REPO = 'https://github.com/YinanJushi/fit-lab'
 
 /** Optional "my body works differently" panel on the goal step. */
 export function AdaptPanel({ value, onChange }: { value: AdaptForm; onChange: (a: AdaptForm) => void }) {
@@ -33,6 +33,7 @@ export function AdaptPanel({ value, onChange }: { value: AdaptForm; onChange: (a
           <LenInput min={0} value={value.legDiff} onValue={(legDiff) => onChange({ ...value, legDiff })} />
           <i>{u.label}</i>
         </span>
+        {value.legDiff.trim() !== '' && !within(Number(value.legDiff), LEG_DIFF_LIMIT) && <span className="msg">{t('err.range', { min: u.num(LEG_DIFF_LIMIT[0]), max: u.len(LEG_DIFF_LIMIT[1]) })}</span>}
       </label>
       {toggles.map(({ k, label }) => (
         <label className="check" key={k}>
@@ -133,53 +134,4 @@ export function latestOnly(bikes: Bike[]): Bike[] {
     if (!cur || b.year > cur.year) best.set(k, b)
   }
   return [...best.values()]
-}
-
-/** Copy / print / report buttons. */
-export function ShareBar({
-  input, result, bike, size, cockpitShown = true,
-}: {
-  input: FitInput
-  result: FitResult
-  bike?: Bike
-  size?: string
-  /** false when the result page withholds the cockpit figures */
-  cockpitShown?: boolean
-}) {
-  const t = useT()
-  const u = useUnits()
-  const [copied, setCopied] = useState(false)
-  const name = bike ? `${bike.brand} ${bike.model} ${bike.year}` : ''
-  const summary = () =>
-    [
-      t('share.title'),
-      t('share.line.rider', { h: u.len(input.body.height), i: u.len(input.body.inseam) }),
-      ...(bike ? [t('share.line.bike', { bike: name, size: size ?? '-' })] : []),
-      t('share.line.goal', { goal: t(`goal.${input.goal}` as Key) }),
-      `${t('r.saddleHeight')}: ${u.len(result.saddleHeight)}`,
-      ...(cockpitShown
-        ? [`${t('r.stem')}: ${u.len(result.stemLength)} / ${result.stemAngle > 0 ? '+' : ''}${result.stemAngle}°`, `${t('r.spacers')}: ${u.len(result.spacers)}`]
-        : [`${t('r.stem')} / ${t('r.spacers')}: ${t('r.keepOrChange')}`]),
-      `${t('r.barWidth')}: ${u.len(result.barWidth)}`,
-      `${t('r.rail')}: ${t(result.railOffset >= 0 ? 'r.rail.back' : 'r.rail.fwd', { n: u.len(Math.abs(Math.round(result.railOffset))) })} (${t(result.seatpostOwn ? 'r.rail.own' : 'r.rail.assumed', { n: u.len(result.seatpostSetback) })})`,
-      t('share.line.note'),
-    ].join('\n')
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(summary())
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // clipboard blocked: the print button still works
-    }
-  }
-  const issue = `${REPO}/issues/new?title=${encodeURIComponent(`Data check: ${name || 'general'}`)}&body=${encodeURIComponent(
-    `Bike: ${name} ${size ?? ''}\nWhat looks wrong:\n`,
-  )}`
-  return (
-    <div className="share-bar no-print">
-      <button className="chip" onClick={copy}>{copied ? t('share.copied') : t('share.copy')}</button>
-      <a className="chip" href={issue} target="_blank" rel="noopener noreferrer">{t('share.wrong')}</a>
-    </div>
-  )
 }

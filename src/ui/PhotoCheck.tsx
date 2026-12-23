@@ -3,24 +3,24 @@
 // joints are averaged, the photo is checked (pedal position, camera angle, clarity) before any
 // advice is given, and the rider can drag a joint marker onto the right spot. Pose detection runs
 // in the browser; the photo is never uploaded or stored.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   assessBottom, assessPhoto, bottomAngles, facing, MAX_SPREAD,
   type Check, type PhotoIssue, type SidePoints,
 } from '../engine/photoCheck'
-import type { FitInput, FitResult, Goal } from '../engine/types'
+import type { FitInput, Goal } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { CheckRow } from './CheckRow'
-import { ResultDiagram } from './Diagrams'
 import { useHistory } from './history'
 import { detectCarefully, fileToCanvas, loadLandmarker, type Detection } from './pose'
+import { RiderGuide } from './RiderPhoto'
 
 type Phase = 'empty' | 'working' | 'done' | 'error'
 /** Joints the rider can drag; heel and toe are not used with a single photo. */
 const DRAGGABLE = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle'] as const
 
-export function PhotoFit({ goal, heightMm, bikeName, guide }: { goal: Goal; heightMm: number; bikeName: string; guide: ReactNode }) {
+export function PhotoFit({ goal, heightMm, bikeName }: { goal: Goal; heightMm: number; bikeName: string }) {
   const t = useT()
   const { add } = useHistory()
   const [phase, setPhase] = useState<Phase>('empty')
@@ -130,16 +130,8 @@ export function PhotoFit({ goal, heightMm, bikeName, guide }: { goal: Goal; heig
 
   return (
     <div className="photo-fit">
-      <ul className="pc-tips">
-        <li>{t('pc.tip.trainer')}</li>
-        <li>{t('pc.tip.camera')}</li>
-        <li>{t('pc.tip.level')}</li>
-        <li>{t('pc.tip.clothes')}</li>
-      </ul>
-
       <div className={`pc-slot ${phase}`}>
-        <h3>{t('pc.slot.bottom')}</h3>
-        <div className={`pc-frame ${phase === 'done' ? 'has-photo' : ''}`}>
+        <div className={`pc-frame ${phase === 'done' ? 'has-photo' : 'in-page'}`}>
           {phase === 'done' ? (
             <canvas
               ref={view} className="pc-canvas"
@@ -147,7 +139,7 @@ export function PhotoFit({ goal, heightMm, bikeName, guide }: { goal: Goal; heig
               aria-label={t('pc.drag')}
             />
           ) : (
-            <div className="pc-guide">{guide}</div>
+            <RiderGuide />
           )}
           {phase === 'working' && <p className="pc-busy">{t('pc.working')}</p>}
         </div>
@@ -159,7 +151,11 @@ export function PhotoFit({ goal, heightMm, bikeName, guide }: { goal: Goal; heig
             )}
           </p>
         ) : (
-          <p className="muted small">{t('pc.slot.bottom.d')}</p>
+          <ul className="pc-tips">
+            <li>{t('pc.tip.1')}</li>
+            <li>{t('pc.tip.2')}</li>
+            <li>{t('pc.tip.3')}</li>
+          </ul>
         )}
         {phase === 'error' && error && <p className="warning">{t(error)}</p>}
         <label className={`${phase === 'done' ? 'secondary' : 'primary'} file-btn`}>
@@ -215,9 +211,8 @@ export function PhotoFit({ goal, heightMm, bikeName, guide }: { goal: Goal; heig
 }
 
 /** The photo check as a dialog on the result page, using the rider's own numbers. */
-export default function PhotoCheck({ input, result, bikeName, onClose }: {
+export default function PhotoCheck({ input, bikeName, onClose }: {
   input: FitInput
-  result: FitResult
   bikeName: string
   onClose: () => void
 }) {
@@ -229,16 +224,12 @@ export default function PhotoCheck({ input, result, bikeName, onClose }: {
   }, [onClose])
   return createPortal(
     <div className="modal" role="dialog" aria-modal="true" aria-label={t('pc.title')}>
-      <div className="modal-card wide">
+      <div className="modal-card">
         <header>
           <h2>{t('pc.title')}</h2>
           <button className="ghost-btn" onClick={onClose}>{t('cam.close')}</button>
         </header>
-        <p className="muted">{t('pc.intro')}</p>
-        <PhotoFit
-          goal={input.goal} heightMm={input.body.height} bikeName={bikeName}
-          guide={<ResultDiagram input={input} result={result} thumb pedalDeg={-90} />}
-        />
+        <PhotoFit goal={input.goal} heightMm={input.body.height} bikeName={bikeName} />
       </div>
     </div>,
     document.body,

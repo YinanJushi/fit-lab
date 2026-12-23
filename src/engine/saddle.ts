@@ -1,11 +1,20 @@
-import { HAMLEY_FACTOR, LEMOND_FACTOR, RAIL_RANGE, REFERENCE_CRANK, SEATPOST_SETBACKS } from './constants'
-import { kneeFor, type Leg } from './body'
-import type { Point } from './types'
+import { BALL_TO_HEEL, HAMLEY_FACTOR, LEMOND_FACTOR, NOSE_SETBACK, NOSE_SETBACK_SD, RAIL_RANGE, REFERENCE_CRANK, SADDLE_LENGTHS, SEATPOST_SETBACKS, SETBACK_MODEL } from './constants'
+import type { BodyData, Point } from './types'
 
 const rad = (deg: number) => (deg * Math.PI) / 180
+const deg = (r: number) => (r * 180) / Math.PI
+
+/**
+ * Saddle height to start from: the lower of the two formulas. They cross at an inseam of about 83 cm and
+ * agree around it; below it Hamley, which allows for the crank, suits short legs better, above it the
+ * 0.88 × inseam method suits long ones (Millour et al. 2021, 26 riders in three inseam groups). A
+ */
+export function saddleHeight(inseam: number, crankLength: number = REFERENCE_CRANK): number {
+  return Math.min(saddleHeightLemond(inseam, crankLength), saddleHeightHamley(inseam, crankLength))
+}
 
 /** LeMond height with 1 mm per 1 mm crank correction (shorter crank -> higher saddle). */
-export function saddleHeight(inseam: number, crankLength: number = REFERENCE_CRANK): number {
+export function saddleHeightLemond(inseam: number, crankLength: number = REFERENCE_CRANK): number {
   return LEMOND_FACTOR * inseam + (REFERENCE_CRANK - crankLength)
 }
 
@@ -19,23 +28,33 @@ export function saddlePoint(height: number, staDeg: number): Point {
   return { x: -height * Math.cos(rad(staDeg)), y: height * Math.sin(rad(staDeg)) }
 }
 
+/** How far behind the BB the saddle centre sits (mm) in each of the two groups of riders measured on the position they chose. */
+export function measuredSetbacks(body: Pick<BodyData, 'height' | 'inseam'>, height: number, crank: number): [number, number] {
+  const m = SETBACK_MODEL
+  const toPedal = 10 * m.constant + m.height * body.height + m.saddle * (height + crank) + m.inseam * body.inseam + m.foot * BALL_TO_HEEL * body.height
+  return [toPedal - crank, NOSE_SETBACK * height + SADDLE_LENGTHS.regular / 2]
+}
+
 /**
- * KOPS (knee over pedal spindle): with the crank forward and level, find the effective
- * seat-tube angle that puts the knee straight above the pedal spindle. The hip joint is taken
- * at the saddle contact point. A starting reference only (no study validates KOPS).
+ * Effective seat angle to start from: halfway between the two measured groups. Knee over
+ * pedal spindle (KOPS) was used before: no study validates it, and it sent riders with long legs up to
+ * 10 cm too far forward. A for both figures, S for taking the middle.
  */
-export function kopsSta(height: number, crank: number, leg: Leg): number {
-  const pedal = { x: crank, y: 0 }
-  let lo = 60
-  let hi = 85
-  for (let i = 0; i < 40; i++) {
-    const mid = (lo + hi) / 2
-    const knee = kneeFor(saddlePoint(height, mid), pedal, leg)
-    // steeper angle -> hip forward -> knee forward
-    if (knee.x > pedal.x) hi = mid
-    else lo = mid
-  }
-  return Math.round(((lo + hi) / 2) * 10) / 10
+export function startSta(body: Pick<BodyData, 'height' | 'inseam'>, height: number, crank: number): number {
+  const [a, b] = measuredSetbacks(body, height, crank)
+  return Math.round(10 * deg(Math.acos((a + b) / 2 / height))) / 10
+}
+
+/**
+ * The same angle, moved to the end of the rails when it lies just past them. Riders of one build differ by
+ * 2.3 % of saddle height (1 SD) in where they sit, so a place that close is as good and needs no new post. S
+ */
+export function reachableSta(height: number, sta: number, frameSta: number, ownPost?: number): number {
+  const { railOffset, setback } = saddlePosition(height, sta, frameSta, ownPost)
+  const past = Math.abs(railOffset) - RAIL_RANGE
+  if (past <= 0 || past > NOSE_SETBACK_SD * height) return sta
+  const x = saddlePoint(height, frameSta).x - (setback - Math.sign(railOffset) * past)
+  return deg(Math.acos(-x / height))
 }
 
 export interface SaddlePosition {
@@ -66,7 +85,7 @@ export function saddlePosition(height: number, targetSta: number, frameSta: numb
   }
   const post = ownPost ?? best
   const rail = setback - post
-  const out = Math.abs(rail) > RAIL_RANGE
+  const out = Math.abs(rail) > RAIL_RANGE + 1e-6
   // suggest another post only when it actually brings the rail within range
   const swap = ownPost !== undefined && out && best !== ownPost && Math.abs(setback - best) <= RAIL_RANGE ? best : null
   return {

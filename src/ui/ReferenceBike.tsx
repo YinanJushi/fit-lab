@@ -2,12 +2,15 @@
 // stem, stem angle and spacers on it. Its hand position then sizes the new bike instead of the
 // body model, which is not yet calibrated.
 import { BIKE_TYPES, brandsFor, findBike, modelsFor, useBikes, type BikeType } from '../data/bikes'
+import { FRAME_LIMITS, PART_LIMITS, within } from '../engine/limits'
 import { useT, type Key } from '../i18n'
-import { EMPTY_REF, refHands, type Form, type RefForm } from './form'
+import { EMPTY_REF, num, refHands, type Form, type RefForm } from './form'
 import { sizeLabel } from './sizeLabel'
 import { LenInput, useUnits } from './units'
 
 const GEO: (keyof RefForm & ('stack' | 'reach' | 'hta' | 'sta'))[] = ['stack', 'reach', 'hta', 'sta']
+
+const LIMIT = { ...FRAME_LIMITS, stem: PART_LIMITS.stemLength, angle: PART_LIMITS.stemAngle, spacers: PART_LIMITS.spacers }
 
 export function ReferenceBike({ form, set }: { form: Form; set: (p: Partial<Form>) => void }) {
   const t = useT()
@@ -17,6 +20,11 @@ export function ReferenceBike({ form, set }: { form: Form; set: (p: Partial<Form
   const put = (p: Partial<RefForm>) => set({ ref: { ...r, ...p } })
   const bike = r.brand && r.model ? findBike(r.type, r.brand, r.model, r.year) : undefined
   const ready = refHands(form) !== null
+  /** a number no bike has: say what it can be */
+  const off = (k: keyof typeof LIMIT) => {
+    const n = num(r[k]), [lo, hi] = LIMIT[k], deg = k === 'hta' || k === 'sta' || k === 'angle'
+    return n === null || within(n, LIMIT[k]) ? null : <span className="msg">{t('err.range', deg ? { min: lo, max: `${hi}°` } : { min: u.num(lo), max: u.len(hi) })}</span>
+  }
 
   return (
     <section className="group refbike">
@@ -77,6 +85,7 @@ export function ReferenceBike({ form, set }: { form: Form; set: (p: Partial<Form
                       : <LenInput value={r[k]} onValue={(v) => put({ [k]: v })} />}
                     <i>{k === 'hta' || k === 'sta' ? '°' : u.label}</i>
                   </span>
+                  {off(k)}
                 </label>
               ))}
             </div>
@@ -87,14 +96,17 @@ export function ReferenceBike({ form, set }: { form: Form; set: (p: Partial<Form
             <label className="field">
               <span className="lbl">{t('cur.stemLength')}</span>
               <span className="inp"><LenInput value={r.stem} onValue={(v) => put({ stem: v })} /><i>{u.label}</i></span>
+              {off('stem')}
             </label>
             <label className="field">
               <span className="lbl">{t('cur.stemAngle')}</span>
               <span className="inp"><input inputMode="decimal" value={r.angle} placeholder="-6" onChange={(e) => put({ angle: e.target.value })} /><i>°</i></span>
+              {off('angle')}
             </label>
             <label className="field">
               <span className="lbl">{t('cur.spacers')}</span>
               <span className="inp"><LenInput value={r.spacers} onValue={(v) => put({ spacers: v })} /><i>{u.label}</i></span>
+              {off('spacers')}
             </label>
           </div>
           <p className={ready ? 'tip' : 'muted small'} role="status">{t(ready ? 'ref.ready' : 'ref.need')}</p>

@@ -20,6 +20,8 @@ export interface FitNumbers {
   torsoAngle: number
   /** the cockpit figures were withheld (cockpit at its limits): show "keep what you have" */
   cockpitHidden?: boolean
+  /** only the saddle was asked about: there are no other figures */
+  saddleOnly?: boolean
 }
 
 export type HistoryEntry =
@@ -38,7 +40,7 @@ export interface RideSummary {
   hipClosed: number
 }
 
-export const numbersOf = (r: FitResult, cockpitHidden = false): FitNumbers => ({
+export const numbersOf = (r: FitResult, cockpitHidden = false, saddleOnly = false): FitNumbers => ({
   saddleHeight: r.saddleHeight,
   stemLength: r.stemLength,
   stemAngle: r.stemAngle,
@@ -47,6 +49,7 @@ export const numbersOf = (r: FitResult, cockpitHidden = false): FitNumbers => ({
   crankLength: r.crankLength,
   torsoAngle: r.torsoAngle,
   ...(cockpitHidden ? { cockpitHidden: true } : {}),
+  ...(saddleOnly ? { saddleOnly: true } : {}),
 })
 
 function read(): HistoryEntry[] {

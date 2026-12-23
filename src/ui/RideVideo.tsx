@@ -6,13 +6,13 @@ import { createPortal } from 'react-dom'
 import { analyseRide, MIN_CYCLES, type RideAnalysis, type RideFrame } from '../engine/rideVideo'
 import { pickSide, type Lm, type SidePoints } from '../engine/photoCheck'
 import { KNEE_FLEXION_DYNAMIC, VIDEO_ANGLE_MARGIN } from '../engine/constants'
-import type { FitInput, FitResult } from '../engine/types'
+import type { FitInput } from '../engine/types'
 import { useT, type Key } from '../i18n'
 import { CheckRow } from './CheckRow'
-import { ResultDiagram } from './Diagrams'
 import { useHistory, type HistoryEntry } from './history'
 import { RideDetails } from './MyFits'
 import { loadVideoLandmarker } from './pose'
+import { RiderGuide } from './RiderPhoto'
 
 /** Frames analysed per second of video, and how much of the clip is used. */
 const FPS = 25
@@ -22,7 +22,7 @@ const MAX_SIDE = 960 // px: the model works on a frame scaled down to this
 
 type Phase = 'intro' | 'working' | 'done' | 'error'
 
-export default function RideVideo({ input, result, bikeName, onClose }: { input: FitInput; result: FitResult; bikeName: string; onClose: () => void }) {
+export default function RideVideo({ input, bikeName, onClose }: { input: FitInput; bikeName: string; onClose: () => void }) {
   const t = useT()
   const { list, add } = useHistory()
   const [phase, setPhase] = useState<Phase>('intro')
@@ -143,15 +143,13 @@ export default function RideVideo({ input, result, bikeName, onClose }: { input:
         {(phase === 'intro' || phase === 'error') && (
           <div className="cam-body">
             {phase === 'error' && error && <p className="warning">{t(error)}</p>}
-            <div className="rv-guide"><ResultDiagram input={input} result={result} thumb pedalDeg={-90} /></div>
-            <ol className="cam-steps">
+            <div className="pc-frame"><RiderGuide /></div>
+            <ul className="pc-tips">
               <li>{t('rv.step1')}</li>
               <li>{t('rv.step2')}</li>
               <li>{t('rv.step3')}</li>
-              <li>{t('rv.step4')}</li>
-            </ol>
-            <p className="calib-note" role="note">{t('rv.limits', { m: VIDEO_ANGLE_MARGIN })}</p>
-            <p className="tip">{t('rv.privacy')}</p>
+            </ul>
+            <p className="pc-privacy">{t('rv.limits', { m: VIDEO_ANGLE_MARGIN })} {t('rv.privacy')}</p>
             <label className="primary file-btn">
               {t('rv.pick')}
               <input type="file" accept="video/*" hidden onChange={(e) => { void analyse(e.target.files?.[0]); e.target.value = '' }} />

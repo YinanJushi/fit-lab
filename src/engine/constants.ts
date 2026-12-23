@@ -10,6 +10,8 @@ import type { Flexibility } from './types'
 export const LEMOND_FACTOR = 0.883
 /** Hamley: 109 % of inseam, pedal spindle (crank in line with seat tube) -> saddle top. A (Hamley & Thomas 1967) */
 export const HAMLEY_FACTOR = 1.09
+/** The two formulas agree within this (mm) for the medium leg lengths both were made for. S */
+export const FORMULA_AGREE = 10
 /** Crank length the LeMond formula was derived with. A */
 export const REFERENCE_CRANK = 172.5
 /** Static knee flexion to check at the bottom of the stroke (°). A (Holmes et al. 1994; Peveler 2008) */
@@ -39,6 +41,12 @@ export const SEGMENT = {
 }
 /** Standing height of the hip joint (greater trochanter) as a fraction of stature. A (Drillis & Contini 1966, via Winter) */
 export const SEGMENT_HIP_HEIGHT = 0.53
+/** Average tape measurements ÷ stature: ANSUR II, 6,068 adults measured by trained staff (Gordon et al. 2014). A */
+export const TAPE_MEAN = { inseam: 0.481, torso: 0.305, arm: 0.397 }
+/** The same average person in the segment table's joint-to-joint lengths (Drillis & Contini): trunk = shoulder
+ *  0.818 H − hip 0.530 H; arm to the centre of the fist. A tape runs between bony points, so it reads longer;
+ *  a rider's own tape figure is scaled by the ratio of the two averages before it enters the model. A / S (the scaling) */
+export const JOINT_MEAN = { torso: 0.288, arm: SEGMENT.upperArm + SEGMENT.forearm + SEGMENT.hand / 2 }
 /** Elbow flexion on the hoods (°). B (Burt 2014: 20–30°; measured mean 19 ± 8° in a 2021 study). 25 is the middle of
  *  Burt's band; chosen with the shoulder angles by checking against makers' stock stems (calibration.test.ts). */
 export const ELBOW_FLEXION = 25
@@ -46,18 +54,20 @@ export const ELBOW_FLEXION = 25
 export const ELBOW_FLEXION_RANGE: [number, number] = [15, 30]
 
 // ---- Position limits ------------------------------------------------------------
-/** Saddle-to-hood drop allowed per flexibility level (mm). B: recreational 0–30, performance 30–70+
- *  (Competitive Cyclist / Backcountry fit FAQ); hamstring flexibility predicts drop (2021 study).
- *  Spreading our four levels across that range is our mapping; the top level is open-ended
- *  ("7+ cm"), so only the hip-angle limit applies to it. */
-export const MAX_DROP_BY_FLEXIBILITY: Record<Flexibility, number> = {
-  0: 0,
-  1: 30,
-  2: 50,
-  3: 100,
-}
-// The top level was open-ended. Good flexibility allows a low bar; it does not call for one,
-// so it is capped at 10 cm. S (cap is our setting: the sources' performance band is "3–7+ cm")
+/** Saddle-top-to-bar-centre drop allowed per flexibility level, as a fraction of saddle height (BB to top).
+ *  A for the figures: 50 well-trained riders on their own pain-free set-ups measured 13.0 ± 3.6 % (range
+ *  1.7–21.5 %), and hamstring flexibility predicted it (Holliday & Swart 2021). S for the mapping: touching
+ *  the toes was average in that group, so for the race goals that level gets the mean and each level
+ *  one SD; the stiffest level stays at the low end of the measured range for every goal. */
+export const DROP_MEAN = 0.13
+export const DROP_SD = 0.036
+const drop = (sd: number) => DROP_MEAN + sd * DROP_SD
+export const MAX_DROP_RACE: Record<Flexibility, number> = { 0: drop(-3), 1: drop(-1), 2: drop(0), 3: drop(1) }
+/** Everyone else sits half an SD higher than those trained racers: with that, an average rider's makers'-standard
+ *  endurance bike (stock stem, 20 mm of spacers) needs no change (calibration.test.ts). S */
+export const MAX_DROP_EVERYDAY: Record<Flexibility, number> = { 0: drop(-3), 1: drop(-1.5), 2: drop(-0.5), 3: drop(0.5) }
+/** Comfort: two SD above the mean rider, the high end of what was measured. S mapping of the same figures */
+export const MAX_DROP_COMFORT = drop(-2)
 /** Closed hip angle (torso vs thigh at top of stroke) should stay above this (°). B (below ~45° restricts breathing; Pedalyze, bikefittr) */
 export const MIN_HIP_ANGLE = 45
 /** Most upright torso angle we try before giving up (°). S */
@@ -67,6 +77,18 @@ export const MAX_TORSO_ANGLE = 70
 /** Seatpost setback options (mm) and saddle-rail adjustment range. S (common products) */
 export const SEATPOST_SETBACKS = [0, 20, 25]
 export const RAIL_RANGE = 15
+/** Saddle nose behind the BB ÷ saddle height (BB to top): 10.3 ± 2.3 % in 50 well-trained men on their own
+ *  pain-free set-ups. A (Holliday & Swart 2021, Sports Med Health Sci, doi:10.1016/j.smhs.2021.02.007) */
+export const NOSE_SETBACK = 0.103
+export const NOSE_SETBACK_SD = 0.023
+/** Horizontal distance from saddle centre to the forward pedal axle in 34 recreational riders' preferred
+ *  position (cm): 0.421·height + 0.278·(saddle height + crank) − 0.509·inseam + 0.068·foot − 21.960.
+ *  R² 0.84, RMSE 0.96 cm. A (Encarnación-Martínez et al. 2025, Sci Rep, doi:10.1038/s41598-025-09649-w) */
+export const SETBACK_MODEL = { height: 0.421, saddle: 0.278, inseam: -0.509, foot: 0.068, constant: -21.96 }
+/** Ball of the foot to heel ÷ stature: 0.7 of a 0.152 H foot. A (Drillis & Contini) / S; moves the result < 1 mm per cm of foot */
+export const BALL_TO_HEEL = 0.106
+/** Most a single first step may lift the bar (mm): flipping a steep stem moves it 5 cm or more at once. S */
+export const MAX_BAR_RISE = 30
 /** Half the stem's clamp height, added to the spacer stack (stems clamp ~40 mm of steerer). S */
 export const STEM_HALF_CLAMP = 20
 /** Bar reach assumed when the user gave none (typical compact road bar 75–85 mm). S */

@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 import { ALBEDO, LIGHTS, MODEL, buildBike, buildShop } from './scene.mjs'
 
 const SPP = Number(process.env.SPP ?? 64)
+const ROOM = new Set(['shop', 'back', 'top', 'front', 'stand'])
 
 /** bounding volume tree over a triangle soup */
 function bvh(T) {
@@ -134,14 +135,16 @@ if (!isMainThread) {
   const bike = await buildBike()
   const shop = await buildShop(bike)
   const all = [...bike, ...shop]
-  const tris = all.reduce((s, m) => s + m.geo.index.count / 3, 0)
+  // the door wall shades nothing: the light was set up with that side open
+  const solid = all.filter((m) => m.part !== 'front')
+  const tris = solid.reduce((s, m) => s + m.geo.index.count / 3, 0)
   console.log('bike', bike.map((m) => `${m.part}/${m.mat}:${m.geo.index.count / 3}`).join(' '))
   console.log('shop', shop.map((m) => `${m.mat}:${m.geo.index.count / 3}t/${m.geo.attributes.position.count}v`).join(' '), '| all', tris)
   const share = (n, C = Float32Array) => new C(new SharedArrayBuffer(n * C.BYTES_PER_ELEMENT))
   const T = share(tris * 9), A = share(tris * 3)
   let o = 0
-  for (const m of all) { const P = m.geo.attributes.position.array, I = m.geo.index.array, a = ALBEDO[m.mat] ?? [0.03, 0.03, 0.03]; for (let i = 0; i < I.length; i += 3, o++) { for (let v = 0; v < 3; v++) for (let c = 0; c < 3; c++) T[o * 9 + v * 3 + c] = P[I[i + v] * 3 + c]; A.set(a, o * 3) } }
-  const jobs = all.map((m) => { const n = m.geo.attributes.position.count, isBike = m.part !== 'shop' && m.part !== 'stand', pos = share(n * 3), nor = share(n * 3); pos.set(m.geo.attributes.position.array); nor.set(m.geo.attributes.normal.array); return { n, bike: isBike, pos, nor, out: share(n * (isBike ? 1 : 3)) } })
+  for (const m of solid) { const P = m.geo.attributes.position.array, I = m.geo.index.array, a = ALBEDO[m.mat] ?? [0.03, 0.03, 0.03]; for (let i = 0; i < I.length; i += 3, o++) { for (let v = 0; v < 3; v++) for (let c = 0; c < 3; c++) T[o * 9 + v * 3 + c] = P[I[i + v] * 3 + c]; A.set(a, o * 3) } }
+  const jobs = all.map((m) => { const n = m.geo.attributes.position.count, isBike = !ROOM.has(m.part), pos = share(n * 3), nor = share(n * 3); pos.set(m.geo.attributes.position.array); nor.set(m.geo.attributes.normal.array); return { n, bike: isBike, pos, nor, out: share(n * (isBike ? 1 : 3)) } })
   const W = Math.max(2, availableParallelism() - 2)
   await Promise.all(Array.from({ length: W }, (_, w) => new Promise((r, j) => { const k = new Worker(new URL(import.meta.url), { workerData: { T, A, jobs, lo: w, hi: 0, step: W } }); k.on('message', r); k.on('error', j) })))
   console.log('baked in', ((Date.now() - t0) / 1000).toFixed(1), 's on', W, 'threads')

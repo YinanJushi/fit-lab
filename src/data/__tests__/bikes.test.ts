@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import * as db from '../bikes'
 import { searchBikes } from '../bikes'
+import { evaluateSizes, matchBikes } from '../../engine/sizes'
 // same limits the data collector enforces
 const RANGES = { stack: [400, 800], reach: [300, 520], hta: [65, 78], sta: [68, 80] } as const
 
@@ -41,8 +42,33 @@ describe('bike database', () => {
     expect(searchBikes('road', '苏比特').length).toBeGreaterThan(5)
     expect(searchBikes('road', '速比特 无敌')[0]?.model).toMatch(/Invincible/)
     expect(searchBikes('road', '喜德盛').length).toBeGreaterThan(3)
+    expect(searchBikes(null, '捷安特')[0]?.brand).toBe('Giant')
+    expect(searchBikes(null, 'cervelo')[0]?.brand).toBe('Cervélo')
+    for (const b of db.COMMON_BRANDS) expect(searchBikes(null, b.q, 60).length, b.q).toBeGreaterThan(3)
+  })
+  it('sizes grow with the rider on other makers\' bikes too: about one size per 5–8 cm, no jumps', () => {
+    const rider = (h: number) => ({ height: h, inseam: Math.round(0.481 * h), torso: Math.round(0.305 * h), arm: Math.round(0.397 * h), shoulderWidth: 400, flexibility: 2 as const })
+    for (const [q, goal] of [['domane sl', 'endurance'], ['endurace cf', 'endurance'], ['supersix', 'race'], ['scultura', 'race']] as const) {
+      const { sizes } = searchBikes('road', q)[0]
+      const at = [1600, 1650, 1700, 1750, 1800, 1850, 1900].map((h) => evaluateSizes(sizes, { body: rider(h), goal }).findIndex((r) => r.verdict === 'best'))
+      for (let i = 1; i < at.length; i++) {
+        expect(at[i] - at[i - 1], `${q} ${at}`).toBeGreaterThanOrEqual(0)
+        expect(at[i] - at[i - 1], `${q} ${at}`).toBeLessThanOrEqual(2)
+      }
+    }
   })
   it('links a source for every entry', () => {
     for (const b of db.BIKES) expect(b.source).toMatch(/^https:\/\//)
+  })
+})
+
+describe('the list of bikes that fit', () => {
+  it('names the same size as the size page of each bike', () => {
+    const road = db.BIKES.filter((b) => b.type === 'road')
+    for (const [height, inseam, torso, arm] of [[1650, 780, 505, 655], [1750, 840, 535, 695], [1850, 890, 565, 735]]) {
+      const rider = { body: { height, inseam, torso, arm, shoulderWidth: 400, flexibility: 2 as const }, goal: 'endurance' as const }
+      const wrong = matchBikes(road, rider, road.length).filter((m) => evaluateSizes(m.bike.sizes, rider).find((r) => r.verdict === 'best')?.label !== m.size.label)
+      expect(wrong.map((m) => m.bike.model)).toEqual([])
+    }
   })
 })
